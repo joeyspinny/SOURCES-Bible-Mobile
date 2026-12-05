@@ -1,0 +1,361 @@
+:root {
+  /* Deep outer-space cosmic palette */
+  --cosmos-void: #020308;
+  --cosmos-nebula-deep: #060916;
+  --cosmos-surface: rgba(11, 15, 28, 0.84);
+  --cosmos-surface-solid: #0b0f1c;
+  --cosmos-surface-elevated: rgba(17, 23, 42, 0.92);
+  --cosmos-border: rgba(244, 236, 224, 0.14);
+  --cosmos-border-gold: rgba(246, 200, 95, 0.36);
+
+  /* Luminous warm parchment scroll tokens */
+  --scroll-parchment: #f4ece0;
+  --scroll-parchment-mid: #ebe0ce;
+  --scroll-parchment-edge: #d8c5a8;
+  --scroll-parchment-glow: rgba(244, 236, 224, 0.24);
+  --scroll-ink: #1e1710;
+  --scroll-ink-muted: #5f5141;
+  --scroll-ink-soft: #857460;
+  --scroll-rubric: #8e3824;
+
+  /* Age-graded tendril light spectrum */
+  --tendril-gold: #f6c85f;      /* >= 2200 yrs */
+  --tendril-amber: #ec944a;     /* >= 1950 yrs */
+  --tendril-rose: #dc6e7c;      /* >= 1750 yrs */
+  --tendril-sapphire: #5ec2e6;  /* >= 1600 yrs */
+  --tendril-indigo: #93a8d6;    /* <  1600 yrs */
+
+  /* Cosmic typography */
+  --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Safe-area insets for mobile notches & home indicators */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* Sheet & HUD radii */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--cosmos-void);
+  color: var(--scroll-parchment);
+  font-family: var(--font-sans);
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.mobile-app-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container: app-shell / size;
+  background: radial-gradient(circle at 50% 42%, #0c1229 0%, #050712 52%, #020308 100%);
+  user-select: none;
+}
+
+/* Cosmic Top HUD */
+.cosmic-top-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 14px) 10px
+    calc(var(--safe-left) + 14px);
+  pointer-events: none;
+}
+
+.cosmic-top-hud > * {
+  pointer-events: auto;
+}
+
+.cosmic-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--cosmos-border);
+  background: rgba(8, 12, 24, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--scroll-parchment);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 120ms ease;
+}
+
+.cosmic-pill-btn:active {
+  transform: scale(0.96);
+}
+
+.cosmic-pill-btn--gold {
+  border-color: var(--cosmos-border-gold);
+  color: var(--tendril-gold);
+}
+
+/* Center-opening luminous parchment scroll */
+.scroll-parchment-surface {
+  background: linear-gradient(
+    180deg,
+    var(--scroll-parchment-edge) 0%,
+    var(--scroll-parchment) 8%,
+    var(--scroll-parchment) 92%,
+    var(--scroll-parchment-edge) 100%
+  );
+  color: var(--scroll-ink);
+  box-shadow:
+    0 0 48px var(--scroll-parchment-glow),
+    0 20px 60px rgba(0, 0, 0, 0.78),
+    inset 0 0 28px rgba(139, 98, 52, 0.16);
+}
+
+.scroll-serif-text {
+  font-family: var(--font-serif);
+  color: var(--scroll-ink);
+  line-height: 1.55;
+  user-select: text;
+}
+
+.mono-meta {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bottom swipe-up provenance sheet & modal sheets */
+.cosmic-bottom-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  background: linear-gradient(180deg, rgba(14, 19, 36, 0.96) 0%, rgba(5, 7, 16, 0.99) 100%);
+  border-top: 1px solid var(--cosmos-border-gold);
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  padding-bottom: var(--safe-bottom);
+  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.82);
+}
+
+.sheet-drag-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(244, 236, 224, 0.28);
+  margin: 10px auto 6px;
+}
+
+/* Subtle horizontal scrollbars hidden on mobile pages */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Keyframes for gentle cosmic pulse */
+@keyframes cosmicPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.cosmic-pulse {
+  animation: cosmicPulse 3.2s ease-in-out infinite;
+}
+
+/* Desktop Device & Orientation Testing Shell */
+.desktop-shell-backdrop {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 32%, #070b18 0%, #020308 65%, #000000 100%);
+  padding: 52px 14px 14px;
+  overflow: hidden;
+}
+
+.desktop-device-frame {
+  position: relative;
+  flex-shrink: 0;
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  box-shadow:
+    0 28px 90px rgba(0, 0, 0, 0.94),
+    0 0 0 1px rgba(246, 200, 95, 0.08),
+    0 0 60px rgba(246, 200, 95, 0.04);
+  overflow: hidden;
+  transform: translateZ(0);
+  transform-origin: center center;
+  background: #020308;
+  transition:
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.desktop-device-frame--phone {
+  border-radius: 34px;
+}
+
+.desktop-device-frame--tablet {
+  border-radius: 24px;
+}
+
+.desktop-device-frame .rps-sheet {
+  height: 92%;
+  max-height: 92%;
+}
+
+.app-rotation-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  transform-origin: center center;
+}
+
+.app-rotation-stage--rotated {
+  background: #020308;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Sleek Dark-Glass Device & Orientation Switcher Pill Bar */
+.desktop-tester-bar {
+  position: fixed;
+  z-index: 95;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.15);
+  background: rgba(8, 12, 24, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  transition: opacity 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.desktop-tester-bar--framed {
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.desktop-tester-bar--full {
+  right: 14px;
+  opacity: 0.78;
+}
+
+.desktop-tester-bar--full:hover,
+.desktop-tester-bar--full:focus-within {
+  opacity: 1;
+  border-color: rgba(244, 236, 224, 0.28);
+  background: rgba(10, 15, 30, 0.94);
+}
+
+.desktop-tester-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(244, 236, 224, 0.74);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.015em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.desktop-tester-btn:hover {
+  color: #f4ece0;
+  background: rgba(244, 236, 224, 0.08);
+}
+
+.desktop-tester-btn--active {
+  background: rgba(246, 200, 95, 0.2);
+  color: #f6c85f;
+  box-shadow: inset 0 0 0 1px rgba(246, 200, 95, 0.42);
+}
+
+.desktop-tester-btn--rotate-landscape {
+  color: #7ee8fa;
+  background: rgba(94, 194, 230, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(94, 194, 230, 0.34);
+}
+
+.desktop-tester-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: rgba(244, 236, 224, 0.14);
+  flex-shrink: 0;
+}
+
+.desktop-tester-dims {
+  padding: 0 8px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: rgba(244, 236, 224, 0.52);
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .desktop-tester-dims {
+    display: none;
+  }
+  .desktop-tester-bar--full .desktop-tester-label-hide-narrow {
+    display: none;
+  }
+}
+

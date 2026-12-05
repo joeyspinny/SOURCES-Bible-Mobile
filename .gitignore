@@ -1,0 +1,17 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Capacitor synced web asset copies (regenerated via `npx cap sync`)
+android/app/src/main/assets/public/
+ios/App/App/public/
+android/.gradle/
+android/build/
+android/app/build/
+
+# Logs & OS files
+*.log
+.DS_Store
+.env
+.env.local

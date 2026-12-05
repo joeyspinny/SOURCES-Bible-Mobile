@@ -1,0 +1,259 @@
+/* ==========================================================================
+   Wave 11: Dead Sea Scrolls & Oldest-Source Priority UI
+   Scoped classes for ReverseProvenanceSheet (badges, age-advantage chips,
+   Earliest Surviving Attestation priority banner, and bookshelf spine badges).
+   ========================================================================== */
+
+/* Active Witness Oldest Extant Source Priority Row & Badges */
+.rps-priority-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.rps-oldest-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.rps-oldest-badge.is-dss,
+.rps-oldest-badge.is-pre-dss {
+  background: linear-gradient(
+    90deg,
+    rgba(246, 200, 95, 0.24) 0%,
+    rgba(236, 148, 74, 0.16) 100%
+  );
+  border: 1px solid rgba(246, 200, 95, 0.68);
+  color: #ffe8a3;
+  box-shadow: 0 0 14px rgba(246, 200, 95, 0.22);
+}
+
+.rps-oldest-badge.is-papyrus {
+  background: linear-gradient(
+    90deg,
+    rgba(94, 194, 230, 0.22) 0%,
+    rgba(246, 200, 95, 0.16) 100%
+  );
+  border: 1px solid rgba(156, 225, 250, 0.58);
+  color: #c8f1ff;
+  box-shadow: 0 0 12px rgba(94, 194, 230, 0.2);
+}
+
+.rps-oldest-badge.is-oldest {
+  background: rgba(246, 200, 95, 0.1);
+  border: 1px solid rgba(246, 200, 95, 0.34);
+  color: #f6c85f;
+}
+
+.rps-age-advantage-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(244, 236, 224, 0.05);
+  border: 1px solid rgba(246, 200, 95, 0.26);
+  color: rgba(255, 232, 163, 0.9);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+/* Witness Switcher Tab Antiquity Tag */
+.rps-folio-tab.is-ultra-ancient {
+  border-color: rgba(246, 200, 95, 0.38);
+  background: rgba(246, 200, 95, 0.08);
+}
+
+.rps-folio-tab.is-ultra-ancient.is-active {
+  border-color: #f6c85f;
+  background: linear-gradient(
+    90deg,
+    rgba(246, 200, 95, 0.24) 0%,
+    rgba(236, 148, 74, 0.14) 100%
+  );
+  box-shadow: 0 0 12px rgba(246, 200, 95, 0.2);
+}
+
+.rps-tab-antiquity-tag {
+  font-family: var(--font-mono, monospace);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(246, 200, 95, 0.2);
+  border: 1px solid rgba(246, 200, 95, 0.45);
+  color: #ffe8a3;
+}
+
+/* ==========================================================================
+   Earliest Surviving Attestation Priority Banner (Text/Metadata Only —
+   Preserves Exact-Match-Only Manuscript Photograph Rule)
+   ========================================================================== */
+
+.rps-earliest-banner {
+  margin-bottom: 12px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: linear-gradient(
+    135deg,
+    rgba(246, 200, 95, 0.14) 0%,
+    rgba(236, 148, 74, 0.08) 55%,
+    rgba(13, 17, 30, 0.92) 100%
+  );
+  border: 1px solid rgba(246, 200, 95, 0.48);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 232, 163, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.rps-earliest-banner.is-papyrus {
+  background: linear-gradient(
+    135deg,
+    rgba(94, 194, 230, 0.13) 0%,
+    rgba(246, 200, 95, 0.07) 55%,
+    rgba(13, 17, 30, 0.92) 100%
+  );
+  border-color: rgba(156, 225, 250, 0.44);
+}
+
+.rps-earliest-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rps-earliest-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #f6c85f;
+}
+
+.rps-earliest-banner.is-papyrus .rps-earliest-kicker {
+  color: #9ce1fa;
+}
+
+.rps-earliest-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #f8f1e4;
+}
+
+.rps-earliest-snippet {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.44;
+  color: rgba(244, 236, 224, 0.84);
+}
+
+.rps-earliest-also {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: rgba(246, 200, 95, 0.85);
+}
+
+.rps-earliest-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.rps-earliest-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.58);
+  background: rgba(246, 200, 95, 0.18);
+  color: #ffe8a3;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.rps-earliest-btn:hover {
+  background: rgba(246, 200, 95, 0.28);
+  border-color: #f6c85f;
+}
+
+.rps-earliest-btn:active {
+  transform: scale(0.97);
+}
+
+.rps-earliest-banner.is-papyrus .rps-earliest-btn {
+  border-color: rgba(156, 225, 250, 0.55);
+  background: rgba(94, 194, 230, 0.16);
+  color: #d6f5ff;
+}
+
+.rps-earliest-no-photo-tag {
+  font-size: 10px;
+  color: rgba(244, 236, 224, 0.56);
+}
+
+/* ==========================================================================
+   Bookshelf Spine Gold Antiquity Badge (Dead Sea Scrolls & Early Papyri)
+   ========================================================================== */
+
+.rps-book-spine.is-ultra-ancient {
+  border-color: rgba(246, 200, 95, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 195, 0.45),
+    0 0 14px rgba(246, 200, 95, 0.32);
+}
+
+.rps-spine-antiquity-badge {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f6c85f 0%, #ec944a 100%);
+  color: #0b0d14;
+  font-family: var(--font-mono, monospace);
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(246, 200, 95, 0.48);
+  pointer-events: none;
+}
+
+.rps-bookshelf-spines {
+  padding-top: 10px;
+}

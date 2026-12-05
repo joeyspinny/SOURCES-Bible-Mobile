@@ -1,0 +1,1611 @@
+/* ==========================================================================
+   Floating Center-Opening Chiasm Scroll Reader & Light Tendrils
+   ========================================================================== */
+
+.floating-scroll-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 40%, rgba(28, 36, 68, 0.34) 0%, rgba(6, 9, 20, 0.86) 60%, #020308 100%);
+  color: var(--scroll-parchment);
+}
+
+/* Subtle twinkling cosmic backdrop dust inside scroll view */
+.floating-scroll-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1px 1px at 14% 18%, rgba(244, 236, 224, 0.55) 0, transparent 100%),
+    radial-gradient(1.5px 1.5px at 82% 14%, rgba(246, 200, 95, 0.65) 0, transparent 100%),
+    radial-gradient(1px 1px at 28% 72%, rgba(94, 194, 230, 0.55) 0, transparent 100%),
+    radial-gradient(1.5px 1.5px at 76% 78%, rgba(244, 236, 224, 0.5) 0, transparent 100%),
+    radial-gradient(1px 1px at 52% 84%, rgba(236, 148, 74, 0.5) 0, transparent 100%),
+    radial-gradient(1px 1px at 9% 56%, rgba(244, 236, 224, 0.4) 0, transparent 100%),
+    radial-gradient(1px 1px at 91% 61%, rgba(147, 168, 214, 0.5) 0, transparent 100%);
+  opacity: 0.75;
+  z-index: 0;
+}
+
+/* ---------- Top Floating Cosmic Bar ---------- */
+.scroll-top-bar {
+  position: relative;
+  z-index: 25;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 12px) 6px
+    calc(var(--safe-left) + 12px);
+  background: linear-gradient(180deg, rgba(2, 3, 8, 0.92) 0%, rgba(2, 3, 8, 0.45) 75%, transparent 100%);
+}
+
+.scroll-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scroll-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--cosmos-border);
+  background: rgba(11, 15, 28, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--scroll-parchment);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 160ms ease, transform 120ms ease;
+}
+
+.scroll-back-btn:hover {
+  border-color: var(--cosmos-border-gold);
+}
+
+.scroll-back-btn:active {
+  transform: scale(0.96);
+}
+
+.scroll-book-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.scroll-book-title {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--scroll-parchment);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scroll-book-chapter-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--tendril-gold);
+  white-space: nowrap;
+}
+
+.scroll-translation-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--cosmos-border);
+  background: rgba(11, 15, 28, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.scroll-trans-btn {
+  border: 0;
+  background: transparent;
+  color: rgba(244, 236, 224, 0.65);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 9px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.scroll-trans-btn--active {
+  background: rgba(246, 200, 95, 0.18);
+  color: var(--tendril-gold);
+  box-shadow: inset 0 0 0 1px rgba(246, 200, 95, 0.35);
+}
+
+/* Horizontal chapter selector scroller */
+.scroll-chapter-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+  scroll-behavior: smooth;
+}
+
+.scroll-chapter-label {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(244, 236, 224, 0.5);
+  padding-right: 2px;
+}
+
+.scroll-chapter-pill {
+  flex-shrink: 0;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(11, 15, 28, 0.65);
+  color: rgba(244, 236, 224, 0.72);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.scroll-chapter-pill:hover {
+  border-color: rgba(246, 200, 95, 0.42);
+  color: var(--scroll-parchment);
+}
+
+.scroll-chapter-pill--active {
+  background: linear-gradient(135deg, rgba(246, 200, 95, 0.24), rgba(236, 148, 74, 0.18));
+  border-color: var(--tendril-gold);
+  color: var(--tendril-gold);
+  box-shadow: 0 0 12px rgba(246, 200, 95, 0.22);
+}
+
+.scroll-chapter-pill--sticky-one {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: rgba(11, 15, 28, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 6px 0 10px rgba(2, 3, 8, 0.72);
+}
+
+.scroll-chapter-pill--sticky-one.scroll-chapter-pill--active {
+  background: linear-gradient(135deg, rgba(44, 34, 18, 0.96), rgba(34, 24, 14, 0.96));
+}
+
+/* ---------- Center-Opening Chiasm Scroll Viewport ---------- */
+.scroll-stage-center {
+  position: relative;
+  z-index: 20;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 8px 34px;
+}
+
+.scroll-assembly {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  height: min(472px, calc(100% - 14px));
+  max-height: calc(100% - 14px);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  container-type: inline-size;
+}
+
+/* Outer backlit parchment glow (kept separate so deckled edge mask never clips glow) */
+.scroll-parchment-glow {
+  position: absolute;
+  inset: 6px 20px;
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 1;
+  box-shadow:
+    0 0 42px rgba(244, 236, 224, 0.24),
+    0 0 88px rgba(246, 200, 95, 0.13),
+    0 22px 54px rgba(0, 0, 0, 0.88);
+}
+
+/* Symmetrical Blender-Cycles Wooden/Brass Scroll Rollers (Umbilici) */
+.scroll-roller {
+  position: absolute;
+  top: -44px;
+  bottom: -44px;
+  width: 42px;
+  z-index: 8;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.72));
+}
+
+.scroll-roller--left {
+  left: 0;
+}
+
+.scroll-roller--right {
+  right: 0;
+}
+
+/* Top & Bottom Sculpted Blender-Cycles Finials */
+.scroll-finial {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.scroll-finial--top {
+  z-index: 4;
+  margin-bottom: -14px;
+}
+
+.scroll-finial--bottom {
+  z-index: 1;
+  margin-top: -12px;
+}
+
+.scroll-finial-sprite {
+  position: relative;
+  width: 26px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+  transform: perspective(120px) rotateY(calc(var(--scroll-vel, 0) * 18deg));
+}
+
+.scroll-finial-sprite--top {
+  z-index: 5;
+  margin-bottom: -12px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.75));
+}
+
+.scroll-finial-sprite--bottom {
+  z-index: 2;
+  margin-top: -8px;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.8));
+}
+
+.scroll-finial-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+}
+
+/* Animated metallic brass & olivewood flute sheen masked strictly to finial silhouette */
+.scroll-finial-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    rgba(255, 240, 184, 0.38) 2px,
+    rgba(42, 22, 6, 0.26) 5px,
+    transparent 8px
+  );
+  background-size: 16px 100%;
+  background-position-x: var(--roller-flute-shift, 0px);
+  mix-blend-mode: soft-light;
+  opacity: 0.78;
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+.scroll-finial-sheen--top {
+  -webkit-mask-image: url('/images/scroll-ui/finial_top.png');
+  mask-image: url('/images/scroll-ui/finial_top.png');
+}
+
+.scroll-finial-sheen--bottom {
+  -webkit-mask-image: url('/images/scroll-ui/finial_bottom.png');
+  mask-image: url('/images/scroll-ui/finial_bottom.png');
+}
+
+/* Concentric Blender-Cycles Coiled Spiral End-Caps (Top & Bottom Perspective Discs) */
+.scroll-spiral-cap {
+  position: relative;
+  width: 40px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+}
+
+.scroll-spiral-cap--top {
+  margin-bottom: -2px;
+}
+
+.scroll-spiral-cap--bottom {
+  margin-top: -2px;
+  z-index: 1;
+}
+
+.scroll-spiral-cap--left {
+  --roll-mass-scale: calc(0.76 + var(--scroll-progress, 0) * 0.34);
+}
+
+.scroll-spiral-cap--right {
+  --roll-mass-scale: calc(1.10 - var(--scroll-progress, 0) * 0.34);
+}
+
+.scroll-spiral-perspective {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: scaleY(0.36) scale(var(--roll-mass-scale, 1));
+  transform-origin: center;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72));
+}
+
+.scroll-spiral-rot {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+}
+
+.scroll-spiral-rot--top {
+  transform: rotate(var(--roller-deg, 0deg));
+}
+
+.scroll-spiral-rot--bottom {
+  transform: rotate(var(--roller-neg-deg, 0deg));
+}
+
+.scroll-finial-unfurl-spin {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scroll-spiral-img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+}
+
+.scroll-spiral-img--bottom {
+  filter: brightness(0.76) contrast(1.06);
+}
+
+/* Central Blender-Cycles Rolled Parchment Cylinder Body & Olivewood Spindle */
+.scroll-roller-core {
+  position: relative;
+  flex: 1;
+  width: 42px;
+  margin: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  z-index: 2;
+}
+
+.scroll-roller-shaft {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  width: 11px;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    #241206 0%,
+    #5c3518 34%,
+    #7f4f28 54%,
+    #43250f 85%,
+    #1c0d04 100%
+  );
+  box-shadow: 0 0 14px rgba(0, 0, 0, 0.75);
+}
+
+.scroll-roll-body {
+  position: relative;
+  width: 34px;
+  height: 100%;
+  will-change: transform;
+}
+
+.scroll-roll-body--left {
+  transform: scaleX(calc(0.68 + var(--scroll-progress, 0) * 0.44));
+  transform-origin: center;
+}
+
+.scroll-roll-body--right {
+  transform: scaleX(calc(1.12 - var(--scroll-progress, 0) * 0.44));
+  transform-origin: center;
+}
+
+.scroll-roll-img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  user-select: none;
+}
+
+.scroll-roll-edge-shadow {
+  position: absolute;
+  inset: 4px 0;
+  pointer-events: none;
+}
+
+.scroll-roll-edge-shadow--left {
+  background: linear-gradient(
+    90deg,
+    rgba(28, 16, 6, 0.24) 0%,
+    transparent 24%,
+    transparent 76%,
+    rgba(48, 28, 10, 0.34) 100%
+  );
+}
+
+.scroll-roll-edge-shadow--right {
+  background: linear-gradient(
+    270deg,
+    rgba(28, 16, 6, 0.24) 0%,
+    transparent 24%,
+    transparent 76%,
+    rgba(48, 28, 10, 0.34) 100%
+  );
+}
+
+/* Center Chiasm Seam Gleam (A · B · C · B′ · A′) */
+.scroll-chiasm-seam {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.scroll-chiasm-line {
+  width: 2px;
+  height: 68%;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(246, 200, 95, 0.35) 20%,
+    #f6c85f 50%,
+    rgba(246, 200, 95, 0.35) 80%,
+    transparent 100%
+  );
+  box-shadow: 0 0 18px rgba(246, 200, 95, 0.9);
+}
+
+.scroll-chiasm-glyph {
+  position: absolute;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(11, 15, 28, 0.88);
+  border: 1px solid rgba(246, 200, 95, 0.55);
+  color: var(--tendril-gold);
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+  box-shadow: 0 0 24px rgba(246, 200, 95, 0.36);
+}
+
+/* Center-Outward Unfurling Animations (~650ms) */
+@keyframes chiasmRollerLeft {
+  0% {
+    transform: translateX(calc(50cqw - 21px));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes chiasmRollerRight {
+  0% {
+    transform: translateX(calc(-50cqw + 21px));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes chiasmCapSpin {
+  0% {
+    transform: rotate(-540deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes chiasmCapSpinReverse {
+  0% {
+    transform: rotate(540deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes chiasmFluteSweep {
+  0% {
+    background-position-x: 0px;
+  }
+  100% {
+    background-position-x: -98px;
+  }
+}
+
+@keyframes chiasmParchmentUnfurl {
+  0% {
+    clip-path: inset(0 50% 0 50% round 4px);
+    opacity: 0.65;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 0% 0 0% round 4px);
+    opacity: 1;
+  }
+}
+
+@keyframes chiasmSeamFlash {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.45);
+  }
+  20% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  68% {
+    opacity: 0.85;
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1.06);
+  }
+}
+
+.scroll-assembly--unfurling .scroll-roller--left {
+  animation: chiasmRollerLeft 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scroll-assembly--unfurling .scroll-roller--right {
+  animation: chiasmRollerRight 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scroll-assembly--unfurling .scroll-finial-unfurl-spin {
+  animation: chiasmCapSpin 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scroll-assembly--unfurling .scroll-finial-unfurl-spin--reverse {
+  animation: chiasmCapSpinReverse 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scroll-assembly--unfurling .scroll-finial-sheen {
+  animation: chiasmFluteSweep 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scroll-assembly--unfurling .scroll-parchment-window,
+.scroll-assembly--unfurling .scroll-parchment-glow {
+  animation: chiasmParchmentUnfurl 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scroll-assembly--unfurling .scroll-chiasm-seam {
+  animation: chiasmSeamFlash 650ms ease-out both;
+}
+
+/* Fallback if container units aren't supported */
+@supports not (width: 50cqw) {
+  @keyframes chiasmRollerLeft {
+    0% {
+      left: calc(50% - 21px);
+    }
+    100% {
+      left: 0;
+    }
+  }
+  @keyframes chiasmRollerRight {
+    0% {
+      right: calc(50% - 21px);
+    }
+    100% {
+      right: 0;
+    }
+  }
+}
+
+/* Warm Cycles-Lit Aged Calfskin Parchment Window with Real 3D Deckled Borders */
+.scroll-parchment-window {
+  position: relative;
+  z-index: 3;
+  width: calc(100% - 40px);
+  height: 100%;
+  margin: 0 20px;
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: #efe3cf;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 250, 240, 0.34) 0%, rgba(235, 218, 188, 0.16) 68%, rgba(164, 126, 78, 0.24) 100%),
+    url('/images/scroll-ui/parchment_vellum.jpg');
+  background-size: 100% 100%, 440px auto;
+  background-position: center, center top;
+  background-repeat: no-repeat, repeat-y;
+  color: var(--scroll-ink);
+  box-shadow:
+    inset 0 14px 18px -12px rgba(84, 54, 22, 0.44),
+    inset 0 -14px 18px -12px rgba(84, 54, 22, 0.44),
+    inset 22px 0 26px -14px rgba(58, 34, 10, 0.48),
+    inset -22px 0 26px -14px rgba(58, 34, 10, 0.48);
+  -webkit-mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 64' preserveAspectRatio='none'%3E%3Cpath fill='white' d='M 0 13 L 16 11 L 32 13 L 48 13 L 64 10 L 80 12 L 96 16 L 112 17 L 128 18 L 144 13 L 160 10 L 176 11 L 192 9 L 208 10 L 224 16 L 240 21 L 256 24 L 272 24 L 288 23 L 304 27 L 320 30 L 336 27 L 352 28 L 368 25 L 384 22 L 400 18 L 416 14 L 432 17 L 448 23 L 464 23 L 480 22 L 496 21 L 512 19 L 528 18 L 544 14 L 560 12 L 576 14 L 592 11 L 608 6 L 624 5 L 640 6 L 656 11 L 672 16 L 688 17 L 704 22 L 720 23 L 736 19 L 752 18 L 768 18 L 784 20 L 800 23 L 816 20 L 832 20 L 848 23 L 864 23 L 880 25 L 896 28 L 912 30 L 928 32 L 944 27 L 960 19 L 976 17 L 992 15 L 1008 13 L 1023 13 L 1024 64 L 0 64 Z'/%3E%3C/svg%3E"),
+    linear-gradient(#fff, #fff),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 64' preserveAspectRatio='none'%3E%3Cpath fill='white' d='M 0 0 L 1024 0 L 1023 36 L 1008 35 L 992 38 L 976 39 L 960 39 L 944 37 L 928 39 L 912 45 L 896 43 L 880 41 L 864 38 L 848 36 L 832 38 L 816 39 L 800 47 L 784 54 L 768 54 L 752 53 L 736 51 L 720 53 L 704 53 L 688 49 L 672 50 L 656 48 L 640 46 L 624 47 L 608 50 L 592 56 L 576 53 L 560 46 L 544 42 L 528 38 L 512 36 L 496 35 L 480 36 L 464 40 L 448 38 L 432 37 L 416 40 L 400 43 L 384 45 L 368 40 L 352 38 L 336 38 L 320 37 L 304 41 L 288 47 L 272 53 L 256 55 L 240 51 L 224 52 L 208 53 L 192 51 L 176 50 L 160 48 L 144 48 L 128 47 L 112 45 L 96 51 L 80 54 L 64 53 L 48 48 L 32 41 L 16 40 L 0 36 Z'/%3E%3C/svg%3E");
+  -webkit-mask-position:
+    calc(var(--scroll-px, 0px) * -1) top,
+    0 31px,
+    calc(var(--scroll-px, 0px) * -1) bottom;
+  -webkit-mask-size:
+    512px 32px,
+    100% calc(100% - 62px),
+    512px 32px;
+  -webkit-mask-repeat:
+    repeat-x,
+    no-repeat,
+    repeat-x;
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 64' preserveAspectRatio='none'%3E%3Cpath fill='white' d='M 0 13 L 16 11 L 32 13 L 48 13 L 64 10 L 80 12 L 96 16 L 112 17 L 128 18 L 144 13 L 160 10 L 176 11 L 192 9 L 208 10 L 224 16 L 240 21 L 256 24 L 272 24 L 288 23 L 304 27 L 320 30 L 336 27 L 352 28 L 368 25 L 384 22 L 400 18 L 416 14 L 432 17 L 448 23 L 464 23 L 480 22 L 496 21 L 512 19 L 528 18 L 544 14 L 560 12 L 576 14 L 592 11 L 608 6 L 624 5 L 640 6 L 656 11 L 672 16 L 688 17 L 704 22 L 720 23 L 736 19 L 752 18 L 768 18 L 784 20 L 800 23 L 816 20 L 832 20 L 848 23 L 864 23 L 880 25 L 896 28 L 912 30 L 928 32 L 944 27 L 960 19 L 976 17 L 992 15 L 1008 13 L 1023 13 L 1024 64 L 0 64 Z'/%3E%3C/svg%3E"),
+    linear-gradient(#fff, #fff),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 64' preserveAspectRatio='none'%3E%3Cpath fill='white' d='M 0 0 L 1024 0 L 1023 36 L 1008 35 L 992 38 L 976 39 L 960 39 L 944 37 L 928 39 L 912 45 L 896 43 L 880 41 L 864 38 L 848 36 L 832 38 L 816 39 L 800 47 L 784 54 L 768 54 L 752 53 L 736 51 L 720 53 L 704 53 L 688 49 L 672 50 L 656 48 L 640 46 L 624 47 L 608 50 L 592 56 L 576 53 L 560 46 L 544 42 L 528 38 L 512 36 L 496 35 L 480 36 L 464 40 L 448 38 L 432 37 L 416 40 L 400 43 L 384 45 L 368 40 L 352 38 L 336 38 L 320 37 L 304 41 L 288 47 L 272 53 L 256 55 L 240 51 L 224 52 L 208 53 L 192 51 L 176 50 L 160 48 L 144 48 L 128 47 L 112 45 L 96 51 L 80 54 L 64 53 L 48 48 L 32 41 L 16 40 L 0 36 Z'/%3E%3C/svg%3E");
+  mask-position:
+    calc(var(--scroll-px, 0px) * -1) top,
+    0 31px,
+    calc(var(--scroll-px, 0px) * -1) bottom;
+  mask-size:
+    512px 32px,
+    100% calc(100% - 62px),
+    512px 32px;
+  mask-repeat:
+    repeat-x,
+    no-repeat,
+    repeat-x;
+}
+
+/* Organic SVG feTurbulence Parchment Grain (subtle tactile micro-fiber over Cycles vellum) */
+.scroll-grain-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.24;
+  mix-blend-mode: multiply;
+}
+
+/* 3D Cycles-Lit Hand-Torn Deckled Parchment Borders (move synchronously with --scroll-px) */
+.scroll-deckle-browning {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 32px;
+  pointer-events: none;
+  z-index: 5;
+  background-repeat: repeat-x;
+  background-size: 512px 32px;
+  background-position-x: calc(var(--scroll-px, 0px) * -1);
+}
+
+.scroll-deckle-browning--top {
+  top: 0;
+  background-image: url('/images/scroll-ui/deckle_top.png');
+}
+
+.scroll-deckle-browning--bottom {
+  bottom: 0;
+  background-image: url('/images/scroll-ui/deckle_bottom.png');
+}
+
+/* Cylindrical Roll Shading & Dynamic Velocity Specular Crest along Left & Right Rollers */
+.scroll-curl-shade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34px;
+  pointer-events: none;
+  z-index: 6;
+  will-change: transform, opacity;
+}
+
+.scroll-curl-shade--left {
+  left: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(36, 20, 6, 0.54) 0%,
+    rgba(72, 42, 14, 0.28) 30%,
+    rgba(255, 250, 236, 0.22) 56%,
+    rgba(138, 96, 48, 0.06) 78%,
+    transparent 100%
+  );
+  transform: translateX(calc(var(--scroll-vel, 0) * -3px));
+  opacity: calc(0.95 - var(--scroll-vel, 0) * 0.14);
+}
+
+.scroll-curl-shade--right {
+  right: 0;
+  background: linear-gradient(
+    270deg,
+    rgba(36, 20, 6, 0.54) 0%,
+    rgba(72, 42, 14, 0.28) 30%,
+    rgba(255, 250, 236, 0.22) 56%,
+    rgba(138, 96, 48, 0.06) 78%,
+    transparent 100%
+  );
+  transform: translateX(calc(var(--scroll-vel, 0) * -3px));
+  opacity: calc(0.95 + var(--scroll-vel, 0) * 0.14);
+}
+
+/* ---------- Gentle Opened-at-Center Chiasm Note ---------- */
+@keyframes centerNoteFade {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}
+
+.scroll-center-note {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(162, 108, 32, 0.36);
+  background: rgba(248, 238, 218, 0.92);
+  box-shadow: 0 3px 12px rgba(68, 42, 16, 0.22);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: #6b3b10;
+  white-space: nowrap;
+  animation: centerNoteFade 5.8s ease-out both;
+}
+
+.scroll-center-note-glyph {
+  color: #b8791a;
+  font-size: 10px;
+}
+
+/* ---------- Subtle Left/Right Chapter Edge Arrows ---------- */
+.scroll-edge-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 9;
+  width: 22px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(112, 82, 46, 0.22);
+  background: rgba(244, 236, 224, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  color: rgba(58, 36, 16, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease, transform 120ms ease;
+  opacity: 0.72;
+}
+
+.scroll-edge-arrow--left {
+  left: 18px;
+  border-radius: 0 10px 10px 0;
+  border-left: 0;
+}
+
+.scroll-edge-arrow--right {
+  right: 18px;
+  border-radius: 10px 0 0 10px;
+  border-right: 0;
+}
+
+.scroll-edge-arrow:hover {
+  opacity: 1;
+  background: rgba(246, 200, 95, 0.32);
+  color: #2f1a06;
+}
+
+.scroll-edge-arrow:active {
+  transform: translateY(-50%) scale(0.94);
+}
+
+/* ---------- Horizontal Chapter Track + Vertical Chapter Scroll ---------- */
+.scroll-chapter-track-viewport {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.scroll-chapter-track {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.scroll-chapter-column {
+  position: relative;
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+
+.scroll-chapter-sheet {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.scroll-chapter-inner {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 28px 20px;
+}
+
+/* Per-Sheet Ancient Imperfections & Stitched Kollemata Seams */
+.scroll-page-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.scroll-sheet-ruling {
+  position: absolute;
+  inset: 20px 22px 12px;
+  background-image:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 25.5px,
+      rgba(116, 82, 42, 0.058) 25.5px,
+      rgba(116, 82, 42, 0.058) 26.5px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(116, 82, 42, 0.065) 0px,
+      rgba(116, 82, 42, 0.065) 1px,
+      transparent 1px,
+      transparent calc(100% - 1px),
+      rgba(116, 82, 42, 0.065) calc(100% - 1px),
+      rgba(116, 82, 42, 0.065) 100%
+    );
+}
+
+.scroll-sheet-foxing-repeat {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle 2.2px at 14% 24%, rgba(114, 72, 30, 0.1) 0, transparent 100%),
+    radial-gradient(circle 1.6px at 87% 42%, rgba(114, 72, 30, 0.09) 0, transparent 100%),
+    radial-gradient(circle 2.4px at 82% 78%, rgba(114, 72, 30, 0.09) 0, transparent 100%),
+    radial-gradient(ellipse 34px 18px at 18% 64%, rgba(142, 94, 44, 0.045) 0, transparent 100%);
+  background-size: 100% 340px;
+  background-repeat: repeat-y;
+}
+
+.scroll-sheet-imperfections-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.scroll-kollema-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 16px;
+  width: 16px;
+  pointer-events: none;
+}
+
+.scroll-kollema-overlap {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(68, 40, 14, 0.24) 0%,
+    rgba(114, 74, 34, 0.12) 48%,
+    rgba(255, 246, 224, 0.22) 62%,
+    transparent 100%
+  );
+}
+
+.scroll-kollema-stitches {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 1px;
+  width: 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 44'%3E%3Ccircle cx='4.2' cy='5.5' r='1.0' fill='rgba(58,34,12,0.52)'/%3E%3Ccircle cx='9.6' cy='10.2' r='1.0' fill='rgba(58,34,12,0.52)'/%3E%3Ccircle cx='4.5' cy='15.8' r='1.0' fill='rgba(58,34,12,0.52)'/%3E%3Ccircle cx='9.8' cy='25.5' r='1.0' fill='rgba(58,34,12,0.52)'/%3E%3Ccircle cx='4.0' cy='31.4' r='1.0' fill='rgba(58,34,12,0.52)'/%3E%3Ccircle cx='9.4' cy='37.2' r='1.0' fill='rgba(58,34,12,0.52)'/%3E%3Cpath d='M4.2 5.5 Q7.2 7.2 9.6 10.2 M9.6 10.2 Q6.6 13.0 4.5 15.8 M9.8 25.5 Q6.8 28.4 4.0 31.4 M4.0 31.4 Q6.9 34.4 9.4 37.2' stroke='rgba(96,60,24,0.56)' stroke-width='1.15' stroke-linecap='round' fill='none'/%3E%3Cpath d='M4.5 5.1 Q7.4 6.8 9.4 9.8 M9.5 25.1 Q6.7 28.0 4.3 31.0' stroke='rgba(242,224,188,0.65)' stroke-width='0.55' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+  background-size: 14px 44px;
+  background-repeat: repeat-y;
+}
+
+.scroll-kollema-right-lip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 7px;
+  background: linear-gradient(
+    270deg,
+    rgba(88, 54, 22, 0.16) 0%,
+    transparent 100%
+  );
+}
+
+/* Horizontal Stitched Kollema Seam Between Verse Sections Inside Vertical Chapter */
+.scroll-kollema-h-seam {
+  position: relative;
+  height: 14px;
+  margin: 4px -10px 6px;
+  display: flex;
+  align-items: center;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(114, 74, 34, 0.08) 42%,
+    rgba(255, 248, 232, 0.35) 56%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.scroll-kollema-h-stitches {
+  width: 100%;
+  height: 10px;
+  opacity: 0.65;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 10'%3E%3Ccircle cx='5.5' cy='3.2' r='0.85' fill='rgba(78,46,18,0.48)'/%3E%3Ccircle cx='12.5' cy='6.8' r='0.85' fill='rgba(78,46,18,0.48)'/%3E%3Ccircle cx='21.5' cy='3.2' r='0.85' fill='rgba(78,46,18,0.48)'/%3E%3Ccircle cx='30.5' cy='6.8' r='0.85' fill='rgba(78,46,18,0.48)'/%3E%3Ccircle cx='38.5' cy='3.2' r='0.85' fill='rgba(78,46,18,0.48)'/%3E%3Cpath d='M5.5 3.2 Q9 5.5 12.5 6.8 M21.5 3.2 Q26 5.5 30.5 6.8 M38.5 3.2 Q41.5 4.8 44 5.5' stroke='rgba(104,64,26,0.45)' stroke-width='0.95' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+  background-size: 44px 10px;
+  background-repeat: repeat-x;
+}
+
+.scroll-page-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(112, 82, 46, 0.18);
+}
+
+.scroll-page-rubric {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--scroll-rubric);
+}
+
+.scroll-page-range {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--scroll-ink-soft);
+}
+
+.scroll-verses-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Individual Verse Block */
+.scroll-verse-block {
+  position: relative;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 200ms ease, border-color 200ms ease, box-shadow 220ms ease;
+}
+
+.scroll-verse-block:hover {
+  background-color: rgba(216, 184, 130, 0.18);
+}
+
+.scroll-verse-block--active {
+  background: linear-gradient(
+    180deg,
+    rgba(246, 200, 95, 0.22) 0%,
+    rgba(236, 174, 88, 0.12) 100%
+  );
+  border-color: rgba(186, 128, 36, 0.38);
+  box-shadow: 0 2px 14px rgba(212, 152, 48, 0.14);
+}
+
+@keyframes verseJumpPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(236, 148, 74, 0.72);
+    background-color: rgba(246, 200, 95, 0.42);
+  }
+  55% {
+    box-shadow: 0 0 0 8px rgba(236, 148, 74, 0);
+    background-color: rgba(246, 200, 95, 0.28);
+  }
+  100% {
+    box-shadow: 0 2px 14px rgba(212, 152, 48, 0.14);
+  }
+}
+
+.scroll-verse-block--pulse {
+  animation: verseJumpPulse 1.3s ease-out;
+}
+
+.scroll-verse-top-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 5px;
+  vertical-align: baseline;
+}
+
+.scroll-verse-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--scroll-rubric);
+  vertical-align: super;
+  line-height: 1;
+}
+
+.scroll-micro-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+
+.scroll-micro-badge--folio {
+  background: rgba(180, 120, 26, 0.15);
+  color: #7c4b0e;
+  border: 1px solid rgba(180, 120, 26, 0.34);
+}
+
+.scroll-micro-badge--note {
+  background: rgba(142, 56, 36, 0.11);
+  color: var(--scroll-rubric);
+  border: 1px solid rgba(142, 56, 36, 0.25);
+}
+
+.scroll-verse-text {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.48;
+  color: var(--scroll-ink);
+  word-spacing: 0.02em;
+}
+
+/* Clickable inline scripture word */
+.scroll-word-btn {
+  display: inline;
+  padding: 0 1px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.scroll-verse-block--active .scroll-word-btn:hover,
+.scroll-verse-block--active .scroll-word-btn:focus-visible {
+  background-color: rgba(212, 146, 32, 0.26);
+  color: #3d2204;
+  outline: none;
+}
+
+.scroll-verse-block--active .scroll-word-btn--key {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: rgba(164, 102, 24, 0.45);
+  text-underline-offset: 3px;
+}
+
+.scroll-verse-hint {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #7b5322;
+  letter-spacing: 0.01em;
+}
+
+/* Parchment loading & empty states */
+.scroll-parchment-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-style: italic;
+  color: var(--scroll-ink-muted);
+}
+
+/* ---------- Parchment Footer (Prev Chapter · Position & Hints · Next Chapter) ---------- */
+.scroll-parchment-footer {
+  position: relative;
+  z-index: 7;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 24px 18px;
+  border-top: 1px solid rgba(112, 82, 46, 0.16);
+  background: linear-gradient(
+    180deg,
+    rgba(235, 224, 206, 0.44) 0%,
+    rgba(222, 206, 178, 0.68) 100%
+  );
+}
+
+.scroll-chapter-nav-btn {
+  flex-shrink: 0;
+  min-width: 58px;
+  height: 24px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(112, 82, 46, 0.25);
+  background: rgba(244, 236, 224, 0.78);
+  color: var(--scroll-ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 140ms ease, background-color 140ms ease, transform 120ms ease;
+}
+
+.scroll-chapter-nav-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.scroll-chapter-nav-btn:not(:disabled):hover {
+  background: rgba(246, 200, 95, 0.3);
+}
+
+.scroll-chapter-nav-btn:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+.scroll-footer-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  text-align: center;
+}
+
+.scroll-footer-chapter-pos {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--scroll-rubric);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.scroll-footer-gesture-hint {
+  font-family: var(--font-sans);
+  font-size: 8.8px;
+  font-weight: 500;
+  color: var(--scroll-ink-muted);
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ---------- Glowing Verse Light Tendrils SVG Overlay ---------- */
+.verse-tendrils-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 18;
+  transition: opacity 320ms ease;
+}
+
+.verse-tendrils-svg--unfurling {
+  opacity: 0.25;
+}
+
+@keyframes tendrilDashFlow {
+  0% {
+    stroke-dashoffset: 64;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.tendril-flow-pulse {
+  animation: tendrilDashFlow 2.6s linear infinite;
+}
+
+@keyframes tendrilOriginBreath {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.tendril-origin-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tendrilOriginBreath 2.4s ease-in-out infinite;
+}
+
+/* ---------- Swipe-Up Bottom Provenance Dock ---------- */
+.scroll-provenance-dock {
+  position: relative;
+  z-index: 26;
+  flex-shrink: 0;
+  margin: 0 12px calc(var(--safe-bottom) + 10px);
+  padding: 10px 16px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(246, 200, 95, 0.32);
+  background: linear-gradient(
+    180deg,
+    rgba(16, 22, 42, 0.9) 0%,
+    rgba(7, 10, 22, 0.96) 100%
+  );
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow:
+    0 -8px 34px rgba(0, 0, 0, 0.72),
+    0 0 28px rgba(246, 200, 95, 0.12);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+.scroll-provenance-dock:hover {
+  border-color: rgba(246, 200, 95, 0.58);
+}
+
+.scroll-dock-handle {
+  width: 34px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(244, 236, 224, 0.32);
+  margin: 0 auto 7px;
+}
+
+.scroll-dock-dots-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  min-height: 10px;
+}
+
+.scroll-dock-tendril-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.scroll-dock-dots-more {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: rgba(244, 236, 224, 0.65);
+}
+
+.scroll-dock-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.scroll-dock-ref {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--scroll-parchment);
+}
+
+.scroll-dock-summary {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: rgba(244, 236, 224, 0.76);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scroll-dock-cta {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tendril-gold);
+  letter-spacing: 0.01em;
+}
+
+@keyframes dockChevronBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+.scroll-dock-chevron {
+  animation: dockChevronBob 2s ease-in-out infinite;
+}
+
+/* ---------- Reduced Motion Safety ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .scroll-assembly--unfurling .scroll-roller--left,
+  .scroll-assembly--unfurling .scroll-roller--right,
+  .scroll-assembly--unfurling .scroll-finial-unfurl-spin,
+  .scroll-assembly--unfurling .scroll-finial-unfurl-spin--reverse,
+  .scroll-assembly--unfurling .scroll-finial-sheen,
+  .scroll-assembly--unfurling .scroll-parchment-window,
+  .scroll-assembly--unfurling .scroll-parchment-glow,
+  .scroll-assembly--unfurling .scroll-chiasm-seam,
+  .tendril-flow-pulse,
+  .tendril-origin-halo,
+  .scroll-dock-chevron,
+  .scroll-verse-block--pulse,
+  .scroll-center-note {
+    animation: none !important;
+  }
+
+  .scroll-chapter-strip {
+    scroll-behavior: auto;
+  }
+}
+
+/* Tablet Portrait (e.g., 768×1024) */
+@container app-shell (min-width: 640px) and (min-height: 700px) {
+  .scroll-assembly {
+    max-width: 620px;
+    height: min(650px, calc(100% - 14px));
+  }
+  .scroll-chapter-inner {
+    padding: 22px 34px 24px;
+  }
+  .scroll-verse-text {
+    font-size: 20px;
+    line-height: 1.54;
+  }
+  .scroll-parchment-footer {
+    padding: 8px 26px 19px;
+  }
+  .scroll-footer-center {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .scroll-footer-gesture-hint {
+    font-size: 9.8px;
+  }
+}
+
+/* Tablet Landscape & Wide Desktop (e.g., 1024×768 or Full) */
+@container app-shell (min-width: 820px) and (min-height: 580px) {
+  .scroll-assembly {
+    max-width: 720px;
+    height: min(540px, calc(100% - 14px));
+  }
+  .scroll-parchment-footer {
+    padding: 7px 28px 18px;
+  }
+  .scroll-footer-center {
+    flex-direction: row;
+    gap: 10px;
+  }
+  .scroll-footer-gesture-hint {
+    font-size: 10px;
+  }
+}
+
+/* Compact Phone Landscape (e.g., 844×390) */
+@container app-shell (max-height: 520px) {
+  .scroll-top-bar {
+    gap: 4px;
+    padding: calc(var(--safe-top) + 6px) calc(var(--safe-right) + 12px) 4px
+      calc(var(--safe-left) + 12px);
+  }
+  .scroll-stage-center {
+    padding: 22px 10px 20px;
+  }
+  .scroll-assembly {
+    max-width: 640px;
+    height: calc(100% - 8px);
+    max-height: calc(100% - 8px);
+  }
+  .scroll-roller {
+    top: -24px;
+    bottom: -24px;
+  }
+  .scroll-finial-sprite {
+    width: 20px;
+    height: 30px;
+  }
+  .scroll-chapter-inner {
+    padding: 16px 26px 12px;
+  }
+  .scroll-parchment-footer {
+    padding: 4px 22px 14px;
+  }
+  .scroll-footer-center {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .scroll-provenance-dock {
+    margin: 0 12px calc(var(--safe-bottom) + 6px);
+    padding: 6px 14px 8px;
+  }
+  .scroll-dock-handle {
+    margin-bottom: 4px;
+  }
+  .scroll-dock-dots-row {
+    margin-bottom: 3px;
+  }
+  .scroll-dock-cta {
+    margin-top: 3px;
+  }
+}
+

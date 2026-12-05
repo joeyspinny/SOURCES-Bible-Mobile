@@ -1,0 +1,522 @@
+/* ==========================================================================
+   IntermediarySourceView — Standalone Museum Inspection Panel
+   Lower ~58% translucent cosmic placard leaving upper ~42% open for 3D book
+   ========================================================================== */
+
+.isv-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+  animation: isvFadeIn 260ms ease-out forwards;
+}
+
+@keyframes isvFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes isvPanelRise {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Top bar holding the prominent golden-rimmed Back pill */
+.isv-top-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: calc(var(--safe-top) + 12px) calc(var(--safe-right) + 14px) 8px
+    calc(var(--safe-left) + 14px);
+  pointer-events: none;
+}
+
+.isv-back-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  max-width: min(82vw, 320px);
+  padding: 7px 15px 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(246, 200, 95, 0.56);
+  background: linear-gradient(
+    180deg,
+    rgba(16, 22, 44, 0.88) 0%,
+    rgba(7, 10, 22, 0.92) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #f8d57e;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  cursor: pointer;
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.65),
+    0 0 18px rgba(246, 200, 95, 0.16);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 120ms ease,
+    box-shadow 160ms ease;
+}
+
+.isv-back-btn:hover {
+  border-color: rgba(246, 200, 95, 0.85);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.72),
+    0 0 24px rgba(246, 200, 95, 0.28);
+}
+
+.isv-back-btn:active {
+  transform: scale(0.96);
+}
+
+.isv-back-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Bottom stack containing subtle drag whisper + ~58% museum panel */
+.isv-bottom-cluster {
+  width: 100%;
+  height: 62%;
+  max-height: 62%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.isv-orbit-hint {
+  pointer-events: none;
+  margin-bottom: 8px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(5, 8, 18, 0.66);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(244, 236, 224, 0.66);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.isv-panel {
+  pointer-events: auto;
+  position: relative;
+  width: 100%;
+  max-width: 660px;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 58%;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(
+    180deg,
+    rgba(13, 18, 36, 0.88) 0%,
+    rgba(6, 9, 20, 0.96) 36%,
+    rgba(3, 5, 13, 0.985) 100%
+  );
+  border-top: 1px solid rgba(246, 200, 95, 0.36);
+  border-left: 1px solid rgba(244, 236, 224, 0.08);
+  border-right: 1px solid rgba(244, 236, 224, 0.08);
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  backdrop-filter: blur(22px) saturate(125%);
+  -webkit-backdrop-filter: blur(22px) saturate(125%);
+  box-shadow:
+    0 -18px 56px rgba(0, 0, 0, 0.84),
+    0 0 38px rgba(246, 200, 95, 0.08);
+  padding-bottom: var(--safe-bottom);
+  overflow: hidden;
+  animation: isvPanelRise 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.isv-accent-hairline {
+  position: absolute;
+  top: 0;
+  left: 18%;
+  right: 18%;
+  height: 2px;
+  border-radius: 999px;
+  opacity: 0.82;
+  pointer-events: none;
+}
+
+.isv-header {
+  flex-shrink: 0;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid rgba(244, 236, 224, 0.1);
+  background: linear-gradient(
+    180deg,
+    rgba(17, 23, 44, 0.56) 0%,
+    rgba(10, 14, 28, 0.25) 100%
+  );
+}
+
+.isv-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.isv-category-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(244, 236, 224, 0.86);
+}
+
+.isv-category-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 10px currentColor;
+}
+
+.isv-spine-code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: rgba(246, 200, 95, 0.78);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(246, 200, 95, 0.24);
+  background: rgba(246, 200, 95, 0.08);
+  white-space: nowrap;
+}
+
+.isv-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+  color: #f4ece0;
+}
+
+.isv-subtitle {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: rgba(244, 236, 224, 0.72);
+}
+
+.isv-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.isv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(244, 236, 224, 0.13);
+  background: rgba(244, 236, 224, 0.05);
+  color: rgba(244, 236, 224, 0.88);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.isv-badge--gold {
+  border-color: rgba(246, 200, 95, 0.34);
+  background: rgba(246, 200, 95, 0.1);
+  color: #f6d57a;
+}
+
+.isv-badge-icon {
+  opacity: 0.82;
+  flex-shrink: 0;
+}
+
+/* Scrollable body inside the museum panel */
+.isv-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  user-select: text;
+}
+
+.isv-card {
+  border-radius: 16px;
+  border: 1px solid rgba(244, 236, 224, 0.11);
+  background: rgba(255, 255, 255, 0.032);
+  padding: 13px 14px;
+}
+
+.isv-card--insights {
+  border-color: rgba(246, 200, 95, 0.24);
+  background: linear-gradient(
+    180deg,
+    rgba(246, 200, 95, 0.065) 0%,
+    rgba(255, 255, 255, 0.024) 100%
+  );
+}
+
+.isv-card--translation {
+  border-color: rgba(94, 194, 230, 0.24);
+  background: linear-gradient(
+    180deg,
+    rgba(94, 194, 230, 0.065) 0%,
+    rgba(255, 255, 255, 0.024) 100%
+  );
+}
+
+.isv-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 7px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #f6c85f;
+}
+
+.isv-card--translation .isv-section-heading {
+  color: #7ee8fa;
+}
+
+.isv-body-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.56;
+  color: rgba(244, 236, 224, 0.9);
+}
+
+.isv-insights-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.isv-insight-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(244, 236, 224, 0.92);
+}
+
+.isv-insight-bullet {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
+  transform: rotate(45deg);
+  border-radius: 1px;
+  background: #f6c85f;
+  box-shadow: 0 0 8px rgba(246, 200, 95, 0.55);
+}
+
+.isv-archive-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 2px 0;
+}
+
+.isv-location-caption {
+  font-size: 11px;
+  color: rgba(244, 236, 224, 0.55);
+}
+
+.isv-archive-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  background: rgba(244, 236, 224, 0.05);
+  color: rgba(244, 236, 224, 0.84);
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.isv-archive-link:hover {
+  border-color: rgba(246, 200, 95, 0.48);
+  color: #f6c85f;
+  background: rgba(246, 200, 95, 0.09);
+}
+
+/* Neighboring Bookshelf Strip */
+.isv-shelf-footer {
+  flex-shrink: 0;
+  border-top: 1px solid rgba(244, 236, 224, 0.1);
+  background: rgba(4, 7, 16, 0.92);
+  padding: 9px 14px 10px;
+}
+
+.isv-shelf-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(244, 236, 224, 0.52);
+}
+
+.isv-shelf-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scroll-snap-type: x proximity;
+}
+
+.isv-shelf-chip {
+  flex: 0 0 auto;
+  scroll-snap-align: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(244, 236, 224, 0.13);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(244, 236, 224, 0.82);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    transform 120ms ease,
+    color 150ms ease;
+}
+
+.isv-shelf-chip:hover {
+  border-color: rgba(246, 200, 95, 0.42);
+  color: #f4ece0;
+}
+
+.isv-shelf-chip:active {
+  transform: scale(0.96);
+}
+
+.isv-shelf-chip.is-active {
+  border-color: rgba(246, 200, 95, 0.72);
+  background: rgba(246, 200, 95, 0.14);
+  color: #f8d57e;
+  box-shadow: 0 0 14px rgba(246, 200, 95, 0.16);
+}
+
+.isv-chip-spine-swatch {
+  width: 7px;
+  height: 18px;
+  border-radius: 2px;
+  border: 1px solid rgba(244, 236, 224, 0.28);
+  flex-shrink: 0;
+}
+
+.isv-chip-date {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  opacity: 0.65;
+}
+
+/* Responsive adjustments for compact / landscape / rotated screens */
+@container app-shell (max-height: 520px) {
+  .isv-top-bar {
+    padding-top: calc(var(--safe-top) + 8px);
+    padding-bottom: 4px;
+  }
+
+  .isv-back-btn {
+    min-height: 32px;
+    padding: 5px 12px 5px 10px;
+    font-size: 11.5px;
+  }
+
+  .isv-bottom-cluster {
+    height: 64%;
+    max-height: 64%;
+  }
+
+  .isv-orbit-hint {
+    display: none;
+  }
+
+  .isv-header {
+    padding: 10px 14px 8px;
+  }
+
+  .isv-title {
+    font-size: 20px;
+  }
+
+  .isv-badges {
+    margin-top: 6px;
+  }
+
+  .isv-scroll-body {
+    padding: 10px 14px 12px;
+    gap: 9px;
+  }
+
+  .isv-shelf-footer {
+    padding: 6px 12px 8px;
+  }
+}

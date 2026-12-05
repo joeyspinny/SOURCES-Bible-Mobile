@@ -1,0 +1,1169 @@
+.cosmic-scene-root {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #020308;
+  touch-action: none;
+}
+
+.cosmic-scene-root--passive {
+  pointer-events: none;
+}
+
+.cosmic-webgl-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.cosmic-webgl-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* Subtle cosmic radial vignette over canvas edges without obscuring pure #020308 black */
+.cosmic-space-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 45%,
+    transparent 52%,
+    rgba(2, 3, 8, 0.36) 86%,
+    rgba(2, 3, 8, 0.72) 100%
+  );
+}
+
+/* Projected 3D Book Labels & Focused Nameplate Layer (Stage 1) */
+.cosmic-labels-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Compact neighbor abbreviation pills above non-focused volumes */
+.cosmic-book-abbr {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(6, 9, 20, 0.64);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(244, 236, 224, 0.84);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+  will-change: transform, opacity;
+}
+
+.cosmic-book-abbr:hover {
+  border-color: rgba(246, 200, 95, 0.58);
+  background: rgba(15, 21, 38, 0.88);
+  color: #f6c85f;
+}
+
+/* Subtle OT | NT hairline divider badge */
+.cosmic-divider-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(5, 8, 18, 0.78);
+  color: rgba(244, 236, 224, 0.68);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.cosmic-divider-pill-ot {
+  color: rgba(246, 200, 95, 0.9);
+}
+
+.cosmic-divider-pill-nt {
+  color: rgba(94, 194, 230, 0.9);
+}
+
+.cosmic-focus-sep {
+  opacity: 0.4;
+}
+
+.cosmic-book-label-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px currentColor;
+}
+
+/* Stage 0 Header, Luminous Tendrils & Bottom Dock */
+.cosmic-stage0-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--safe-top) + 20px) 20px 10px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.cosmic-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(25px, 6.4vw, 35px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: 0.025em;
+  color: #f4ece0;
+  text-shadow:
+    0 2px 26px rgba(246, 200, 95, 0.24),
+    0 1px 12px rgba(0, 0, 0, 0.9);
+}
+
+.cosmic-subtitle {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: rgba(244, 236, 224, 0.66);
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85);
+}
+
+/* Stage 0 Whole-Bible Luminous Light Tendrils Overlay */
+.landing-tendrils-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.cosmic-stage0-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px calc(var(--safe-bottom) + 10px);
+  pointer-events: none;
+}
+
+.cosmic-stage0-footer > * {
+  pointer-events: auto;
+}
+
+/* Sleek Glowing Bottom Handle Dock for Codices, Scrolls & Lexicons */
+.landing-sources-dock {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  padding: 9px 16px 11px;
+  border-radius: 20px;
+  border: 1px solid rgba(246, 200, 95, 0.34);
+  background: linear-gradient(
+    180deg,
+    rgba(16, 22, 42, 0.9) 0%,
+    rgba(7, 10, 22, 0.96) 100%
+  );
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow:
+    0 -8px 34px rgba(0, 0, 0, 0.72),
+    0 0 28px rgba(246, 200, 95, 0.13);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+.landing-sources-dock:hover {
+  border-color: rgba(246, 200, 95, 0.6);
+}
+
+.landing-sources-dock:active {
+  border-color: rgba(246, 200, 95, 0.72);
+}
+
+.landing-dock-handle {
+  width: 34px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(244, 236, 224, 0.34);
+  margin: 0 auto 7px;
+}
+
+.landing-dock-dots-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  min-height: 10px;
+}
+
+.landing-dock-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.landing-dock-count {
+  margin-left: 3px;
+  font-size: 10px;
+  color: rgba(244, 236, 224, 0.68);
+}
+
+.landing-dock-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tendril-gold);
+  letter-spacing: 0.015em;
+}
+
+.landing-dock-chevron {
+  animation: dockChevronBob 2s ease-in-out infinite;
+}
+
+.cosmic-scene-root--compact .cosmic-stage0-header {
+  padding: calc(var(--safe-top) + 10px) 16px 4px;
+}
+
+.cosmic-scene-root--compact .cosmic-title {
+  font-size: 21px;
+}
+
+.cosmic-scene-root--compact .cosmic-subtitle {
+  display: none;
+}
+
+.cosmic-scene-root--compact .cosmic-stage0-footer {
+  gap: 6px;
+  padding: 6px 12px calc(var(--safe-bottom) + 8px);
+}
+
+.cosmic-scene-root--compact .cosmic-primary-cta {
+  min-height: 36px;
+  padding: 7px 17px;
+  font-size: 12px;
+}
+
+.cosmic-scene-root--compact .landing-sources-dock {
+  padding: 7px 14px 8px;
+  border-radius: 16px;
+}
+
+.cosmic-scene-root--compact .landing-dock-handle {
+  margin-bottom: 4px;
+}
+
+.cosmic-scene-root--compact .landing-dock-dots-row {
+  margin-bottom: 3px;
+}
+
+.cosmic-primary-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 11px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.65);
+  background: linear-gradient(
+    135deg,
+    rgba(246, 200, 95, 0.22) 0%,
+    rgba(168, 90, 50, 0.22) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #f6c85f;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow:
+    0 0 28px rgba(246, 200, 95, 0.22),
+    0 10px 30px rgba(0, 0, 0, 0.65);
+  transition: transform 140ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.cosmic-primary-cta:hover {
+  box-shadow:
+    0 0 34px rgba(246, 200, 95, 0.34),
+    0 12px 32px rgba(0, 0, 0, 0.72);
+}
+
+.cosmic-primary-cta:active {
+  transform: scale(0.96);
+}
+
+/* Ghost / Northern-Lights Hologram Projection Stage above Active/Hovered 3D Scroll */
+.cosmic-holo-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(56cqw, 220px);
+  z-index: 8;
+  will-change: transform, opacity;
+  transition: opacity 220ms ease;
+}
+
+.cosmic-holo-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 240 / 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: 50% 100%;
+  animation: holoMaterialize 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes holoMaterialize {
+  0% {
+    opacity: 0.58;
+    transform: translate3d(0, 6px, 0) scale(0.96);
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+/* Upward volumetric aurora light rays rising from the scroll finial */
+.cosmic-holo-rays {
+  position: absolute;
+  inset: -12% -14% -8%;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 46% 62% at 50% 92%,
+      var(--holo-glow, rgba(66, 245, 197, 0.24)) 0%,
+      var(--holo-mist, rgba(94, 216, 255, 0.1)) 46%,
+      transparent 78%
+    ),
+    conic-gradient(
+      from 162deg at 50% 104%,
+      transparent 0deg,
+      var(--holo-glow, rgba(66, 245, 197, 0.14)) 12deg,
+      transparent 22deg,
+      var(--holo-mist, rgba(174, 123, 255, 0.14)) 32deg,
+      transparent 44deg,
+      var(--holo-glow, rgba(66, 245, 197, 0.12)) 54deg,
+      transparent 66deg
+    );
+  mask-image: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.72) 55%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.72) 55%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  animation: holoRaysBreathe 5.4s ease-in-out infinite;
+}
+
+@keyframes holoRaysBreathe {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: scaleX(0.98) scaleY(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.04) scaleY(1.03);
+  }
+}
+
+/* Ghostly double-exposure shadow echo drifting behind the luminous foreground */
+.cosmic-holo-echo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.44;
+  filter: blur(5.5px) saturate(1.25);
+  mix-blend-mode: screen;
+  animation: holoShadowDrift 6.2s ease-in-out infinite;
+}
+
+@keyframes holoShadowDrift {
+  0%,
+  100% {
+    transform: translate3d(-4px, -3px, 0) scale(1.03);
+    opacity: 0.36;
+  }
+  50% {
+    transform: translate3d(5px, -8px, 0) scale(1.06);
+    opacity: 0.52;
+  }
+}
+
+/* Razor-sharp retina SVG northern-lights foreground */
+.cosmic-holo-foreground {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter:
+    drop-shadow(0 0 10px var(--holo-glow, rgba(66, 245, 197, 0.42)))
+    drop-shadow(0 0 22px var(--holo-mist, rgba(94, 216, 255, 0.24)));
+  animation: holoCurtainFloat 4.8s ease-in-out infinite;
+}
+
+@keyframes holoCurtainFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+.cosmic-holo-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Whisper-quiet Stage 1 proportion legend */
+.cosmic-scale-legend {
+  position: absolute;
+  top: calc(var(--safe-top) + 49px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.09);
+  background: rgba(4, 7, 16, 0.54);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: rgba(244, 236, 224, 0.56);
+  white-space: nowrap;
+}
+
+/* Stage 1 Exploded Top HUD & Unified Bottom Stack */
+.cosmic-exploded-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 12px) calc(var(--safe-right) + 14px) 10px
+    calc(var(--safe-left) + 14px);
+  pointer-events: none;
+}
+
+.cosmic-exploded-top > * {
+  pointer-events: auto;
+}
+
+.cosmic-arc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(6, 9, 20, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 11px;
+  color: rgba(244, 236, 224, 0.8);
+}
+
+.cosmic-arc-dot-ot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f6c85f;
+  box-shadow: 0 0 8px #f6c85f;
+}
+
+.cosmic-arc-dot-nt {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5ec2e6;
+  box-shadow: 0 0 8px #5ec2e6;
+}
+
+/* Unified Stage 1 Bottom Stack (Focused Scroll Bar + Scrubber + Search/Filter + Chips) */
+.cosmic-bottom-stack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 0 calc(var(--safe-bottom) + 10px);
+  background: linear-gradient(
+    180deg,
+    rgba(2, 3, 8, 0) 0%,
+    rgba(2, 3, 8, 0.84) 18%,
+    rgba(2, 3, 8, 0.97) 100%
+  );
+  pointer-events: auto;
+}
+
+/* Unified Horizontal Focused Scroll Bar (Zero collisions with 3D scrolls or hologram) */
+.cosmic-focused-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 12px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(246, 200, 95, 0.3);
+  background: linear-gradient(
+    135deg,
+    rgba(13, 18, 34, 0.9) 0%,
+    rgba(6, 9, 20, 0.94) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 0 24px rgba(246, 200, 95, 0.1),
+    0 8px 26px rgba(0, 0, 0, 0.65);
+}
+
+.cosmic-focused-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cosmic-focused-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cosmic-focused-title {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.015em;
+  color: #f8f2e8;
+}
+
+.cosmic-focused-cat {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(244, 236, 224, 0.06);
+  color: rgba(244, 236, 224, 0.78);
+  white-space: nowrap;
+}
+
+.cosmic-focused-motif {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.015em;
+  color: var(--focused-holo-color, #8ff7e2);
+  text-shadow: 0 0 10px rgba(100, 240, 210, 0.25);
+}
+
+.cosmic-focused-motif-star {
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.88;
+  flex-shrink: 0;
+}
+
+.cosmic-focused-ages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 1.25;
+  color: rgba(244, 236, 224, 0.68);
+}
+
+.cosmic-focused-open-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.7);
+  background: linear-gradient(
+    135deg,
+    rgba(246, 200, 95, 0.24) 0%,
+    rgba(168, 90, 50, 0.22) 100%
+  );
+  color: #f6c85f;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 0 16px rgba(246, 200, 95, 0.2);
+  transition: transform 120ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.cosmic-focused-open-btn:hover {
+  box-shadow: 0 0 22px rgba(246, 200, 95, 0.34);
+}
+
+.cosmic-focused-open-btn:active {
+  transform: scale(0.96);
+}
+
+/* Compact short-landscape layout (e.g. Phone Landscape 844x390) */
+.cosmic-scene-root--compact .cosmic-exploded-top {
+  padding: calc(var(--safe-top) + 7px) calc(var(--safe-right) + 12px) 4px
+    calc(var(--safe-left) + 12px);
+}
+
+.cosmic-scene-root--compact .cosmic-pill-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+.cosmic-scene-root--compact .cosmic-arc-badge {
+  padding: 4px 9px;
+  font-size: 10.5px;
+}
+
+.cosmic-scene-root--compact .cosmic-scale-legend {
+  top: calc(var(--safe-top) + 11px);
+  padding: 2px 8px;
+  font-size: 9px;
+}
+
+.cosmic-bottom-stack--compact {
+  gap: 4px;
+  padding: 5px 0 calc(var(--safe-bottom) + 6px);
+}
+
+.cosmic-bottom-stack--compact .cosmic-focused-bar {
+  padding: 5px 11px;
+  border-radius: 13px;
+}
+
+.cosmic-bottom-stack--compact .cosmic-focused-title {
+  font-size: 15.5px;
+}
+
+.cosmic-bottom-stack--compact .cosmic-focused-cat {
+  font-size: 9.5px;
+  padding: 1px 6px;
+}
+
+.cosmic-bottom-stack--compact .cosmic-focused-motif {
+  font-size: 11.5px;
+}
+
+.cosmic-bottom-stack--compact .cosmic-focused-ages {
+  font-size: 9.5px;
+}
+
+.cosmic-bottom-stack--compact .cosmic-focused-open-btn {
+  min-height: 30px;
+  padding: 5px 11px;
+  font-size: 11px;
+}
+
+.cosmic-bottom-stack--compact .cosmic-canon-track {
+  height: 16px;
+}
+
+.cosmic-bottom-stack--compact .cosmic-search-pill {
+  height: 29px;
+}
+
+.cosmic-bottom-stack--compact .cosmic-filter-btn {
+  padding: 3.5px 8px;
+  font-size: 10.5px;
+}
+
+.cosmic-bottom-stack--compact .cosmic-book-chip {
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 11px;
+}
+
+@container app-shell (max-width: 440px) and (max-height: 760px) {
+  .cosmic-focused-ages-median-wrap {
+    display: inline;
+  }
+}
+
+/* Interactive horizontal progress track (Genesis -> Revelation) */
+.cosmic-canon-track-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px;
+}
+
+.cosmic-canon-edge-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  color: rgba(244, 236, 224, 0.56);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.cosmic-canon-track {
+  position: relative;
+  flex: 1;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.cosmic-canon-rail {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(246, 200, 95, 0.34) 0%,
+    rgba(246, 200, 95, 0.42) 58.2%,
+    rgba(244, 236, 224, 0.14) 59%,
+    rgba(94, 194, 230, 0.42) 59.8%,
+    rgba(94, 194, 230, 0.34) 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(244, 236, 224, 0.08);
+}
+
+.cosmic-canon-ot-nt-tick {
+  position: absolute;
+  left: 59%;
+  top: -4px;
+  width: 1.5px;
+  height: 12px;
+  border-radius: 1px;
+  background: rgba(244, 236, 224, 0.52);
+  transform: translateX(-50%);
+}
+
+.cosmic-canon-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f6c85f;
+  border: 2px solid #040712;
+  box-shadow:
+    0 0 12px rgba(246, 200, 95, 0.85),
+    0 2px 6px rgba(0, 0, 0, 0.65);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  will-change: left;
+}
+
+.cosmic-canon-counter {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: rgba(246, 200, 95, 0.85);
+  flex-shrink: 0;
+  min-width: 34px;
+  text-align: right;
+}
+
+.cosmic-dock-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+}
+
+.cosmic-search-pill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  background: rgba(11, 15, 28, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(244, 236, 224, 0.7);
+}
+
+.cosmic-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #f4ece0;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+}
+
+.cosmic-search-input::placeholder {
+  color: rgba(244, 236, 224, 0.45);
+}
+
+.cosmic-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.cosmic-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(244, 236, 224, 0.12);
+  color: #f4ece0;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cosmic-filter-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(11, 15, 28, 0.84);
+  flex-shrink: 0;
+}
+
+.cosmic-filter-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 9px;
+  background: transparent;
+  color: rgba(244, 236, 224, 0.65);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.cosmic-filter-btn--active {
+  background: rgba(246, 200, 95, 0.22);
+  color: #f6c85f;
+}
+
+.cosmic-book-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 14px 2px;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+
+.cosmic-book-chip {
+  flex-shrink: 0;
+  scroll-snap-align: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(12, 16, 30, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f4ece0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 150ms ease, transform 120ms ease, background-color 150ms ease;
+}
+
+.cosmic-book-chip:active {
+  transform: scale(0.95);
+}
+
+.cosmic-book-chip--selected {
+  border-color: rgba(246, 200, 95, 0.72);
+  background: rgba(246, 200, 95, 0.16);
+  color: #f6c85f;
+}
+
+.cosmic-book-chip-ch {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: rgba(244, 236, 224, 0.55);
+}
+
+.cosmic-book-empty {
+  padding: 8px 14px;
+  font-size: 12px;
+  color: rgba(244, 236, 224, 0.6);
+}
+
+/* ================================================================
+   GRACEFUL WEBGL FALLBACK (CSS 3D Leather Bible + 66-Book Constellation)
+   ================================================================ */
+.cosmic-fallback-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(circle at 22% 24%, rgba(94, 194, 230, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 78% 68%, rgba(246, 200, 95, 0.07) 0%, transparent 45%),
+    #020308;
+  overflow: hidden;
+}
+
+.cosmic-fallback-stars {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 20%, rgba(255, 250, 235, 0.85), transparent),
+    radial-gradient(1px 1px at 32% 48%, rgba(168, 210, 255, 0.75), transparent),
+    radial-gradient(2px 2px at 54% 16%, rgba(246, 200, 95, 0.7), transparent),
+    radial-gradient(1px 1px at 78% 36%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1.5px 1.5px at 86% 78%, rgba(176, 216, 255, 0.7), transparent),
+    radial-gradient(1px 1px at 24% 82%, rgba(246, 200, 95, 0.65), transparent),
+    radial-gradient(1.2px 1.2px at 66% 64%, rgba(255, 255, 255, 0.65), transparent);
+  background-size: 260px 260px;
+  animation: fallbackStarDrift 48s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes fallbackStarDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-40px, -60px, 0);
+  }
+}
+
+.cosmic-fallback-bible-wrap {
+  position: absolute;
+  inset: 0;
+  padding-bottom: 108px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1100px;
+}
+
+.cosmic-fallback-book {
+  position: relative;
+  width: 176px;
+  height: 248px;
+  transform-style: preserve-3d;
+  animation: fallbackBookFloat 7s ease-in-out infinite;
+  cursor: pointer;
+}
+
+@keyframes fallbackBookFloat {
+  0%,
+  100% {
+    transform: rotateX(12deg) rotateY(-22deg) translateY(0px);
+  }
+  50% {
+    transform: rotateX(8deg) rotateY(18deg) translateY(-10px);
+  }
+}
+
+.cosmic-fallback-cover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 5px 12px 12px 5px;
+  background:
+    radial-gradient(circle at 30% 28%, rgba(110, 48, 36, 0.35), transparent 60%),
+    linear-gradient(145deg, #3a1813 0%, #24100d 55%, #170a08 100%);
+  border: 2px solid rgba(212, 175, 99, 0.55);
+  box-shadow:
+    inset 0 0 0 8px rgba(212, 175, 99, 0.14),
+    inset 0 0 0 9px rgba(212, 175, 99, 0.45),
+    10px 10px 0 #d4af63,
+    14px 18px 44px rgba(0, 0, 0, 0.85),
+    0 0 42px rgba(246, 200, 95, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+}
+
+.cosmic-fallback-spine {
+  position: absolute;
+  left: -14px;
+  top: 2px;
+  bottom: 2px;
+  width: 18px;
+  border-radius: 8px 0 0 8px;
+  background: linear-gradient(90deg, #1b0b09, #3c1914 60%, #24100d);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  padding: 22px 0;
+}
+
+.cosmic-fallback-rib {
+  height: 7px;
+  background: linear-gradient(180deg, #51251d, #240f0c);
+  border-top: 1px solid rgba(212, 175, 99, 0.65);
+  border-bottom: 1px solid rgba(212, 175, 99, 0.65);
+}
+
+.cosmic-fallback-ribbon {
+  position: absolute;
+  bottom: -34px;
+  left: 56%;
+  width: 12px;
+  height: 40px;
+  background: linear-gradient(180deg, #6e1420, #911b2a);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+}
+
+.cosmic-fallback-grid-wrap {
+  position: absolute;
+  inset: 58px 12px 108px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  padding: 8px 4px 16px;
+  align-content: start;
+}
+
+.cosmic-fallback-book-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(11, 15, 28, 0.82);
+  color: #f4ece0;
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cosmic-fallback-book-tile--selected {
+  border-color: rgba(246, 200, 95, 0.72);
+  background: rgba(246, 200, 95, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cosmic-holo-frame,
+  .cosmic-holo-rays,
+  .cosmic-holo-echo,
+  .cosmic-holo-foreground,
+  .landing-dock-chevron {
+    animation: none;
+  }
+}
+

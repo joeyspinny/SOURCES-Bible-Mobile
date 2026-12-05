@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Codex &amp; Scroll</string>
+    <string name="title_activity_main">Codex &amp; Scroll</string>
+    <string name="package_name">org.codexandscroll.mobile</string>
+    <string name="custom_url_scheme">org.codexandscroll.mobile</string>
+</resources>

@@ -1,0 +1,605 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import { Maximize2, RotateCw, Smartphone, Tablet } from 'lucide-react';
+import type { CosmicStage, WordSearchQuery } from './types/mobile';
+import { buildVerseTendrils } from './types/mobile';
+import {
+  ALL_BOOKS,
+  ALL_MANUSCRIPTS,
+  MANUSCRIPTS_BY_ID,
+  VERSE_PROVENANCES,
+  getBookById,
+} from './data/sharedData';
+import { CosmicBibleScene } from './components/CosmicBibleScene';
+import { FloatingScrollReader } from './components/FloatingScrollReader';
+import { IntermediarySourcesSheet } from './components/IntermediarySourcesSheet';
+import { IntermediarySourceView } from './components/IntermediarySourceView';
+import { ReverseProvenanceSheet } from './components/ReverseProvenanceSheet';
+import { WordSearchSheet } from './components/WordSearchSheet';
+import { getIntermediarySourceById } from './data/intermediarySources';
+import { hapticLight, hapticSelection } from './utils/haptics';
+import { normalizeScreenRotation } from './utils/screenRotation';
+import type { ScreenRotationDeg } from './utils/screenRotation';
+
+type DeviceMode = 'phone' | 'tablet' | 'full';
+
+interface IntermediaryReturnContext {
+  from: 'landing_list' | 'verse';
+  bookId?: string | null;
+  chapter?: number;
+  verse?: number;
+  reopenProvenance?: boolean;
+  selectedWord?: WordSearchQuery | null;
+}
+
+const DEVICE_MODE_KEY = 'codexScroll.deviceMode';
+const ROTATION_KEY = 'codexScroll.rotationDeg';
+
+function isNativePlatformSafe(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+function getWindowSize(): { width: number; height: number } {
+  if (typeof window === 'undefined') return { width: 1280, height: 800 };
+  return { width: window.innerWidth, height: window.innerHeight };
+}
+
+function readStoredDeviceMode(): DeviceMode {
+  try {
+    const val = window.localStorage.getItem(DEVICE_MODE_KEY);
+    if (val === 'phone' || val === 'tablet' || val === 'full') return val;
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'phone';
+}
+
+function readStoredRotationDeg(): ScreenRotationDeg {
+  try {
+    const val = window.localStorage.getItem(ROTATION_KEY);
+    return normalizeScreenRotation(val);
+  } catch {
+    // Ignore storage read errors
+  }
+  return 0;
+}
+
+export function App() {
+  const isNative = useMemo(() => isNativePlatformSafe(), []);
+  const [windowSize, setWindowSize] = useState<{ width: number; height: number }>(getWindowSize);
+  const [deviceMode, setDeviceMode] = useState<DeviceMode>(readStoredDeviceMode);
+  const [rotationDeg, setRotationDeg] = useState<ScreenRotationDeg>(readStoredRotationDeg);
+
+  const isDesktopViewport = windowSize.width > 540;
+
+  // Unified cosmic journey state
+  const [stage, setStage] = useState<CosmicStage>('bible');
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [chapter, setChapter] = useState<number>(1);
+  const [activeVerse, setActiveVerse] = useState<number>(1);
+  const [openedAtCenter, setOpenedAtCenter] = useState<boolean>(false);
+  const [translationId, setTranslationId] = useState<string>('bsb');
+  const [provenanceOpen, setProvenanceOpen] = useState<boolean>(false);
+  const [provenanceFocusWord, setProvenanceFocusWord] = useState<WordSearchQuery | null>(null);
+  const [wordSearchQuery, setWordSearchQuery] = useState<WordSearchQuery | null>(null);
+  const [sourcesListOpen, setSourcesListOpen] = useState<boolean>(false);
+  const [activeIntermediarySourceId, setActiveIntermediarySourceId] = useState<string | null>(null);
+  const [intermediaryReturnContext, setIntermediaryReturnContext] =
+    useState<IntermediaryReturnContext | null>(null);
+
+  // Configure native dark status bar on iOS / Android
+  useEffect(() => {
+    async function configureNativeStatusBar() {
+      try {
+        if (!Capacitor.isNativePlatform()) return;
+        if (!Capacitor.isPluginAvailable('StatusBar')) return;
+        await StatusBar.setStyle({ style: Style.Dark });
+        await StatusBar.setOverlaysWebView({ overlay: true });
+        if (Capacitor.getPlatform() === 'android') {
+          await StatusBar.setBackgroundColor({ color: '#020308' });
+        }
+      } catch {
+        // Safe no-op on web or unsupported environments
+      }
+    }
+    void configureNativeStatusBar();
+  }, []);
+
+  // Track window dimensions for responsive Phone/Tablet/Full preview & rotation
+  useEffect(() => {
+    if (isNative || typeof window === 'undefined') return;
+    const update = () => setWindowSize(getWindowSize());
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
+  }, [isNative]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DEVICE_MODE_KEY, deviceMode);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [deviceMode]);
+
+  useLayoutEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.screenRotation = String(rotationDeg);
+    }
+    try {
+      window.localStorage.setItem(ROTATION_KEY, String(rotationDeg));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [rotationDeg]);
+
+  const selectedBook = useMemo(() => getBookById(selectedBookId), [selectedBookId]);
+
+  const tendrils = useMemo(
+    () =>
+      selectedBook
+        ? buildVerseTendrils(selectedBook, chapter, ALL_MANUSCRIPTS, MANUSCRIPTS_BY_ID)
+        : [],
+    [selectedBook, chapter],
+  );
+
+  const activeIntermediarySource = useMemo(
+    () => getIntermediarySourceById(activeIntermediarySourceId),
+    [activeIntermediarySourceId],
+  );
+
+  const intermediaryReturnLabel = useMemo(() => {
+    if (intermediaryReturnContext?.from === 'landing_list') {
+      return 'Back to Codices & Lexicons';
+    }
+    if (intermediaryReturnContext?.from === 'verse') {
+      const retBook = getBookById(intermediaryReturnContext.bookId ?? null);
+      if (retBook) {
+        return `Back to ${retBook.name} ${intermediaryReturnContext.chapter ?? 1}:${intermediaryReturnContext.verse ?? 1}`;
+      }
+      return 'Back to Verse';
+    }
+    return 'Back to 3D Bible';
+  }, [intermediaryReturnContext]);
+
+  const handleChangeStage = useCallback((nextStage: CosmicStage) => {
+    setSourcesListOpen(false);
+    setActiveIntermediarySourceId(null);
+    setIntermediaryReturnContext(null);
+    setStage(nextStage);
+    if (nextStage !== 'scroll') {
+      setOpenedAtCenter(false);
+      setProvenanceOpen(false);
+      setProvenanceFocusWord(null);
+      setWordSearchQuery(null);
+    }
+  }, []);
+
+  const handleSelectBook = useCallback((bookId: string | null) => {
+    setSelectedBookId(bookId);
+  }, []);
+
+  const handleOpenBookScroll = useCallback((bookId: string) => {
+    const targetBook = getBookById(bookId);
+    if (!targetBook) return;
+    const middleChapter = Math.max(1, Math.ceil((targetBook.chapterCount ?? 1) / 2));
+    setSourcesListOpen(false);
+    setActiveIntermediarySourceId(null);
+    setIntermediaryReturnContext(null);
+    setSelectedBookId(targetBook.id);
+    setChapter(middleChapter);
+    setActiveVerse(1);
+    setOpenedAtCenter(true);
+    setProvenanceOpen(false);
+    setProvenanceFocusWord(null);
+    setWordSearchQuery(null);
+    setStage('scroll');
+  }, []);
+
+  const handleChangeChapter = useCallback(
+    (nextChapter: number) => {
+      const maxCh = selectedBook?.chapterCount ?? nextChapter;
+      const clamped = Math.max(1, Math.min(maxCh, nextChapter));
+      setChapter(clamped);
+      setActiveVerse(1);
+      setOpenedAtCenter(false);
+      setProvenanceOpen(false);
+      setProvenanceFocusWord(null);
+    },
+    [selectedBook],
+  );
+
+  const handleChangeTranslation = useCallback((nextTranslationId: string) => {
+    setTranslationId(nextTranslationId);
+  }, []);
+
+  const handleSelectVerse = useCallback((verse: number) => {
+    setActiveVerse(verse);
+  }, []);
+
+  const handleSwipeUpProvenance = useCallback((verse: number) => {
+    setActiveVerse(verse);
+    setProvenanceFocusWord(null);
+    setProvenanceOpen(true);
+  }, []);
+
+  const handleInspectWordOnScroll = useCallback((query: WordSearchQuery, verse: number) => {
+    setActiveVerse(verse);
+    setProvenanceFocusWord(query);
+    setProvenanceOpen(true);
+  }, []);
+
+  const handleClickWord = useCallback((query: WordSearchQuery) => {
+    setWordSearchQuery(query);
+  }, []);
+
+  const handleCloseProvenance = useCallback(() => {
+    setProvenanceOpen(false);
+    setProvenanceFocusWord(null);
+  }, []);
+
+  const handleCloseWordSearch = useCallback(() => {
+    setWordSearchQuery(null);
+  }, []);
+
+  // Swipe-up / tap on Stage 0 landing dock opens Codices, Scrolls & Lexicons sheet
+  const handleOpenSourcesList = useCallback(() => {
+    setSourcesListOpen(true);
+  }, []);
+
+  const handleCloseSourcesList = useCallback(() => {
+    setSourcesListOpen(false);
+  }, []);
+
+  // Select any codex or lexicon from the swipe-up IntermediarySourcesSheet
+  const handleSelectSourceFromList = useCallback((sourceId: string) => {
+    setSourcesListOpen(false);
+    setIntermediaryReturnContext({ from: 'landing_list' });
+    setActiveIntermediarySourceId(sourceId);
+  }, []);
+
+  // Jump from ReverseProvenanceSheet Contributing Sources Bookshelf or Lexicon/Critical badge
+  const handleOpenIntermediaryFromVerse = useCallback(
+    (sourceId: string) => {
+      setSourcesListOpen(false);
+      setIntermediaryReturnContext({
+        from: 'verse',
+        bookId: selectedBookId,
+        chapter,
+        verse: activeVerse,
+        reopenProvenance: true,
+        selectedWord: provenanceFocusWord,
+      });
+      setProvenanceOpen(false);
+      setActiveIntermediarySourceId(sourceId);
+    },
+    [selectedBookId, chapter, activeVerse, provenanceFocusWord],
+  );
+
+  const handleSelectSiblingIntermediary = useCallback((sourceId: string) => {
+    setActiveIntermediarySourceId(sourceId);
+  }, []);
+
+  const handleReturnFromIntermediary = useCallback(() => {
+    const ret = intermediaryReturnContext;
+    setActiveIntermediarySourceId(null);
+    setIntermediaryReturnContext(null);
+    if (!ret) return;
+
+    if (ret.from === 'landing_list') {
+      setStage('bible');
+      setSourcesListOpen(true);
+      return;
+    }
+
+    setStage('scroll');
+    if (ret.bookId) {
+      setSelectedBookId(ret.bookId);
+    }
+    if (ret.chapter !== undefined) {
+      setChapter(ret.chapter);
+    }
+    if (ret.verse !== undefined) {
+      setActiveVerse(ret.verse);
+    }
+    setProvenanceFocusWord(ret.selectedWord ?? null);
+    setProvenanceOpen(Boolean(ret.reopenProvenance));
+  }, [intermediaryReturnContext]);
+
+  // Seamless Cross-Bible Jump from WordSearchSheet directly to book, chapter, and verse on the scroll
+  const handleJumpToVerse = useCallback(
+    (bookId: string, targetChapter: number, targetVerse: number) => {
+      const targetBook = getBookById(bookId);
+      if (!targetBook) return;
+      const clampedChapter = Math.max(1, Math.min(targetBook.chapterCount, targetChapter));
+      const clampedVerse = Math.max(1, targetVerse);
+
+      setSourcesListOpen(false);
+      setActiveIntermediarySourceId(null);
+      setIntermediaryReturnContext(null);
+      setWordSearchQuery(null);
+      setProvenanceOpen(false);
+      setProvenanceFocusWord(null);
+      setOpenedAtCenter(false);
+      setSelectedBookId(targetBook.id);
+      setChapter(clampedChapter);
+      setActiveVerse(clampedVerse);
+      setStage('scroll');
+    },
+    [],
+  );
+
+  const handleBackToExploded = useCallback(() => {
+    setSourcesListOpen(false);
+    setActiveIntermediarySourceId(null);
+    setIntermediaryReturnContext(null);
+    setOpenedAtCenter(false);
+    setProvenanceOpen(false);
+    setProvenanceFocusWord(null);
+    setWordSearchQuery(null);
+    setStage('exploded');
+  }, []);
+
+  const handleSelectDeviceMode = useCallback((nextMode: DeviceMode) => {
+    void hapticSelection();
+    setDeviceMode(nextMode);
+  }, []);
+
+  const handleToggleRotate = useCallback(() => {
+    void hapticLight();
+    setRotationDeg((prev) => ((prev + 90) % 360) as ScreenRotationDeg);
+  }, []);
+
+  const showDesktopToggle = isDesktopViewport && !isNative;
+  const showDesktopFrame = showDesktopToggle && deviceMode !== 'full';
+  const isQuarterTurn = rotationDeg === 90 || rotationDeg === 270;
+
+  const frameMetrics = useMemo(() => {
+    if (deviceMode === 'full') return null;
+    const targetW = deviceMode === 'phone' ? 390 : 768;
+    const targetH = deviceMode === 'phone' ? 844 : 1024;
+    const visualW = isQuarterTurn ? targetH : targetW;
+    const visualH = isQuarterTurn ? targetW : targetH;
+
+    const availW = Math.max(280, windowSize.width - 28);
+    const availH = Math.max(240, windowSize.height - 68);
+    const scale = Math.min(1, availW / visualW, availH / visualH);
+    return {
+      targetW: visualW,
+      targetH: visualH,
+      width: Math.max(220, Math.round(targetW * scale)),
+      height: Math.max(220, Math.round(targetH * scale)),
+    };
+  }, [deviceMode, isQuarterTurn, windowSize.height, windowSize.width]);
+
+  const fullBarTop =
+    activeIntermediarySourceId || sourcesListOpen
+      ? '12px'
+      : stage === 'bible'
+        ? '12px'
+        : stage === 'exploded'
+          ? '78px'
+          : '86px';
+
+  const appViewportContent = (
+    <main className="mobile-app-shell" aria-label="Where did it come from Bible">
+      {/* Persistent 3D Outer-Space Cosmos + Leather Bible + 66-Book Constellation + Standalone Hero 3D Source */}
+      <CosmicBibleScene
+        stage={stage}
+        books={ALL_BOOKS}
+        selectedBookId={selectedBookId}
+        onChangeStage={handleChangeStage}
+        onSelectBook={handleSelectBook}
+        onOpenBookScroll={handleOpenBookScroll}
+        activeIntermediarySourceId={activeIntermediarySourceId}
+        onOpenSourcesList={handleOpenSourcesList}
+      />
+
+      {/* Stage 2: Floating Center-Opening Chiasm Scroll & Verse Light Tendrils */}
+      {stage === 'scroll' && selectedBook && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 15,
+            display: activeIntermediarySourceId ? 'none' : undefined,
+          }}
+        >
+          <FloatingScrollReader
+            book={selectedBook}
+            chapter={chapter}
+            activeVerse={activeVerse}
+            openedAtCenter={openedAtCenter}
+            translationId={translationId}
+            manuscripts={ALL_MANUSCRIPTS}
+            manuscriptsById={MANUSCRIPTS_BY_ID}
+            verseProvenances={VERSE_PROVENANCES}
+            onChangeChapter={handleChangeChapter}
+            onChangeTranslation={handleChangeTranslation}
+            onSelectVerse={handleSelectVerse}
+            onSwipeUpProvenance={handleSwipeUpProvenance}
+            onClickWord={handleClickWord}
+            onInspectWordOnScroll={handleInspectWordOnScroll}
+            onBackToExploded={handleBackToExploded}
+          />
+        </div>
+      )}
+
+      {/* Swipe-Up Reverse Provenance Stack (English -> Exact Witnesses + Bookshelf -> Script -> Critical -> Lineage) */}
+      {stage === 'scroll' && selectedBook && (
+        <ReverseProvenanceSheet
+          isOpen={provenanceOpen && !activeIntermediarySourceId}
+          book={selectedBook}
+          chapter={chapter}
+          verse={activeVerse}
+          translationId={translationId}
+          manuscripts={ALL_MANUSCRIPTS}
+          manuscriptsById={MANUSCRIPTS_BY_ID}
+          verseProvenances={VERSE_PROVENANCES}
+          tendrils={tendrils}
+          initialSelectedWord={provenanceFocusWord}
+          onClose={handleCloseProvenance}
+          onClickWord={handleClickWord}
+          onOpenIntermediarySource={handleOpenIntermediaryFromVerse}
+        />
+      )}
+
+      {/* Swipe-Up Codices, Scrolls & Lexicons Bottom Sheet (from Whole-Bible Landing Page) */}
+      <IntermediarySourcesSheet
+        isOpen={sourcesListOpen && stage === 'bible' && !activeIntermediarySourceId}
+        onClose={handleCloseSourcesList}
+        onSelectSource={handleSelectSourceFromList}
+      />
+
+      {/* Standalone Floating 3D Intermediary Source Book Inspection + Back Button */}
+      <IntermediarySourceView
+        source={activeIntermediarySource}
+        returnLabel={intermediaryReturnLabel}
+        onBack={handleReturnFromIntermediary}
+        onSelectSiblingSource={handleSelectSiblingIntermediary}
+      />
+
+      {/* Cross-Bible Word Search Sheet (from any clicked word on scroll or provenance stack) */}
+      <WordSearchSheet
+        query={activeIntermediarySourceId ? null : wordSearchQuery}
+        translationId={translationId}
+        onClose={handleCloseWordSearch}
+        onJumpToVerse={handleJumpToVerse}
+      />
+    </main>
+  );
+
+  return (
+    <>
+      {showDesktopToggle && (
+        <div
+          className={`desktop-tester-bar ${
+            showDesktopFrame ? 'desktop-tester-bar--framed' : 'desktop-tester-bar--full'
+          }`}
+          style={showDesktopFrame ? undefined : { top: rotationDeg === 0 ? fullBarTop : '12px' }}
+          role="toolbar"
+          aria-label="Device and rotation preview switcher"
+          data-testid="device-tester-bar"
+        >
+          <button
+            type="button"
+            className={`desktop-tester-btn${
+              deviceMode === 'phone' ? ' desktop-tester-btn--active' : ''
+            }`}
+            data-testid="device-mode-phone"
+            onClick={() => handleSelectDeviceMode('phone')}
+            title="Phone Preview (390×844)"
+            aria-pressed={deviceMode === 'phone'}
+          >
+            <Smartphone size={13} />
+            <span className="desktop-tester-label-hide-narrow">Phone</span>
+          </button>
+
+          <button
+            type="button"
+            className={`desktop-tester-btn${
+              deviceMode === 'tablet' ? ' desktop-tester-btn--active' : ''
+            }`}
+            data-testid="device-mode-tablet"
+            onClick={() => handleSelectDeviceMode('tablet')}
+            title="Tablet Preview (768×1024)"
+            aria-pressed={deviceMode === 'tablet'}
+          >
+            <Tablet size={13} />
+            <span className="desktop-tester-label-hide-narrow">Tablet</span>
+          </button>
+
+          <span className="desktop-tester-sep" aria-hidden="true" />
+
+          <button
+            type="button"
+            className={`desktop-tester-btn${
+              rotationDeg !== 0 ? ' desktop-tester-btn--rotate-landscape' : ''
+            }`}
+            data-testid="device-rotate-btn"
+            onClick={handleToggleRotate}
+            title={`Rotate rendering (${rotationDeg}° — click to rotate 90° clockwise)`}
+            aria-label={`Rotate screen (currently ${rotationDeg}°)`}
+            aria-pressed={rotationDeg !== 0}
+          >
+            <RotateCw size={13} />
+            <span className="desktop-tester-label-hide-narrow">
+              {rotationDeg === 0 ? 'Rotate' : `↻ ${rotationDeg}°`}
+            </span>
+          </button>
+
+          <span className="desktop-tester-sep" aria-hidden="true" />
+
+          <button
+            type="button"
+            className={`desktop-tester-btn${
+              deviceMode === 'full' ? ' desktop-tester-btn--active' : ''
+            }`}
+            data-testid="device-mode-full"
+            onClick={() => handleSelectDeviceMode('full')}
+            title="Full Viewport Mode"
+            aria-pressed={deviceMode === 'full'}
+          >
+            <Maximize2 size={13} />
+            <span className="desktop-tester-label-hide-narrow">Full</span>
+          </button>
+
+          {frameMetrics && (
+            <span className="desktop-tester-dims" aria-hidden="true">
+              {frameMetrics.targetW}×{frameMetrics.targetH}
+            </span>
+          )}
+        </div>
+      )}
+
+      {showDesktopFrame && frameMetrics ? (
+        <div className="desktop-shell-backdrop">
+          <div
+            className={`desktop-device-frame desktop-device-frame--${deviceMode}`}
+            data-testid="desktop-device-frame"
+            data-device-mode={deviceMode}
+            data-rotation={rotationDeg}
+            style={{
+              width: `${frameMetrics.width}px`,
+              height: `${frameMetrics.height}px`,
+              transform: rotationDeg !== 0 ? `rotate(${rotationDeg}deg)` : undefined,
+            }}
+          >
+            {appViewportContent}
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`app-rotation-stage${rotationDeg !== 0 ? ' app-rotation-stage--rotated' : ''}`}
+          data-testid="app-rotation-stage"
+          data-rotation={rotationDeg}
+          style={
+            rotationDeg !== 0
+              ? {
+                  width: isQuarterTurn ? '100dvh' : '100dvw',
+                  height: isQuarterTurn ? '100dvw' : '100dvh',
+                  position: 'fixed',
+                  top: '50%',
+                  left: '50%',
+                  transform: `translate(-50%, -50%) rotate(${rotationDeg}deg)`,
+                }
+              : undefined
+          }
+        >
+          {appViewportContent}
+        </div>
+      )}
+    </>
+  );
+}
+
+export default App;
