@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { assetUrl } from '../utils/assetUrl';
 
 export interface PixelBox {
   x: number;
@@ -79,9 +80,8 @@ export interface UseVersePixelsResult {
 const chapterPixelCache = new Map<string, ChapterPixelMap>();
 const chapterPixelInFlight = new Map<string, Promise<ChapterPixelMap>>();
 
-function getBasePixelMapUrl(): string {
-  const base = import.meta.env.BASE_URL || '/';
-  return `${base.endsWith('/') ? base : `${base}/`}pixel-map`;
+function getStaticChapterPixelUrl(bookId: string, chapter: number): string {
+  return assetUrl(`/pixel-map/${encodeURIComponent(bookId)}/${chapter}.json`);
 }
 
 function isNativePlatformSafe(): boolean {
@@ -92,13 +92,33 @@ function isNativePlatformSafe(): boolean {
   }
 }
 
+function canUseLocalPixelApiFallback(): boolean {
+  if (isNativePlatformSafe()) return false;
+  if (typeof window === 'undefined') return false;
+  const base = import.meta.env.BASE_URL || '/';
+  if (base !== '/') return false;
+  return /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+}
+
 function isValidChapterPixelMap(data: unknown): data is ChapterPixelMap {
-  return (
-    Boolean(data) &&
-    typeof data === 'object' &&
-    'verses' in (data as Record<string, unknown>) &&
-    typeof (data as Record<string, unknown>).verses === 'object'
-  );
+  if (!data || typeof data !== 'object') return false;
+  const verses = (data as Record<string, unknown>).verses;
+  return Boolean(verses) && typeof verses === 'object' && !Array.isArray(verses);
+}
+
+function hasPopulatedPixelData(data: ChapterPixelMap): boolean {
+  const verses = data.verses;
+  if (verses) {
+    for (const list of Object.values(verses)) {
+      if (Array.isArray(list) && list.length > 0) {
+        return true;
+      }
+    }
+  }
+  if (data.omittedInWitnesses && Object.keys(data.omittedInWitnesses).length > 0) {
+    return true;
+  }
+  return false;
 }
 
 async function fetchJsonStrict(url: string, timeoutMs?: number): Promise<ChapterPixelMap> {
@@ -139,23 +159,45 @@ async function fetchChapterPixelMap(bookId: string, chapter: number): Promise<Ch
   if (existing) return existing;
 
   const encodedBook = encodeURIComponent(bookId);
+  const staticUrl = getStaticChapterPixelUrl(bookId, chapter);
   const apiUrl = `/api/pixels/${encodedBook}/${chapter}`;
-  const staticUrl = `${getBasePixelMapUrl()}/${encodedBook}/${chapter}.json`;
-  const isNative = isNativePlatformSafe();
 
   const loader = (async () => {
     let data: ChapterPixelMap | null = null;
+    let emptyFallback: ChapterPixelMap | null = null;
 
-    if (!isNative) {
+    // Static-first: loads directly from BASE_URL/pixel-map/<book>/<ch>.json
+    // with zero backend dependency and zero /api/pixels 404 console errors on GitHub Pages.
+    try {
+      const staticData = await fetchJsonStrict(staticUrl);
+      if (hasPopulatedPixelData(staticData)) {
+        data = staticData;
+      } else {
+        emptyFallback = staticData;
+      }
+    } catch {
+      data = null;
+    }
+
+    if (!data && canUseLocalPixelApiFallback()) {
       try {
-        data = await fetchJsonStrict(apiUrl, 1600);
+        const apiData = await fetchJsonStrict(apiUrl, 1600);
+        if (hasPopulatedPixelData(apiData) || !emptyFallback) {
+          data = apiData;
+        } else {
+          data = emptyFallback;
+        }
       } catch {
-        data = null;
+        data = emptyFallback;
       }
     }
 
     if (!data) {
-      data = await fetchJsonStrict(staticUrl);
+      if (emptyFallback) {
+        data = emptyFallback;
+      } else {
+        data = { bookId, chapter, verses: {} };
+      }
     }
 
     chapterPixelCache.set(cacheKey, data);

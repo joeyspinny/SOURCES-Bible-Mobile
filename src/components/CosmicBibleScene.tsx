@@ -13,6 +13,7 @@ import {
   type IntermediarySourceBook,
 } from '../data/intermediarySources';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
+import { assetUrl } from '../utils/assetUrl';
 import '../styles/cosmicScene.css';
 
 export interface CosmicBibleSceneProps {
@@ -3069,7 +3070,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
     void Promise.all(
       (Object.keys(SCROLL_ARCHETYPE_URLS) as ScrollArchetype[]).map(async (archetype) => {
-        const gltf = await gltfLoader.loadAsync(SCROLL_ARCHETYPE_URLS[archetype]);
+        const gltf = await gltfLoader.loadAsync(assetUrl(SCROLL_ARCHETYPE_URLS[archetype]));
         return [archetype, gltf.scene] as const;
       })
     )

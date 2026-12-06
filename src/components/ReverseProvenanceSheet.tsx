@@ -33,6 +33,7 @@ import {
   type IntermediarySourceBook,
 } from '../data/intermediarySources';
 import { useBibleManifest, useBookText, useOriginalBookText } from '../hooks/useBibleText';
+import { assetUrl } from '../utils/assetUrl';
 import {
   resolveGreekFolioForVerse,
   resolveHebrewFolioForVerse,
@@ -51,7 +52,9 @@ import { useHistoricalVerseExamples } from '../hooks/useHistoricalTranslations';
 import { hapticLight, hapticSelection } from '../utils/haptics';
 import {
   computeYearGap,
+  extractQumranCaveLabel,
   formatApproxYears,
+  formatManuscriptCoverageForBook,
   getEarliestAttestingManuscriptsForVerse,
   getManuscriptMidYear,
   getSourcePriorityBadge,
@@ -59,6 +62,7 @@ import {
   isDeadSeaScrollSource,
   isGreekWitnessLanguage,
   isPreDssHebrewSource,
+  isQumranManuscript,
   isUltraAncientSource,
   sortBookshelfSourcesOldestFirst,
   sortExactHighlightsOldestFirst,
@@ -161,11 +165,7 @@ const ENGLISH_STOP_WORDS = new Set([
 ]);
 
 function resolveAssetUrl(path: string): string {
-  if (!path) return '';
-  if (/^https?:\/\//i.test(path)) return path;
-  const base = import.meta.env.BASE_URL || '/';
-  const cleanBase = base.endsWith('/') ? base.slice(0, -1) : base;
-  return `${cleanBase}${path.startsWith('/') ? path : `/${path}`}`;
+  return assetUrl(path);
 }
 
 function normalizeGreekChar(ch: string): string {
@@ -707,6 +707,60 @@ function computeLoupeGeometry(
   return { cx, cy, scale, reticleWidthPct, reticleHeightPct };
 }
 
+/**
+ * Selects the preferred witness index when tapping or spotlighting a word.
+ * CRITICAL: Whenever any Qumran (Dead Sea Scrolls) witness (e.g., 1QIsa-a) is
+ * present for the verse, NEVER silently jump away from Qumran to a later
+ * Masoretic witness (e.g., Leningrad Codex) just because a tapped English word
+ * didn't exact-match a wordBox gloss on the Qumran column. Instead, search
+ * across all Qumran columns (e.g., Col. 26 & Col. 27 on Isaiah 33:1) by
+ * Strong's/Hebrew/gloss and canonical word position, and stay on Qumran.
+ */
+function pickPreferredPixelWitnessIndex(
+  witnesses: PixelWitnessEntry[],
+  query: PixelLookupQuery,
+  currentIdx: number,
+  targetOriginalWordIdx?: number | null,
+): number {
+  if (witnesses.length === 0) return 0;
+
+  const dssIndices: number[] = [];
+  for (let i = 0; i < witnesses.length; i += 1) {
+    if (isDeadSeaScrollSource(witnesses[i].manuscriptId)) {
+      dssIndices.push(i);
+    }
+  }
+
+  if (dssIndices.length > 0) {
+    for (const idx of dssIndices) {
+      if (findBestMatchingWordIndices(witnesses[idx], query).length > 0) {
+        return idx;
+      }
+    }
+    if (
+      typeof targetOriginalWordIdx === 'number' &&
+      Number.isFinite(targetOriginalWordIdx) &&
+      targetOriginalWordIdx >= 0
+    ) {
+      for (const idx of dssIndices) {
+        if (witnesses[idx].words.some((w) => w.idx === targetOriginalWordIdx)) {
+          return idx;
+        }
+      }
+    }
+    if (dssIndices.includes(currentIdx)) {
+      return currentIdx;
+    }
+    return dssIndices[0];
+  }
+
+  const oldestMatchingIdx = witnesses.findIndex(
+    (w) => findBestMatchingWordIndices(w, query).length > 0,
+  );
+  if (oldestMatchingIdx >= 0) return oldestMatchingIdx;
+  return currentIdx >= 0 && currentIdx < witnesses.length ? currentIdx : 0;
+}
+
 export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   isOpen,
   book,
@@ -775,6 +829,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const [useCuratedEsvWords, setUseCuratedEsvWords] = useState(false);
   const [expandedLexiconDef, setExpandedLexiconDef] = useState(false);
   const [imgAspectMap, setImgAspectMap] = useState<Record<string, number>>({});
+  const [failedQumranPhotos, setFailedQumranPhotos] = useState<Record<string, boolean>>({});
+  const [qumranLightbox, setQumranLightbox] = useState<{
+    manuscript: Manuscript;
+    caveLabel: string;
+    coverageLabel: string | null;
+    olderThanName: string | null;
+  } | null>(null);
+  const [qumranLightboxZoomed, setQumranLightboxZoomed] = useState(false);
 
   // Language-strict + strictly oldest-first partition (DSS & pre-310 CE papyri ALWAYS first!)
   const { primary: primaryPixelWitnesses, secondary: secondaryPixelWitnesses } = useMemo(
@@ -794,6 +856,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     setSelectedTokenIndex(null);
     setUseCuratedEsvWords(false);
     setExpandedLexiconDef(false);
+    setQumranLightbox(null);
+    setQumranLightboxZoomed(false);
 
     if (initialSelectedWord) {
       setPinnedFocusWord(initialSelectedWord);
@@ -821,7 +885,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     return () => window.clearTimeout(timer);
   }, [isOpen, book.id, chapter, verse, initialSelectedWord]);
 
-  // Prioritize the oldest exact-match witness that has a pixel box for the tapped word
+  // Prioritize the oldest exact-match witness (and NEVER jump away from Qumran DSS to Leningrad Codex)
   useEffect(() => {
     if (!isOpen || !pinnedFocusWord || primaryPixelWitnesses.length === 0) return;
     const query: PixelLookupQuery = {
@@ -830,24 +894,28 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       englishWord: pinnedFocusWord.englishWord ?? null,
       gloss: pinnedFocusWord.gloss ?? null,
     };
-    const oldestMatchingIdx = primaryPixelWitnesses.findIndex(
-      (w) => findBestMatchingWordIndices(w, query).length > 0,
+    setSelectedPixelWitnessIdx((prev) =>
+      pickPreferredPixelWitnessIndex(primaryPixelWitnesses, query, prev),
     );
-    setSelectedPixelWitnessIdx(oldestMatchingIdx >= 0 ? oldestMatchingIdx : 0);
   }, [isOpen, pinnedFocusWord, primaryPixelWitnesses]);
 
-  // Escape key dismissal
+  // Escape key dismissal (closes Qumran lightbox first if open, otherwise closes sheet)
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (qumranLightbox) {
+          setQumranLightbox(null);
+          setQumranLightboxZoomed(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, qumranLightbox]);
 
   const curatedProvenance = useMemo(() => {
     return (
@@ -956,7 +1024,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     scriptLanguage === 'Aramaic' ||
     (scriptLanguage !== 'Greek' && isOT);
 
-  const keyWordItems: KeyWordBridgeItem[] = useMemo(() => {
+  const allKeyWordItems: KeyWordBridgeItem[] = useMemo(() => {
     const rawWords = originalVerse?.words ?? [];
     if (useCuratedRegionsForKeyWords && activeHighlight && activeHighlight.regions.length > 0) {
       return activeHighlight.regions.map((region, idx) => ({
@@ -972,8 +1040,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       }));
     }
 
-    const limit = showAllWords ? rawWords.length : 12;
-    return rawWords.slice(0, limit).map((w, idx) => ({
+    return rawWords.map((w, idx) => ({
       id: `word-${idx}-${w.orig}`,
       orig: w.orig,
       ancient: w.ancient,
@@ -981,17 +1048,22 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       gloss: w.gloss,
       strongs: w.strongs,
     }));
-  }, [useCuratedRegionsForKeyWords, activeHighlight, originalVerse, showAllWords, isHebrewOrAramaic]);
+  }, [useCuratedRegionsForKeyWords, activeHighlight, originalVerse, isHebrewOrAramaic]);
+
+  const keyWordItems: KeyWordBridgeItem[] = useMemo(() => {
+    if (useCuratedRegionsForKeyWords || showAllWords) return allKeyWordItems;
+    return allKeyWordItems.slice(0, 12);
+  }, [allKeyWordItems, useCuratedRegionsForKeyWords, showAllWords]);
 
   const activeWordIndex = useMemo(() => {
     if (useCuratedRegionsForKeyWords && activeHighlight && activeHighlight.regions.length > 0 && selectedRegionId) {
       const idx = keyWordItems.findIndex((item) => item.id === selectedRegionId);
       if (idx >= 0) return idx;
     }
-    return selectedWordIdx < keyWordItems.length ? selectedWordIdx : 0;
-  }, [useCuratedRegionsForKeyWords, activeHighlight, keyWordItems, selectedRegionId, selectedWordIdx]);
+    return selectedWordIdx < allKeyWordItems.length ? selectedWordIdx : 0;
+  }, [useCuratedRegionsForKeyWords, activeHighlight, keyWordItems, allKeyWordItems.length, selectedRegionId, selectedWordIdx]);
 
-  const activeWord: KeyWordBridgeItem | null = keyWordItems[activeWordIndex] ?? null;
+  const activeWord: KeyWordBridgeItem | null = allKeyWordItems[activeWordIndex] ?? null;
 
   const activeRegion: ScrollWordRegion | null = useMemo(() => {
     if (!activeHighlight || activeHighlight.regions.length === 0) return null;
@@ -1025,12 +1097,12 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     return {
       ancient: computeSequentialRanges(
         ancientScriptDisplay,
-        keyWordItems.map((k) => k.ancient),
+        allKeyWordItems.map((k) => k.ancient),
         ancientMode,
       ),
       critical: computeSequentialRanges(
         criticalTextDisplay,
-        keyWordItems.map((k) => k.orig),
+        allKeyWordItems.map((k) => k.orig),
         criticalMode,
       ),
     };
@@ -1039,7 +1111,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     ancientScriptDisplay,
     criticalTextDisplay,
     isHebrewOrAramaic,
-    keyWordItems,
+    allKeyWordItems,
   ]);
 
   const activeAncientRange = sequentialRanges.ancient?.[activeWordIndex] ?? null;
@@ -1061,12 +1133,12 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         : '';
       let linkedIndex: number | null = null;
       if (isWord && cleanLower.length >= 2) {
-        const idx = keyWordItems.findIndex((item) => doesTokenMatchItem(cleanLower, item));
+        const idx = allKeyWordItems.findIndex((item) => doesTokenMatchItem(cleanLower, item));
         if (idx >= 0) linkedIndex = idx;
       }
       return { text: part, isWord, cleanLower, linkedIndex };
     });
-  }, [primaryEnglishDisplay, keyWordItems]);
+  }, [primaryEnglishDisplay, allKeyWordItems]);
 
   // Determine which tendril age tiers are present on this verse
   const activeTendrilTierKeys = useMemo(() => {
@@ -1169,27 +1241,59 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     manuscriptsById,
   ]);
 
-  // Earliest Surviving Source Priority Banner (only when a DSS or pre-310 CE papyrus
-  // attests this exact verse AND is strictly older than our oldest exact-match photo)
+  // Earliest Surviving Source Priority Banner / Qumran Scroll Photograph Card
+  // - Case 1: Exact-pixel Qumran witness (e.g. 1QIsa-a on all 66 chapters of Isaiah) already leads below -> no duplicate banner above it
+  // - Case 2: Attesting Qumran scroll with a verified authentic imagePath -> ALWAYS render its authentic Qumran scroll photograph at the top of Layer 2!
+  // - Case 3: Attesting Qumran scroll (or early NT papyrus) with NO scroll-specific Qumran photo -> sleek text-only attestation banner
   const earliestSurvivingBanner = useMemo(() => {
     const ultraAncient = earliestAttestingManuscripts.filter((ms) =>
       isUltraAncientSource(getManuscriptMidYear(ms.id, ms.dateDisplay), ms.tradition),
     );
     if (ultraAncient.length === 0) return null;
 
-    // For OT verses, prefer Hebrew DSS / pre-DSS first so we never eclipse a DSS with LXX
-    const primaryMs = isOT
-      ? ultraAncient.find(
-          (ms) =>
-            isDeadSeaScrollSource(ms.id, ms.tradition) ||
-            isPreDssHebrewSource(ms.id, ms.tradition),
-        ) ?? ultraAncient[0]
-      : ultraAncient[0];
+    const activeExactIds = new Set<string>();
+    for (const w of primaryPixelWitnesses) activeExactIds.add(w.manuscriptId.toLowerCase());
+    for (const h of primaryExactHighlights) activeExactIds.add(h.manuscriptId.toLowerCase());
+
+    const hasExactQumranPhoto =
+      primaryPixelWitnesses.some((w) => isDeadSeaScrollSource(w.manuscriptId)) ||
+      primaryExactHighlights.some((h) => isDeadSeaScrollSource(h.manuscriptId));
+
+    // Check for any attesting Qumran manuscript with an authentic verified imagePath not already shown as an exact-pixel witness
+    const qumranCandidates = ultraAncient.filter((ms) => isQumranManuscript(ms));
+    const hebrewQumranWithPhoto = qumranCandidates.filter(
+      (ms) =>
+        isDeadSeaScrollSource(ms.id, ms.tradition) &&
+        Boolean(ms.imagePath && ms.imagePath.trim()) &&
+        !failedQumranPhotos[ms.id] &&
+        !activeExactIds.has(ms.id.toLowerCase()),
+    );
+    const anyQumranWithPhoto = qumranCandidates.filter(
+      (ms) =>
+        Boolean(ms.imagePath && ms.imagePath.trim()) &&
+        !failedQumranPhotos[ms.id] &&
+        !activeExactIds.has(ms.id.toLowerCase()),
+    );
+    const photoQumranMs = !hasExactQumranPhoto
+      ? (hebrewQumranWithPhoto[0] ?? anyQumranWithPhoto[0] ?? null)
+      : null;
+
+    // For OT verses, prefer photographed Qumran scroll when available (so photo, siglum, date & cave always match 100%),
+    // otherwise oldest Hebrew DSS / pre-DSS Hebrew; for NT verses, oldest ultra-ancient papyrus.
+    const primaryMs =
+      photoQumranMs ??
+      (isOT
+        ? ultraAncient.find(
+            (ms) =>
+              isDeadSeaScrollSource(ms.id, ms.tradition) ||
+              isPreDssHebrewSource(ms.id, ms.tradition),
+          ) ?? ultraAncient[0]
+        : ultraAncient[0]);
 
     const primaryYear = getManuscriptMidYear(primaryMs.id, primaryMs.dateDisplay);
     const primaryId = primaryMs.id.toLowerCase();
 
-    if (oldestExactPhotoMeta) {
+    if (oldestExactPhotoMeta && !photoQumranMs) {
       if (
         primaryId === oldestExactPhotoMeta.manuscriptId ||
         primaryYear >= oldestExactPhotoMeta.year
@@ -1209,6 +1313,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
     if (isDeadSeaScrollSource(primaryMs.id, primaryMs.tradition)) {
       categoryLabel = 'Dead Sea Scrolls';
+      buttonLabel = 'Inspect Dead Sea Scrolls';
+      targetSourceId = 'dead-sea-scrolls';
+      variant = 'dss';
+    } else if (isQumranManuscript(primaryMs)) {
+      categoryLabel = 'Dead Sea Scrolls (Qumran LXX)';
       buttonLabel = 'Inspect Dead Sea Scrolls';
       targetSourceId = 'dead-sea-scrolls';
       variant = 'dss';
@@ -1242,6 +1351,13 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       .slice(0, 2)
       .map((ms) => `${ms.siglum || ms.name} (${ms.dateDisplay})`);
 
+    const qumranPhotoPath =
+      photoQumranMs && photoQumranMs.imagePath ? photoQumranMs.imagePath.trim() : null;
+    const caveLabel = isQumranManuscript(primaryMs)
+      ? extractQumranCaveLabel(primaryMs.discoveryLocation)
+      : null;
+    const coverageLabel = formatManuscriptCoverageForBook(primaryMs, book.id);
+
     return {
       manuscript: primaryMs,
       categoryLabel,
@@ -1252,8 +1368,19 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       olderThanName: oldestExactPhotoMeta?.name ?? null,
       snippet,
       otherWitnesses,
+      qumranPhotoPath,
+      caveLabel,
+      coverageLabel,
     };
-  }, [earliestAttestingManuscripts, isOT, oldestExactPhotoMeta]);
+  }, [
+    earliestAttestingManuscripts,
+    primaryPixelWitnesses,
+    primaryExactHighlights,
+    failedQumranPhotos,
+    isOT,
+    oldestExactPhotoMeta,
+    book.id,
+  ]);
 
   const curatedEffortsChronological = useMemo(() => {
     if (!curatedProvenance?.translationEfforts?.length) return [];
@@ -1334,17 +1461,20 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     setSelectedTokenIndex(idx);
 
     const linkedItem =
-      token.linkedIndex !== null && keyWordItems[token.linkedIndex]
-        ? keyWordItems[token.linkedIndex]
+      token.linkedIndex !== null && allKeyWordItems[token.linkedIndex]
+        ? allKeyWordItems[token.linkedIndex]
         : null;
     if (linkedItem && token.linkedIndex !== null) {
+      if (token.linkedIndex >= 12 && !showAllWords) {
+        setShowAllWords(true);
+      }
       setSelectedWordIdx(token.linkedIndex);
       if (linkedItem.region) {
         setSelectedRegionId(linkedItem.region.id);
       }
     }
 
-    // Prioritize the oldest exact-match witness that has a pixel box for this tapped word
+    // Keep Qumran witness selected first (NEVER jump from 1QIsa-a to Leningrad Codex on word tap!)
     if (primaryPixelWitnesses.length > 0) {
       const q: PixelLookupQuery = {
         strongs: linkedItem?.strongs ?? null,
@@ -1353,12 +1483,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         englishWord: token.cleanLower,
         gloss: linkedItem?.gloss ?? null,
       };
-      const bestIdx = primaryPixelWitnesses.findIndex(
-        (w) => findBestMatchingWordIndices(w, q).length > 0,
+      setSelectedPixelWitnessIdx((prev) =>
+        pickPreferredPixelWitnessIndex(
+          primaryPixelWitnesses,
+          q,
+          prev,
+          !useCuratedRegionsForKeyWords ? token.linkedIndex : null,
+        ),
       );
-      if (bestIdx >= 0) {
-        setSelectedPixelWitnessIdx(bestIdx);
-      }
     }
   };
 
@@ -1373,7 +1505,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       setSelectedRegionId(item.region.id);
     }
 
-    // Prioritize the oldest exact-match witness that has a pixel box for this word
+    // Keep Qumran witness selected first (NEVER jump from 1QIsa-a to Leningrad Codex on chip tap!)
     if (primaryPixelWitnesses.length > 0) {
       const q: PixelLookupQuery = {
         strongs: item.strongs ?? null,
@@ -1382,12 +1514,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         englishWord: null,
         gloss: item.gloss ?? null,
       };
-      const bestIdx = primaryPixelWitnesses.findIndex(
-        (w) => findBestMatchingWordIndices(w, q).length > 0,
+      setSelectedPixelWitnessIdx((prev) =>
+        pickPreferredPixelWitnessIndex(
+          primaryPixelWitnesses,
+          q,
+          prev,
+          !useCuratedRegionsForKeyWords ? idx : null,
+        ),
       );
-      if (bestIdx >= 0) {
-        setSelectedPixelWitnessIdx(bestIdx);
-      }
     }
   };
 
@@ -1406,19 +1540,22 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     const targetStrongs = normalizeStrongsKey(word.strongs);
     let matchedKeyIdx = -1;
     if (targetStrongs) {
-      matchedKeyIdx = keyWordItems.findIndex(
+      matchedKeyIdx = allKeyWordItems.findIndex(
         (k) => normalizeStrongsKey(k.strongs) === targetStrongs,
       );
     }
     if (matchedKeyIdx < 0 && word.orig) {
-      matchedKeyIdx = keyWordItems.findIndex((k) => k.orig === word.orig);
+      matchedKeyIdx = allKeyWordItems.findIndex((k) => k.orig === word.orig);
     }
-    if (matchedKeyIdx < 0 && (originalVerse?.words?.length ?? 0) > 12 && !showAllWords) {
+    if (matchedKeyIdx < 0 && !useCuratedRegionsForKeyWords && typeof word.idx === 'number' && allKeyWordItems[word.idx]) {
+      matchedKeyIdx = word.idx;
+    }
+    if (matchedKeyIdx >= 12 && !showAllWords) {
       setShowAllWords(true);
     }
     if (matchedKeyIdx >= 0) {
       setSelectedWordIdx(matchedKeyIdx);
-      const item = keyWordItems[matchedKeyIdx];
+      const item = allKeyWordItems[matchedKeyIdx];
       if (item?.region) setSelectedRegionId(item.region.id);
     }
   };
@@ -1453,7 +1590,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     if (!selectedEnglishWord) return;
     void hapticLight();
     const matchedIdx = englishTokens[selectedTokenIndex ?? -1]?.linkedIndex ?? null;
-    const linked = matchedIdx !== null ? keyWordItems[matchedIdx] : null;
+    const linked = matchedIdx !== null ? allKeyWordItems[matchedIdx] : null;
     if (linked) {
       triggerWordSearchFromItem(linked, selectedEnglishWord);
     } else if (
@@ -1574,6 +1711,21 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         gloss: pinnedFocusWord.gloss ?? activeWord?.gloss ?? null,
       };
     }
+    // If user tapped an unlinked English token (e.g. a function word), query by that word alone
+    // so we either match it on the Qumran scroll or cleanly frame the whole verseBoxPct.
+    if (
+      selectedTokenIndex !== null &&
+      selectedEnglishWord &&
+      englishTokens[selectedTokenIndex]?.linkedIndex === null
+    ) {
+      return {
+        strongs: null,
+        orig: null,
+        ancient: null,
+        englishWord: selectedEnglishWord,
+        gloss: null,
+      };
+    }
     if (activeWord || selectedEnglishWord) {
       return {
         strongs: activeWord?.strongs ?? null,
@@ -1584,7 +1736,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       };
     }
     return null;
-  }, [clickedCropWord, pinnedFocusWord, activeWord, selectedEnglishWord]);
+  }, [clickedCropWord, pinnedFocusWord, activeWord, selectedEnglishWord, selectedTokenIndex, englishTokens]);
 
   const activePixelMatchedIndices = useMemo(() => {
     if (!activePixelWitness) return [];
@@ -1592,8 +1744,27 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     if (clickedCropWord && clickedCropWord.witnessKey === currentKey) {
       return clickedCropWord.indices;
     }
-    return findBestMatchingWordIndices(activePixelWitness, activePixelQuery);
-  }, [activePixelWitness, activePixelQuery, clickedCropWord]);
+    const direct = findBestMatchingWordIndices(activePixelWitness, activePixelQuery);
+    if (direct.length > 0) return direct;
+
+    // Canonical word-position fallback (handles Qumran orthography/gloss differences cleanly)
+    const isLinkedSelection =
+      selectedTokenIndex === null || englishTokens[selectedTokenIndex]?.linkedIndex !== null;
+    if (!useCuratedRegionsForKeyWords && isLinkedSelection && activeWordIndex >= 0) {
+      const posIdx = activePixelWitness.words.findIndex((wd) => wd.idx === activeWordIndex);
+      if (posIdx >= 0) return [posIdx];
+    }
+
+    return [];
+  }, [
+    activePixelWitness,
+    activePixelQuery,
+    clickedCropWord,
+    selectedTokenIndex,
+    englishTokens,
+    useCuratedRegionsForKeyWords,
+    activeWordIndex,
+  ]);
 
   const activePixelPrimaryWord: PixelWordEntry | null =
     activePixelWitness && activePixelMatchedIndices.length > 0
@@ -2111,20 +2282,29 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                 </div>
               )}
 
-              {/* Earliest Surviving Attestation Priority Banner (Exact-Match-Only Compliant — NO generic specimen photo) */}
+              {/* Qumran Source Photograph Card (Case 2) OR Text-Only Earliest Surviving Attestation Banner (Case 3 / NT Papyri) */}
               {earliestSurvivingBanner && (
                 <aside
                   className={`rps-earliest-banner ${
                     earliestSurvivingBanner.variant === 'papyrus' ? 'is-papyrus' : 'is-dss'
-                  }`}
+                  } ${earliestSurvivingBanner.qumranPhotoPath ? 'has-qumran-photo' : ''}`}
                   data-testid="rps-earliest-attestation-banner"
                   data-manuscript-id={earliestSurvivingBanner.manuscript.id}
-                  aria-label="Earliest surviving attestation"
+                  data-has-qumran-photo={earliestSurvivingBanner.qumranPhotoPath ? 'true' : 'false'}
+                  aria-label={
+                    earliestSurvivingBanner.qumranPhotoPath
+                      ? 'Qumran Dead Sea Scroll witness photograph'
+                      : 'Earliest surviving attestation'
+                  }
                 >
                   <div className="rps-earliest-top">
                     <span className="rps-earliest-kicker">
                       <Sparkles size={11} />
-                      <span>Earliest Surviving Source</span>
+                      <span>
+                        {earliestSurvivingBanner.qumranPhotoPath
+                          ? '★ Qumran · Dead Sea Scroll'
+                          : 'Earliest Surviving Source'}
+                      </span>
                     </span>
                     {earliestSurvivingBanner.ageGap >= 20 &&
                       earliestSurvivingBanner.olderThanName && (
@@ -2137,9 +2317,90 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
                   <h4 className="rps-earliest-title">
                     {earliestSurvivingBanner.categoryLabel} ·{' '}
-                    {earliestSurvivingBanner.manuscript.name} (
-                    {earliestSurvivingBanner.manuscript.dateDisplay})
+                    {earliestSurvivingBanner.manuscript.siglum ||
+                      earliestSurvivingBanner.manuscript.name}{' '}
+                    · {earliestSurvivingBanner.manuscript.dateDisplay}
+                    {earliestSurvivingBanner.caveLabel
+                      ? ` · ${earliestSurvivingBanner.caveLabel}`
+                      : ''}
                   </h4>
+
+                  {(earliestSurvivingBanner.caveLabel || earliestSurvivingBanner.coverageLabel) && (
+                    <div className="rps-qumran-meta-row">
+                      {earliestSurvivingBanner.manuscript.name &&
+                        earliestSurvivingBanner.manuscript.siglum &&
+                        !earliestSurvivingBanner.manuscript.name.includes(
+                          earliestSurvivingBanner.manuscript.siglum,
+                        ) && (
+                          <span className="rps-qumran-meta-pill">
+                            {earliestSurvivingBanner.manuscript.name}
+                          </span>
+                        )}
+                      {earliestSurvivingBanner.coverageLabel && (
+                        <span className="rps-qumran-meta-pill is-coverage">
+                          Covers {book.abbreviation} {earliestSurvivingBanner.coverageLabel}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {earliestSurvivingBanner.qumranPhotoPath && (
+                    <div className="rps-qumran-photo-wrap">
+                      <button
+                        type="button"
+                        className="rps-qumran-photo-btn"
+                        data-testid="rps-qumran-photo-preview"
+                        onClick={() => {
+                          void hapticSelection();
+                          setQumranLightboxZoomed(false);
+                          setQumranLightbox({
+                            manuscript: earliestSurvivingBanner.manuscript,
+                            caveLabel:
+                              earliestSurvivingBanner.caveLabel || 'Qumran · Judean Desert',
+                            coverageLabel: earliestSurvivingBanner.coverageLabel,
+                            olderThanName: earliestSurvivingBanner.olderThanName,
+                          });
+                        }}
+                        aria-label={`Zoom photograph of ${earliestSurvivingBanner.manuscript.name} (${earliestSurvivingBanner.manuscript.siglum})`}
+                      >
+                        <img
+                          src={resolveAssetUrl(earliestSurvivingBanner.qumranPhotoPath)}
+                          alt={`${earliestSurvivingBanner.manuscript.name} (${earliestSurvivingBanner.manuscript.siglum}) — Qumran Dead Sea Scroll witness for ${verseRef}`}
+                          className="rps-qumran-photo-img"
+                          data-testid="rps-qumran-scroll-img"
+                          loading="eager"
+                          decoding="async"
+                          onError={() =>
+                            setFailedQumranPhotos((prev) => ({
+                              ...prev,
+                              [earliestSurvivingBanner.manuscript.id]: true,
+                            }))
+                          }
+                        />
+                        <span className="rps-qumran-photo-zoom-pill" aria-hidden="true">
+                          <ZoomIn size={11} />
+                          <span>Tap to zoom</span>
+                        </span>
+                      </button>
+
+                      <p className="rps-qumran-photo-caption">
+                        <strong>Authentic Qumran Manuscript Photograph:</strong> Surviving{' '}
+                        {earliestSurvivingBanner.manuscript.siglum ||
+                          earliestSurvivingBanner.manuscript.name}{' '}
+                        fragment/column ({earliestSurvivingBanner.manuscript.dateDisplay},{' '}
+                        {earliestSurvivingBanner.caveLabel || 'Qumran'}) attesting this passage.
+                        {earliestSurvivingBanner.olderThanName
+                          ? ` Complete exact-pixel ${earliestSurvivingBanner.olderThanName} folio follows below.`
+                          : ''}
+                      </p>
+
+                      {earliestSurvivingBanner.manuscript.imageCredit && (
+                        <div className="rps-qumran-photo-credit">
+                          {earliestSurvivingBanner.manuscript.imageCredit}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {earliestSurvivingBanner.snippet && (
                     <p className="rps-earliest-snippet">{earliestSurvivingBanner.snippet}</p>
@@ -2167,7 +2428,9 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                       </button>
                     ) : null}
                     <span className="rps-earliest-no-photo-tag">
-                      Exact-match folio below
+                      {earliestSurvivingBanner.qumranPhotoPath
+                        ? 'Complete Masoretic folio below'
+                        : 'Exact-match folio below'}
                     </span>
                   </div>
                 </aside>
@@ -2196,6 +2459,18 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                           wMs?.tradition,
                           idx === 0,
                         );
+                        const isFirstForMs =
+                          primaryPixelWitnesses.findIndex(
+                            (other) =>
+                              other.manuscriptId.toLowerCase() === w.manuscriptId.toLowerCase(),
+                          ) === idx;
+                        const folioSlug = (w.folio || String(idx))
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '-')
+                          .replace(/^-|-$/g, '');
+                        const tabTestId = isFirstForMs
+                          ? `witness-tab-${w.manuscriptId}`
+                          : `witness-tab-${w.manuscriptId}-${folioSlug}`;
                         return (
                           <button
                             key={`${w.manuscriptId}-${w.folio}-${w.precision}-${idx}`}
@@ -2205,7 +2480,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                             className={`rps-folio-tab ${isSelected ? 'is-active' : ''} ${
                               wBadge?.isUltraAncient ? 'is-ultra-ancient' : ''
                             }`}
-                            data-testid={`witness-tab-${w.manuscriptId}`}
+                            data-testid={tabTestId}
+                            data-manuscript-id={w.manuscriptId}
                             data-ultra-ancient={wBadge?.isUltraAncient ? 'true' : undefined}
                             onClick={() => {
                               void hapticSelection();
@@ -2266,8 +2542,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                         </strong>
                       </div>
                       <div className="rps-witness-age-line">
-                        {activePixelWitness.dateDisplay} · Folio {activePixelWitness.folio}
-                        {activePixelWitness.column ? ` · Col. ${activePixelWitness.column}` : ''}
+                        {activePixelWitness.dateDisplay} ·{' '}
+                        {/^col\.?\s*\d+/i.test(activePixelWitness.folio)
+                          ? activePixelWitness.folio
+                          : `Folio ${activePixelWitness.folio}`}
+                        {activePixelWitness.column &&
+                        !/^col\.?\s*\d+/i.test(activePixelWitness.folio)
+                          ? ` · Col. ${activePixelWitness.column}`
+                          : ''}
                         {activePixelWitness.lineStart
                           ? ` · Lines ${activePixelWitness.lineStart}${
                               activePixelWitness.lineEnd &&
@@ -2320,6 +2602,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                     className="rps-pixel-viewport"
                     data-testid="rps-pixel-viewport"
                     data-view-mode={pixelViewMode}
+                    data-manuscript-id={activePixelWitness.manuscriptId}
                     style={{
                       aspectRatio: String(activePixelCrop.viewportAspect),
                     }}
@@ -2340,19 +2623,20 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                         onLoad={(e) => handleImageLoad(activePixelWitness.imagePath, e)}
                       />
 
-                      {/* Subtle Verse Boundary Outline in Full Folio Mode */}
-                      {pixelViewMode === 'full' && activePixelWitness.verseBoxPct && (
-                        <div
-                          className="rps-pixel-verse-frame"
-                          style={{
-                            left: `${activePixelWitness.verseBoxPct.x}%`,
-                            top: `${activePixelWitness.verseBoxPct.y}%`,
-                            width: `${activePixelWitness.verseBoxPct.w}%`,
-                            height: `${activePixelWitness.verseBoxPct.h}%`,
-                          }}
-                          aria-hidden="true"
-                        />
-                      )}
+                      {/* Subtle Non-Blocking Verse Boundary Outline in Full Folio Mode or Verse-Fallback Zoom */}
+                      {(pixelViewMode === 'full' || activePixelMatchedIndices.length === 0) &&
+                        activePixelWitness.verseBoxPct && (
+                          <div
+                            className="rps-pixel-verse-frame"
+                            style={{
+                              left: `${activePixelWitness.verseBoxPct.x}%`,
+                              top: `${activePixelWitness.verseBoxPct.y}%`,
+                              width: `${activePixelWitness.verseBoxPct.w}%`,
+                              height: `${activePixelWitness.verseBoxPct.h}%`,
+                            }}
+                            aria-hidden="true"
+                          />
+                        )}
 
                       {/* Clickable Word Bounding Boxes */}
                       <div className="rps-pixel-overlay">
@@ -3553,6 +3837,100 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Tap-to-Zoom Fullscreen Qumran Scroll Photograph Lightbox */}
+      {qumranLightbox && qumranLightbox.manuscript.imagePath && (
+        <div
+          className="rps-qumran-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Full photograph of ${qumranLightbox.manuscript.name}`}
+          data-testid="rps-qumran-lightbox"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              void hapticLight();
+              setQumranLightbox(null);
+              setQumranLightboxZoomed(false);
+            }
+          }}
+        >
+          <div className="rps-qumran-lightbox-panel">
+            <div className="rps-qumran-lightbox-head">
+              <div className="rps-qumran-lightbox-titles">
+                <span className="rps-earliest-kicker">
+                  <Sparkles size={11} />
+                  <span>
+                    ★ Qumran · {qumranLightbox.caveLabel} · {qumranLightbox.manuscript.dateDisplay}
+                  </span>
+                </span>
+                <h4 className="rps-qumran-lightbox-name">
+                  {qumranLightbox.manuscript.name}
+                  {qumranLightbox.manuscript.siglum &&
+                  !qumranLightbox.manuscript.name.includes(qumranLightbox.manuscript.siglum)
+                    ? ` (${qumranLightbox.manuscript.siglum})`
+                    : ''}
+                </h4>
+              </div>
+              <div className="rps-qumran-lightbox-controls">
+                <button
+                  type="button"
+                  className={`rps-qumran-lb-zoom-btn ${qumranLightboxZoomed ? 'is-active' : ''}`}
+                  data-testid="rps-qumran-lightbox-zoom-toggle"
+                  onClick={() => {
+                    void hapticSelection();
+                    setQumranLightboxZoomed((prev) => !prev);
+                  }}
+                >
+                  <ZoomIn size={13} />
+                  <span>{qumranLightboxZoomed ? 'Fit' : '2× Zoom'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="rps-close-btn"
+                  data-testid="rps-qumran-lightbox-close"
+                  onClick={() => {
+                    void hapticLight();
+                    setQumranLightbox(null);
+                    setQumranLightboxZoomed(false);
+                  }}
+                  aria-label="Close Qumran photograph viewer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div
+              className={`rps-qumran-lightbox-stage ${qumranLightboxZoomed ? 'is-zoomed' : ''}`}
+              onClick={() => {
+                void hapticSelection();
+                setQumranLightboxZoomed((prev) => !prev);
+              }}
+            >
+              <img
+                src={resolveAssetUrl(qumranLightbox.manuscript.imagePath)}
+                alt={`${qumranLightbox.manuscript.name} (${qumranLightbox.manuscript.siglum}) full photograph`}
+                className="rps-qumran-lightbox-img"
+              />
+            </div>
+
+            <div className="rps-qumran-lightbox-foot">
+              <p className="rps-qumran-photo-caption">
+                <strong>{qumranLightbox.manuscript.siglum || qumranLightbox.manuscript.name}:</strong>{' '}
+                {qumranLightbox.coverageLabel
+                  ? `Attests ${book.name} ${qumranLightbox.coverageLabel}. `
+                  : ''}
+                {qumranLightbox.manuscript.repository}
+              </p>
+              {qumranLightbox.manuscript.imageCredit && (
+                <div className="rps-qumran-photo-credit">
+                  {qumranLightbox.manuscript.imageCredit}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

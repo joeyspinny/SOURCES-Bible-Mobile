@@ -18,6 +18,7 @@ import { useBookText, useOriginalBookText } from '../hooks/useBibleText';
 import type { OriginalVerseData, OriginalWord } from '../hooks/useBibleText';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
 import { getActiveScreenRotation, toRotatedDelta } from '../utils/screenRotation';
+import { assetUrl } from '../utils/assetUrl';
 import { VerseTendrilsOverlay } from './VerseTendrilsOverlay';
 import '../styles/scrollReader.css';
 
@@ -266,7 +267,7 @@ function ScrollRoller({ side }: ScrollRollerProps) {
         <div className="scroll-finial-sprite scroll-finial-sprite--top">
           <img
             className="scroll-finial-img"
-            src="/images/scroll-ui/finial_top.png"
+            src={assetUrl('/images/scroll-ui/finial_top.png')}
             alt=""
             draggable={false}
           />
@@ -283,7 +284,7 @@ function ScrollRoller({ side }: ScrollRollerProps) {
               <div className="scroll-finial-unfurl-spin">
                 <img
                   className="scroll-spiral-img"
-                  src="/images/scroll-ui/spiral_cap.png"
+                  src={assetUrl('/images/scroll-ui/spiral_cap.png')}
                   alt=""
                   draggable={false}
                 />
@@ -303,11 +304,11 @@ function ScrollRoller({ side }: ScrollRollerProps) {
         >
           <img
             className="scroll-roll-img"
-            src={
+            src={assetUrl(
               isLeft
                 ? '/images/scroll-ui/roller_left.png'
                 : '/images/scroll-ui/roller_right.png'
-            }
+            )}
             alt=""
             draggable={false}
           />
@@ -332,7 +333,7 @@ function ScrollRoller({ side }: ScrollRollerProps) {
               <div className="scroll-finial-unfurl-spin scroll-finial-unfurl-spin--reverse">
                 <img
                   className="scroll-spiral-img scroll-spiral-img--bottom"
-                  src="/images/scroll-ui/spiral_cap.png"
+                  src={assetUrl('/images/scroll-ui/spiral_cap.png')}
                   alt=""
                   draggable={false}
                 />
@@ -343,7 +344,7 @@ function ScrollRoller({ side }: ScrollRollerProps) {
         <div className="scroll-finial-sprite scroll-finial-sprite--bottom">
           <img
             className="scroll-finial-img"
-            src="/images/scroll-ui/finial_bottom.png"
+            src={assetUrl('/images/scroll-ui/finial_bottom.png')}
             alt=""
             draggable={false}
           />

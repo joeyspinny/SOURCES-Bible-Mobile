@@ -341,8 +341,8 @@
       "repository": "Israel Antiquities Authority (IAA), Jerusalem",
       "discoveryLocation": "Qumran Cave 4, Judean Desert (1952)",
       "sourceUrl": "https://www.deadseascrolls.org.il/explore-the-archive/manuscript/4Q7-1",
-      "imagePath": "/images/manuscripts/4qgen-g.jpg",
-      "imageCredit": "Wikimedia Commons (CC0) — Dead Sea Scroll fragment 4QGenᵍ (4Q7), IAA",
+      "imagePath": "/images/manuscripts/qumran/4qgen-g.jpg",
+      "imageCredit": "Wikimedia Commons (CC0) — Dead Sea Scroll fragment 4QGenᵍ (4Q7), Qumran Cave 4, Israel Antiquities Authority",
       "summary": "Three parchment fragments preserving the creation account in Genesis 1:1–11, 13–22 and 2:6–7, 18–19.",
       "significance": "Oldest surviving Hebrew witness to Genesis 1:1 ('In the beginning, God created the heavens and the earth'), predating the Masoretic codices by over a millennium.",
       "coverage": [
@@ -595,8 +595,8 @@
       "repository": "Israel Antiquities Authority (IAA), Jerusalem",
       "discoveryLocation": "Qumran Cave 4, Judean Desert (1952)",
       "sourceUrl": "https://www.deadseascrolls.org.il/explore-the-archive/manuscript/4Q22-1",
-      "imagePath": null,
-      "imageCredit": "No public-domain manuscript photograph available locally; link points to official digital archive.",
+      "imagePath": "/images/manuscripts/qumran/4qpaleoexod-m.jpg",
+      "imageCredit": "Wikimedia Commons (CC BY-SA 3.0, photo by Berthold Werner) — 4QpaleoExodᵐ (4Q22), Qumran Cave 4, Jordan Archaeological Museum, Amman",
       "summary": "Forty-three preserved columns of Exodus chapters 6–37 copied in pre-exilic Paleo-Hebrew script.",
       "significance": "Exhibits the expansive harmonizations characteristic of the pre-Samaritan textual tradition, proving that the Samaritan Pentateuch preserves an authentic Second Temple Hebrew text-type.",
       "coverage": [
@@ -1299,8 +1299,8 @@
       "repository": "Shrine of the Book, Israel Museum / IAA, Jerusalem",
       "discoveryLocation": "Qumran Cave 11, Judean Desert (1956)",
       "sourceUrl": "https://www.deadseascrolls.org.il/explore-the-archive/manuscript/11Q5-1",
-      "imagePath": "/images/manuscripts/11qps-a.jpg",
-      "imageCredit": "Wikimedia Commons (CC0) — Great Psalms Scroll 11QPsᵃ (11Q5), Israel Museum / IAA",
+      "imagePath": "/images/manuscripts/qumran/11qps-a.jpg",
+      "imageCredit": "Wikimedia Commons (Public domain) — Great Psalms Scroll 11QPsᵃ (11Q5), Qumran Cave 11, Shrine of the Book / Israel Museum",
       "summary": "A beautifully preserved scroll containing 41 canonical Psalms (mostly Ps 93–150 in a distinct liturgical sequence), 2 Samuel 23:7, and several non-canonical hymns.",
       "significance": "Crucially preserves the missing 'nun' acrostic line of Psalm 145:13 ('The LORD is faithful in all his words and kind in all his works'), which was lost in the Masoretic Text and restored by the ESV.",
       "coverage": [

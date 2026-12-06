@@ -260,17 +260,34 @@ function getWitnessPrecisionRank(precision?: string): number {
   return 0;
 }
 
+function getMinWordIndex(w: PixelWitnessEntry): number {
+  if (!w.words || w.words.length === 0) return Number.MAX_SAFE_INTEGER;
+  let minIdx = Number.MAX_SAFE_INTEGER;
+  for (const wd of w.words) {
+    if (typeof wd.idx === 'number' && Number.isFinite(wd.idx) && wd.idx < minIdx) {
+      minIdx = wd.idx;
+    }
+  }
+  return minIdx;
+}
+
 function deduplicateWitnessesByManuscriptId(
   witnesses: PixelWitnessEntry[],
 ): PixelWitnessEntry[] {
-  const byId = new Map<string, PixelWitnessEntry>();
+  const byKey = new Map<string, PixelWitnessEntry>();
   const orderedKeys: string[] = [];
 
   for (const w of witnesses) {
-    const key = (w.manuscriptId || w.manuscriptName || '').trim().toLowerCase();
-    const existing = byId.get(key);
+    const msKey = (w.manuscriptId || w.manuscriptName || '').trim().toLowerCase();
+    // Preserve distinct scroll columns when a Dead Sea Scroll verse spans two column images
+    // (e.g., Isaiah 33:1 spanning 1QIsa-a Col. 26 words 0-7 and Col. 27 words 8-15).
+    const isDssMultiCol =
+      isDeadSeaScrollSource(w.manuscriptId) && Boolean(w.imagePath && w.imagePath.trim());
+    const key = isDssMultiCol ? `${msKey}::${w.imagePath.trim().toLowerCase()}` : msKey;
+
+    const existing = byKey.get(key);
     if (!existing) {
-      byId.set(key, w);
+      byKey.set(key, w);
       orderedKeys.push(key);
       continue;
     }
@@ -285,11 +302,11 @@ function deduplicateWitnessesByManuscriptId(
       candidateWords > existingWords ||
       (candidateWords === existingWords && candidateRank > existingRank)
     ) {
-      byId.set(key, w);
+      byKey.set(key, w);
     }
   }
 
-  return orderedKeys.map((k) => byId.get(k)!);
+  return orderedKeys.map((k) => byKey.get(k)!);
 }
 
 function getWitnessAntiquityTier(manuscriptId: string, dateDisplay?: string): number {
@@ -313,6 +330,13 @@ function compareWitnessesOldestFirst(a: PixelWitnessEntry, b: PixelWitnessEntry)
   const tierA = getWitnessAntiquityTier(a.manuscriptId, a.dateDisplay);
   const tierB = getWitnessAntiquityTier(b.manuscriptId, b.dateDisplay);
   if (tierA !== tierB) return tierA - tierB;
+
+  // Same manuscript spanning multiple columns (e.g. 1QIsa-a Col. 26 -> Col. 27): sort in reading order
+  if (a.manuscriptId.toLowerCase() === b.manuscriptId.toLowerCase()) {
+    const minIdxDiff = getMinWordIndex(a) - getMinWordIndex(b);
+    if (minIdxDiff !== 0) return minIdxDiff;
+    return (a.folio || '').localeCompare(b.folio || '', undefined, { numeric: true });
+  }
 
   const wordsDiff = (b.words?.length ?? 0) - (a.words?.length ?? 0);
   if (wordsDiff !== 0) return wordsDiff;
@@ -415,81 +439,98 @@ function evaluateRangeExpression(
   chapter: number,
   verse: number,
 ): boolean {
-  // Strip optional leading book name prefix when followed by digits (e.g. "Isa 7:20-66:24", "Ps 93-150")
-  const cleaned = expr
-    .replace(/^(?:[1-3]\s*)?[A-Za-z]+\.?\s+(?=\d)/, '')
-    .trim();
-  if (!cleaned) return false;
+  const trimmed = (expr || '').trim();
+  if (!trimmed) return false;
 
   // If no digits at all (e.g. "fragments across Job"), rely on cov.chapters check
-  if (!/\d/.test(cleaned)) return true;
+  if (!/\d/.test(trimmed)) return true;
 
-  const segments = cleaned
-    .split(',')
-    .map((s) => s.trim())
+  // Support semicolon-separated clauses (e.g. "5:14-17;6:3-8, 12;7:1-10, 19-20")
+  const clauses = trimmed
+    .split(';')
+    .map((c) => c.trim())
     .filter(Boolean);
 
-  let activeChapter: number | null = null;
+  for (const clause of clauses) {
+    // Strip optional leading book name prefix when followed by digits (e.g. "Isa 7:20-66:24", "Ps 93-150", "1 Sam 1:11-31:4")
+    const cleanedClause = clause
+      .replace(/^(?:[1-3]\s*)?[A-Za-z]+\.?\s+(?=\d)/, '')
+      .trim();
+    if (!cleanedClause) continue;
+    if (!/\d/.test(cleanedClause)) return true;
 
-  for (const seg of segments) {
-    // Chapter-only range without verses, e.g. "93-150" (in "Ps 93-150")
-    const chOnlyRange = seg.match(/^(\d+)\s*[-–—]\s*(\d+)$/);
-    if (chOnlyRange && activeChapter === null) {
-      const chStart = Number(chOnlyRange[1]);
-      const chEnd = Number(chOnlyRange[2]);
-      if (chapter >= chStart && chapter <= chEnd) {
+    const segments = cleanedClause
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    let activeChapter: number | null = null;
+
+    for (const rawSeg of segments) {
+      const seg = rawSeg
+        .replace(/^(?:[1-3]\s*)?[A-Za-z]+\.?\s+(?=\d)/, '')
+        .trim();
+      if (!seg) continue;
+
+      // Chapter-only range without verses, e.g. "93-150" (in "Ps 93-150")
+      const chOnlyRange = seg.match(/^(\d+)\s*[-–—]\s*(\d+)$/);
+      if (chOnlyRange && activeChapter === null) {
+        const chStart = Number(chOnlyRange[1]);
+        const chEnd = Number(chOnlyRange[2]);
+        if (chapter >= chStart && chapter <= chEnd) {
+          return true;
+        }
+        continue;
+      }
+
+      const dashParts = seg.split(/\s*[-–—]\s*/);
+      const leftRaw = dashParts[0]?.trim() || '';
+      const rightRaw = dashParts[1]?.trim();
+
+      let start: RefPoint | null = null;
+      const leftChV = leftRaw.match(/^(\d+):(\d+)$/);
+      const leftSingle = leftRaw.match(/^(\d+)$/);
+
+      if (leftChV) {
+        const ch = Number(leftChV[1]);
+        const v = Number(leftChV[2]);
+        activeChapter = ch;
+        start = { chapter: ch, verse: v };
+      } else if (leftSingle && activeChapter !== null) {
+        start = { chapter: activeChapter, verse: Number(leftSingle[1]) };
+      } else if (leftSingle) {
+        // Single chapter token without colon
+        if (chapter === Number(leftSingle[1])) return true;
+        continue;
+      }
+
+      if (!start) continue;
+
+      let end: RefPoint = start;
+      if (rightRaw !== undefined) {
+        const rightChEnd = rightRaw.match(/^(\d+):end$/i);
+        const rightChV = rightRaw.match(/^(\d+):(\d+)$/);
+        const rightSingle = rightRaw.match(/^(\d+)$/);
+
+        if (rightChEnd) {
+          const ch = Number(rightChEnd[1]);
+          activeChapter = ch;
+          end = { chapter: ch, verse: Number.POSITIVE_INFINITY };
+        } else if (rightChV) {
+          const ch = Number(rightChV[1]);
+          const v = Number(rightChV[2]);
+          activeChapter = ch;
+          end = { chapter: ch, verse: v };
+        } else if (/^end$/i.test(rightRaw)) {
+          end = { chapter: start.chapter, verse: Number.POSITIVE_INFINITY };
+        } else if (rightSingle) {
+          end = { chapter: start.chapter, verse: Number(rightSingle[1]) };
+        }
+      }
+
+      if (isWithinSpan(chapter, verse, start, end)) {
         return true;
       }
-      continue;
-    }
-
-    const dashParts = seg.split(/\s*[-–—]\s*/);
-    const leftRaw = dashParts[0]?.trim() || '';
-    const rightRaw = dashParts[1]?.trim();
-
-    let start: RefPoint | null = null;
-    const leftChV = leftRaw.match(/^(\d+):(\d+)$/);
-    const leftSingle = leftRaw.match(/^(\d+)$/);
-
-    if (leftChV) {
-      const ch = Number(leftChV[1]);
-      const v = Number(leftChV[2]);
-      activeChapter = ch;
-      start = { chapter: ch, verse: v };
-    } else if (leftSingle && activeChapter !== null) {
-      start = { chapter: activeChapter, verse: Number(leftSingle[1]) };
-    } else if (leftSingle) {
-      // Single chapter token without colon
-      if (chapter === Number(leftSingle[1])) return true;
-      continue;
-    }
-
-    if (!start) continue;
-
-    let end: RefPoint = start;
-    if (rightRaw !== undefined) {
-      const rightChEnd = rightRaw.match(/^(\d+):end$/i);
-      const rightChV = rightRaw.match(/^(\d+):(\d+)$/);
-      const rightSingle = rightRaw.match(/^(\d+)$/);
-
-      if (rightChEnd) {
-        const ch = Number(rightChEnd[1]);
-        activeChapter = ch;
-        end = { chapter: ch, verse: Number.POSITIVE_INFINITY };
-      } else if (rightChV) {
-        const ch = Number(rightChV[1]);
-        const v = Number(rightChV[2]);
-        activeChapter = ch;
-        end = { chapter: ch, verse: v };
-      } else if (/^end$/i.test(rightRaw)) {
-        end = { chapter: start.chapter, verse: Number.POSITIVE_INFINITY };
-      } else if (rightSingle) {
-        end = { chapter: start.chapter, verse: Number(rightSingle[1]) };
-      }
-    }
-
-    if (isWithinSpan(chapter, verse, start, end)) {
-      return true;
     }
   }
 
@@ -691,7 +732,7 @@ export function getSourcePriorityBadge(
   }
   if (isDeadSeaScrollSource(id, resolvedTradition)) {
     return {
-      label: `★ DEAD SEA SCROLL · ${dateDisplay}`,
+      label: `★ QUMRAN · DEAD SEA SCROLL · ${dateDisplay}`,
       shortTag: '★ DSS',
       kind: 'dss',
       isUltraAncient: true,
@@ -715,3 +756,60 @@ export function getSourcePriorityBadge(
   }
   return null;
 }
+
+/**
+ * Returns true if a manuscript is a Qumran / Judean Desert Dead Sea Scroll witness
+ * (including Qumran Cave 4 LXX fragments like 4QLXXLev-b when applicable).
+ */
+export function isQumranManuscript(
+  ms: Pick<Manuscript, 'id' | 'tradition' | 'discoveryLocation'>,
+): boolean {
+  if (isDeadSeaScrollSource(ms.id, ms.tradition)) return true;
+  const loc = (ms.discoveryLocation || '').toLowerCase();
+  return loc.includes('qumran') || loc.includes('murabba');
+}
+
+/**
+ * Extracts a concise cave / provenance label from discoveryLocation
+ * (e.g. "Qumran Cave 11, Judean Desert (1956)" -> "Qumran Cave 11").
+ */
+export function extractQumranCaveLabel(discoveryLocation?: string): string {
+  const raw = (discoveryLocation || '').trim();
+  if (!raw) return 'Qumran · Judean Desert';
+  const caveMatch = raw.match(/Qumran\s+Cave\s+\d+[A-Za-z]?/i);
+  if (caveMatch) return caveMatch[0];
+  const murMatch = raw.match(/Wadi\s+Murabba['’`]?at/i);
+  if (murMatch) return murMatch[0];
+  const firstSegment = raw.split(',')[0]?.replace(/\s*\([^)]*\)\s*/g, '').trim();
+  return firstSegment || 'Qumran · Judean Desert';
+}
+
+/**
+ * Returns a concise coverage label for a manuscript in a given book
+ * (e.g. "4:24-27:19", "Ps 93-150", "5:14-17; 6:3-8, 12; 7:1-10, 19-20").
+ */
+export function formatManuscriptCoverageForBook(
+  ms: Manuscript,
+  bookId: string,
+): string | null {
+  const cleanBookId = (bookId || '').trim().toLowerCase();
+  const cov = ms.coverage.find((c) => c.bookId.toLowerCase() === cleanBookId);
+  if (!cov) return null;
+  if (cov.verseRanges && cov.verseRanges.length > 0) {
+    const cleaned = cov.verseRanges
+      .map((r) => r.replace(/\s*\([^)]*\)\s*/g, '').trim())
+      .filter(Boolean);
+    if (cleaned.length > 0) {
+      const joined = cleaned.join('; ');
+      return joined.length > 52 ? `${joined.slice(0, 49).trimEnd()}…` : joined;
+    }
+  }
+  if (cov.chapters.length === 1) return `Ch. ${cov.chapters[0]}`;
+  if (cov.chapters.length > 1) {
+    const minCh = Math.min(...cov.chapters);
+    const maxCh = Math.max(...cov.chapters);
+    return `Ch. ${minCh}–${maxCh}`;
+  }
+  return null;
+}
+

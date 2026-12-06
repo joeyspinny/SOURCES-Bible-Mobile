@@ -23,3 +23,10 @@ npm run dev
 npm run build
 npx cap sync
 ```
+
+## GitHub Pages (1-Step Auto-Deploy)
+This repository includes [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml), which builds a 100% static, subpath-safe bundle (`VITE_BASE_PATH="/<repo>/"`) with zero backend dependencies on every push to `main`.
+
+1. On GitHub, open **Settings -> Pages -> Source: GitHub Actions**.
+2. Push to `main` (or trigger **Actions -> Deploy to GitHub Pages -> Run workflow**) to publish at `https://<user>.github.io/<repo>/` (e.g. `https://joeyspinny.github.io/SOURCES-Bible-Mobile/`).
+
