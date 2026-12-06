@@ -12,6 +12,7 @@ import {
   getBookById,
 } from './data/sharedData';
 import { CosmicBibleScene } from './components/CosmicBibleScene';
+import { EsvKeyModal } from './components/EsvKeyModal';
 import { FloatingScrollReader } from './components/FloatingScrollReader';
 import { IntermediarySourcesSheet } from './components/IntermediarySourcesSheet';
 import { IntermediarySourceView } from './components/IntermediarySourceView';
@@ -83,7 +84,8 @@ export function App() {
   const [chapter, setChapter] = useState<number>(1);
   const [activeVerse, setActiveVerse] = useState<number>(1);
   const [openedAtCenter, setOpenedAtCenter] = useState<boolean>(false);
-  const [translationId, setTranslationId] = useState<string>('bsb');
+  const [translationId, setTranslationId] = useState<string>('esv');
+  const [esvModalOpen, setEsvModalOpen] = useState<boolean>(false);
   const [provenanceOpen, setProvenanceOpen] = useState<boolean>(false);
   const [provenanceFocusWord, setProvenanceFocusWord] = useState<WordSearchQuery | null>(null);
   const [wordSearchQuery, setWordSearchQuery] = useState<WordSearchQuery | null>(null);
@@ -220,6 +222,18 @@ export function App() {
 
   const handleChangeTranslation = useCallback((nextTranslationId: string) => {
     setTranslationId(nextTranslationId);
+  }, []);
+
+  const handleOpenEsvKeyModal = useCallback(() => {
+    setEsvModalOpen(true);
+  }, []);
+
+  const handleCloseEsvKeyModal = useCallback(() => {
+    setEsvModalOpen(false);
+  }, []);
+
+  const handleEsvConnected = useCallback(() => {
+    setTranslationId('esv');
   }, []);
 
   const handleSelectVerse = useCallback((verse: number) => {
@@ -430,6 +444,7 @@ export function App() {
             onClickWord={handleClickWord}
             onInspectWordOnScroll={handleInspectWordOnScroll}
             onBackToExploded={handleBackToExploded}
+            onOpenEsvKeyModal={handleOpenEsvKeyModal}
           />
         </div>
       )}
@@ -450,6 +465,7 @@ export function App() {
           onClose={handleCloseProvenance}
           onClickWord={handleClickWord}
           onOpenIntermediarySource={handleOpenIntermediaryFromVerse}
+          onOpenEsvKeyModal={handleOpenEsvKeyModal}
         />
       )}
 
@@ -474,6 +490,13 @@ export function App() {
         translationId={translationId}
         onClose={handleCloseWordSearch}
         onJumpToVerse={handleJumpToVerse}
+      />
+
+      {/* Crossway ESV API Key Connection Modal */}
+      <EsvKeyModal
+        isOpen={esvModalOpen}
+        onClose={handleCloseEsvKeyModal}
+        onConnected={handleEsvConnected}
       />
     </main>
   );

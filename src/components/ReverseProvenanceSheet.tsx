@@ -6,6 +6,8 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
+  KeyRound,
   Maximize2,
   ScrollText,
   Search,
@@ -34,6 +36,7 @@ import {
 } from '../data/intermediarySources';
 import { useBibleManifest, useBookText, useOriginalBookText } from '../hooks/useBibleText';
 import { assetUrl } from '../utils/assetUrl';
+import { ESV_COPYRIGHT_URL } from '../utils/esvApi';
 import {
   resolveGreekFolioForVerse,
   resolveHebrewFolioForVerse,
@@ -85,6 +88,7 @@ export interface ReverseProvenanceSheetProps {
   onClose: () => void;
   onClickWord: (query: WordSearchQuery) => void;
   onOpenIntermediarySource?: (sourceId: string) => void;
+  onOpenEsvKeyModal?: () => void;
 }
 
 interface KeyWordBridgeItem {
@@ -775,16 +779,19 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   onClose,
   onClickWord,
   onOpenIntermediarySource,
+  onOpenEsvKeyModal,
 }) => {
   const isOT = book.testament === 'OT';
   const verseRef = `${book.name} ${chapter}:${verse}`;
 
   // Data hooks (lazy, cached in memory)
   const { manifest } = useBibleManifest();
-  const { chapters: bookChapters, loading: loadingEnglish } = useBookText(
-    isOpen ? book.id : null,
-    translationId,
-  );
+  const {
+    chapters: bookChapters,
+    loading: loadingEnglish,
+    isEsvLive,
+    isEsvFallback,
+  } = useBookText(isOpen ? book.id : null, translationId, chapter, book.name);
   const { chapters: originalChapters, loading: loadingOriginal } = useOriginalBookText(
     isOpen ? book.id : null,
     chapter,
@@ -933,11 +940,15 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const originalVerse = originalChapters?.[String(chapter)]?.[String(verse)] ?? null;
 
   const translationMeta = useMemo(() => {
-    const idLower = (translationId || 'bsb').toLowerCase();
+    const idLower = (translationId || 'esv').toLowerCase();
     return manifest?.translations.find((t) => t.id.toLowerCase() === idLower) ?? null;
   }, [manifest, translationId]);
 
-  const translationShortLabel = translationMeta?.shortName || (translationId || 'BSB').toUpperCase();
+  const translationShortLabel = isEsvLive
+    ? 'ESV'
+    : isEsvFallback
+      ? 'BSB'
+      : translationMeta?.shortName || (translationId || 'ESV').toUpperCase();
 
   const allExactHighlights = useMemo(
     () => getExactFolioHighlightsForVerse(book.id, chapter, verse),
@@ -1117,11 +1128,13 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const activeAncientRange = sequentialRanges.ancient?.[activeWordIndex] ?? null;
   const activeCriticalRange = sequentialRanges.critical?.[activeWordIndex] ?? null;
 
-  // Layer 1 displayed clickable verse text
+  // Layer 1 displayed clickable verse text (live ESV when connected, else curated ESV toggle or BSB/WEB fallback)
   const primaryEnglishDisplay =
-    useCuratedEsvWords && curatedProvenance?.esvText
-      ? curatedProvenance.esvText
-      : englishTextFromBook ?? curatedProvenance?.esvText ?? null;
+    isEsvLive && englishTextFromBook
+      ? englishTextFromBook
+      : useCuratedEsvWords && curatedProvenance?.esvText
+        ? curatedProvenance.esvText
+        : englishTextFromBook ?? curatedProvenance?.esvText ?? null;
 
   const englishTokens: EnglishToken[] = useMemo(() => {
     if (!primaryEnglishDisplay) return [];
@@ -2009,7 +2022,13 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                   <h3 className="rps-layer-title">Translated English Text</h3>
                 </div>
                 <span className="rps-layer-badge">
-                  {useCuratedEsvWords && curatedProvenance ? 'ESV (Curated)' : translationShortLabel}
+                  {isEsvLive
+                    ? 'ESV (Live)'
+                    : useCuratedEsvWords && curatedProvenance
+                      ? 'ESV (Curated)'
+                      : isEsvFallback
+                        ? 'BSB (ESV Fallback)'
+                        : translationShortLabel}
                 </span>
               </div>
 
@@ -2044,6 +2063,37 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                       );
                     })}
                   </p>
+
+                  {isEsvLive && (
+                    <p className="rps-esv-attribution" data-testid="rps-esv-attribution">
+                      Scripture quotations are from the ESV® Bible, © 2001 by Crossway ·{' '}
+                      <a
+                        href={ESV_COPYRIGHT_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rps-esv-attribution-link"
+                      >
+                        esv.org
+                      </a>
+                    </p>
+                  )}
+
+                  {isEsvFallback && onOpenEsvKeyModal && (
+                    <div className="rps-esv-fallback-bar">
+                      <span>Showing BSB fallback for ESV</span>
+                      <button
+                        type="button"
+                        className="rps-esv-fallback-btn"
+                        onClick={() => {
+                          void hapticSelection();
+                          onOpenEsvKeyModal();
+                        }}
+                      >
+                        <KeyRound size={11} aria-hidden="true" />
+                        <span>Connect ESV Key</span>
+                      </button>
+                    </div>
+                  )}
 
                   <p className="rps-word-hint">
                     Tap any word (golden-underlined words link straight to the ancient scroll letters below).
@@ -2413,20 +2463,41 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                   )}
 
                   <div className="rps-earliest-actions">
-                    {onOpenIntermediarySource ? (
-                      <button
-                        type="button"
-                        className="rps-earliest-btn"
-                        data-testid="rps-earliest-attestation-btn"
-                        onClick={() => {
-                          void hapticSelection();
-                          onOpenIntermediarySource(earliestSurvivingBanner.targetSourceId);
-                        }}
-                      >
-                        <span>{earliestSurvivingBanner.buttonLabel}</span>
-                        <ArrowRight size={13} />
-                      </button>
-                    ) : null}
+                    <div className="rps-earliest-actions-btns">
+                      {onOpenIntermediarySource ? (
+                        <button
+                          type="button"
+                          className="rps-earliest-btn"
+                          data-testid="rps-earliest-attestation-btn"
+                          onClick={() => {
+                            void hapticSelection();
+                            onOpenIntermediarySource(earliestSurvivingBanner.targetSourceId);
+                          }}
+                        >
+                          <span>{earliestSurvivingBanner.buttonLabel}</span>
+                          <ArrowRight size={13} />
+                        </button>
+                      ) : null}
+                      {!earliestSurvivingBanner.qumranPhotoPath &&
+                        (isQumranManuscript(earliestSurvivingBanner.manuscript) ||
+                          isDeadSeaScrollSource(
+                            earliestSurvivingBanner.manuscript.id,
+                            earliestSurvivingBanner.manuscript.tradition,
+                          )) &&
+                        earliestSurvivingBanner.manuscript.sourceUrl && (
+                          <a
+                            href={earliestSurvivingBanner.manuscript.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rps-earliest-iaa-link"
+                            data-testid="rps-qumran-iaa-link"
+                            onClick={() => void hapticSelection()}
+                          >
+                            <span>View Official IAA Photo ↗</span>
+                            <ExternalLink size={11} aria-hidden="true" />
+                          </a>
+                        )}
+                    </div>
                     <span className="rps-earliest-no-photo-tag">
                       {earliestSurvivingBanner.qumranPhotoPath
                         ? 'Complete Masoretic folio below'
@@ -3715,7 +3786,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                     </span>
                   </React.Fragment>
                 ))}
-                {curatedProvenance?.esvText && (
+                {curatedProvenance?.esvText && !isEsvLive && (
                   <>
                     {historicalExamples.length > 0 && (
                       <span className="rps-lineage-arrow" aria-hidden="true">
@@ -3730,14 +3801,18 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                 )}
                 {primaryEnglishDisplay && (
                   <>
-                    {(historicalExamples.length > 0 || curatedProvenance?.esvText) && (
+                    {(historicalExamples.length > 0 || (curatedProvenance?.esvText && !isEsvLive)) && (
                       <span className="rps-lineage-arrow" aria-hidden="true">
                         →
                       </span>
                     )}
                     <span className="rps-hist-pill is-modern" role="listitem">
                       <span className="rps-hist-pill-year">
-                        {translationId.toLowerCase() === 'web' ? '2000' : '2023'}
+                        {isEsvLive
+                          ? '2001'
+                          : translationId.toLowerCase() === 'web'
+                            ? '2000'
+                            : '2023'}
                       </span>
                       <span>{translationShortLabel}</span>
                     </span>
@@ -3780,7 +3855,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                     );
                   })}
 
-                  {curatedProvenance?.esvText && (
+                  {curatedProvenance?.esvText && !isEsvLive && (
                     <article className="rps-hist-card" data-testid="rps-hist-card-esv">
                       <div className="rps-hist-card-head">
                         <div className="rps-hist-name-group">
@@ -3808,10 +3883,18 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                       <div className="rps-hist-card-head">
                         <div className="rps-hist-name-group">
                           <span className="rps-hist-year">
-                            {translationId.toLowerCase() === 'web' ? '2000' : '2023'}
+                            {isEsvLive
+                              ? '2001'
+                              : translationId.toLowerCase() === 'web'
+                                ? '2000'
+                                : '2023'}
                           </span>
                           <span className="rps-hist-name">
-                            {translationMeta?.name || translationShortLabel} (Current)
+                            {isEsvLive
+                              ? 'English Standard Version (ESV) (Live)'
+                              : isEsvFallback
+                                ? 'Berean Standard Bible (BSB) (ESV Fallback)'
+                                : `${translationMeta?.name || translationShortLabel} (Current)`}
                           </span>
                         </div>
                         <span className="rps-hist-badge">{translationShortLabel}</span>

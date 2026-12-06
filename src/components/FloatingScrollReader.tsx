@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  KeyRound,
   Search,
   Sparkles,
   X,
@@ -16,6 +17,7 @@ import type { WordSearchQuery } from '../types/mobile';
 import { getExactFolioHighlightsForVerse } from '../data/scrollHighlights';
 import { useBookText, useOriginalBookText } from '../hooks/useBibleText';
 import type { OriginalVerseData, OriginalWord } from '../hooks/useBibleText';
+import { ESV_COPYRIGHT_URL } from '../utils/esvApi';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
 import { getActiveScreenRotation, toRotatedDelta } from '../utils/screenRotation';
 import { assetUrl } from '../utils/assetUrl';
@@ -38,6 +40,7 @@ export interface FloatingScrollReaderProps {
   onClickWord: (query: WordSearchQuery) => void;
   onInspectWordOnScroll?: (query: WordSearchQuery, verse: number) => void;
   onBackToExploded: () => void;
+  onOpenEsvKeyModal?: () => void;
 }
 
 interface ChapterVerse {
@@ -511,6 +514,7 @@ export function FloatingScrollReader({
   onClickWord,
   onInspectWordOnScroll,
   onBackToExploded,
+  onOpenEsvKeyModal,
 }: FloatingScrollReaderProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const scrollWindowRef = useRef<HTMLDivElement>(null);
@@ -619,10 +623,15 @@ export function FloatingScrollReader({
     verse: activeVerse,
   });
 
-  const { chapters: bookChapters, loading: bookLoading, error: bookError } = useBookText(
-    book.id,
-    translationId,
-  );
+  const {
+    chapters: bookChapters,
+    loading: bookLoading,
+    error: bookError,
+    isEsvLive,
+    isEsvFallback,
+    esvError,
+    hasEsvKey,
+  } = useBookText(book.id, translationId, chapter, book.name);
   const { chapters: origChapters } = useOriginalBookText(book.id, chapter);
 
   // Suppress synthetic mouse hover events briefly after any book/chapter/verse jump
@@ -1403,7 +1412,7 @@ export function FloatingScrollReader({
     [triggerDockOpen],
   );
 
-  const normalizedTrans = (translationId || 'bsb').toLowerCase();
+  const normalizedTrans = (translationId || 'esv').toLowerCase();
   const oldestAge = tendrils[0]?.ageYears ?? book.oldestSourceAgeYears;
   const chapterNumbers = useMemo(
     () => Array.from({ length: totalChapters }, (_, i) => i + 1),
@@ -1444,37 +1453,75 @@ export function FloatingScrollReader({
             </span>
           </div>
 
-          <div className="scroll-translation-toggle" role="group" aria-label="Bible Translation">
-            <button
-              type="button"
-              className={`scroll-trans-btn ${
-                normalizedTrans === 'bsb' ? 'scroll-trans-btn--active' : ''
-              }`}
-              onClick={() => {
-                if (normalizedTrans !== 'bsb') {
+          <div className="scroll-translation-controls">
+            <div className="scroll-translation-toggle" role="group" aria-label="Bible Translation">
+              <button
+                type="button"
+                className={`scroll-trans-btn ${
+                  normalizedTrans === 'esv' ? 'scroll-trans-btn--active' : ''
+                }`}
+                data-testid="trans-btn-esv"
+                onClick={() => {
+                  if (normalizedTrans !== 'esv') {
+                    void hapticSelection();
+                    onChangeTranslation('esv');
+                  }
+                }}
+                aria-pressed={normalizedTrans === 'esv'}
+              >
+                ESV
+              </button>
+              <button
+                type="button"
+                className={`scroll-trans-btn ${
+                  normalizedTrans === 'bsb' ? 'scroll-trans-btn--active' : ''
+                }`}
+                data-testid="trans-btn-bsb"
+                onClick={() => {
+                  if (normalizedTrans !== 'bsb') {
+                    void hapticSelection();
+                    onChangeTranslation('bsb');
+                  }
+                }}
+                aria-pressed={normalizedTrans === 'bsb'}
+              >
+                BSB
+              </button>
+              <button
+                type="button"
+                className={`scroll-trans-btn ${
+                  normalizedTrans === 'web' ? 'scroll-trans-btn--active' : ''
+                }`}
+                data-testid="trans-btn-web"
+                onClick={() => {
+                  if (normalizedTrans !== 'web') {
+                    void hapticSelection();
+                    onChangeTranslation('web');
+                  }
+                }}
+                aria-pressed={normalizedTrans === 'web'}
+              >
+                WEB
+              </button>
+            </div>
+
+            {(isEsvLive || (normalizedTrans === 'esv' && hasEsvKey)) && onOpenEsvKeyModal && (
+              <button
+                type="button"
+                className={`scroll-esv-key-icon-btn ${
+                  isEsvLive ? 'scroll-esv-key-icon-btn--live' : ''
+                }`}
+                data-testid="esv-manage-key-btn"
+                onClick={() => {
                   void hapticSelection();
-                  onChangeTranslation('bsb');
-                }
-              }}
-              aria-pressed={normalizedTrans === 'bsb'}
-            >
-              BSB
-            </button>
-            <button
-              type="button"
-              className={`scroll-trans-btn ${
-                normalizedTrans === 'web' ? 'scroll-trans-btn--active' : ''
-              }`}
-              onClick={() => {
-                if (normalizedTrans !== 'web') {
-                  void hapticSelection();
-                  onChangeTranslation('web');
-                }
-              }}
-              aria-pressed={normalizedTrans === 'web'}
-            >
-              WEB
-            </button>
+                  onOpenEsvKeyModal();
+                }}
+                title={isEsvLive ? 'Manage Crossway ESV API key (Live)' : 'Manage Crossway ESV API key'}
+                aria-label="Manage Crossway ESV API key"
+              >
+                <KeyRound size={12} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -1508,6 +1555,37 @@ export function FloatingScrollReader({
             );
           })}
         </nav>
+
+        {/* Compact 1-line Crossway ESV Key Connect Strip (when ESV selected without live stream) */}
+        {normalizedTrans === 'esv' && !isEsvLive && (
+          <div
+            className="scroll-esv-connect-banner"
+            data-testid="esv-connect-banner"
+            role="status"
+          >
+            <span className="scroll-esv-connect-text" title={esvError ?? undefined}>
+              <KeyRound size={11} className="scroll-esv-connect-icon" aria-hidden="true" />
+              <span className="scroll-esv-connect-copy">
+                {esvError
+                  ? 'ESV API unavailable · Showing BSB fallback'
+                  : 'ESV primary · Connect free Crossway key for live ESV (showing BSB)'}
+              </span>
+            </span>
+            {onOpenEsvKeyModal && (
+              <button
+                type="button"
+                className="scroll-esv-connect-btn"
+                data-testid="esv-connect-key-btn"
+                onClick={() => {
+                  void hapticSelection();
+                  onOpenEsvKeyModal();
+                }}
+              >
+                Connect Key
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Center-Opening Chiasm Scroll Viewport */}
@@ -1664,7 +1742,13 @@ export function FloatingScrollReader({
                             <div className="scroll-chapter-inner">
                               <div className="scroll-page-header">
                                 <span className="scroll-page-rubric">
-                                  {book.name} · Chapter {slotCh} ({normalizedTrans.toUpperCase()})
+                                  {book.name} · Chapter {slotCh} (
+                                  {isCurrentSlot && isEsvLive
+                                    ? 'ESV'
+                                    : isCurrentSlot && isEsvFallback
+                                      ? 'BSB · ESV Fallback'
+                                      : normalizedTrans.toUpperCase()}
+                                  )
                                 </span>
                                 <span className="scroll-page-range">
                                   {slotVerses.length}{' '}
@@ -1833,6 +1917,23 @@ export function FloatingScrollReader({
                                   );
                                 })}
                               </div>
+
+                              {isCurrentSlot && isEsvLive && (
+                                <div
+                                  className="scroll-esv-attribution"
+                                  data-testid="scroll-esv-attribution"
+                                >
+                                  Scripture quotations are from the ESV® Bible, © 2001 by Crossway ·{' '}
+                                  <a
+                                    href={ESV_COPYRIGHT_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="scroll-esv-attribution-link"
+                                  >
+                                    esv.org
+                                  </a>
+                                </div>
+                              )}
                             </div>
                           </div>
                         </article>

@@ -109,6 +109,13 @@
   white-space: nowrap;
 }
 
+.scroll-translation-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
 .scroll-translation-toggle {
   display: inline-flex;
   align-items: center;
@@ -125,9 +132,9 @@
   background: transparent;
   color: rgba(244, 236, 224, 0.65);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 500;
-  padding: 5px 9px;
+  padding: 4px 7px;
   border-radius: var(--radius-pill);
   cursor: pointer;
   transition: background-color 160ms ease, color 160ms ease;
@@ -137,6 +144,101 @@
   background: rgba(246, 200, 95, 0.18);
   color: var(--tendril-gold);
   box-shadow: inset 0 0 0 1px rgba(246, 200, 95, 0.35);
+}
+
+.scroll-esv-key-icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(244, 236, 224, 0.18);
+  background: rgba(11, 15, 28, 0.82);
+  color: rgba(244, 236, 224, 0.72);
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease, transform 120ms ease;
+}
+
+.scroll-esv-key-icon-btn--live {
+  border-color: rgba(246, 200, 95, 0.45);
+  background: rgba(246, 200, 95, 0.14);
+  color: var(--tendril-gold);
+  box-shadow: 0 0 12px rgba(246, 200, 95, 0.16);
+}
+
+.scroll-esv-key-icon-btn:active {
+  transform: scale(0.94);
+}
+
+/* Compact 1-line gold-accented Crossway ESV Key Connect Strip */
+.scroll-esv-connect-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 6px 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(246, 200, 95, 0.34);
+  background: linear-gradient(
+    90deg,
+    rgba(246, 200, 95, 0.12) 0%,
+    rgba(16, 22, 42, 0.86) 52%,
+    rgba(10, 14, 28, 0.9) 100%
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.scroll-esv-connect-text {
+  min-width: 0;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(248, 234, 198, 0.92);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.scroll-esv-connect-icon {
+  flex-shrink: 0;
+  color: var(--tendril-gold);
+}
+
+.scroll-esv-connect-copy {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scroll-esv-connect-btn {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(246, 200, 95, 0.56);
+  background: rgba(246, 200, 95, 0.2);
+  color: #ffe8a3;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.scroll-esv-connect-btn:hover {
+  background: rgba(246, 200, 95, 0.3);
+  border-color: var(--tendril-gold);
+}
+
+.scroll-esv-connect-btn:active {
+  transform: scale(0.96);
 }
 
 /* Horizontal chapter selector scroller */
@@ -1234,6 +1336,28 @@
   font-weight: 500;
   color: #7b5322;
   letter-spacing: 0.01em;
+}
+
+.scroll-esv-attribution {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(112, 82, 46, 0.24);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 1.4;
+  color: rgba(82, 62, 38, 0.8);
+  text-align: center;
+}
+
+.scroll-esv-attribution-link {
+  color: var(--scroll-rubric);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.scroll-esv-attribution-link:hover {
+  color: #652315;
 }
 
 /* Parchment loading & empty states */
