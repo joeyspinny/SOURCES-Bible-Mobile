@@ -24,8 +24,10 @@ import '../styles/intermediarySource.css';
 
 export interface IntermediarySourceViewProps {
   source: IntermediarySourceBook | null;
-  returnLabel?: string | null; // e.g. "Back to Acts 1:11" or "Back to 3D Bible"
+  returnLabel?: string | null; // e.g. "Provenance", "Codices", "Guided Journey"
   onBack: () => void;
+  directReturnLabel?: string;
+  onDirectReturn?: () => void;
   onSelectSiblingSource?: (sourceId: string) => void;
 }
 
@@ -33,6 +35,8 @@ export function IntermediarySourceView({
   source,
   returnLabel,
   onBack,
+  directReturnLabel,
+  onDirectReturn,
   onSelectSiblingSource,
 }: IntermediarySourceViewProps) {
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
@@ -166,6 +170,8 @@ export function IntermediarySourceView({
   if (!source) return null;
 
   const resolvedBackLabel = returnLabel?.trim() || 'Back';
+  const resolvedDirectReturnLabel =
+    onDirectReturn ? directReturnLabel?.trim() || 'Back to Bible' : '';
   const categoryLabel = INTERMEDIARY_SOURCE_CATEGORY_LABELS[source.category];
 
   return (
@@ -176,7 +182,7 @@ export function IntermediarySourceView({
       role="region"
       aria-label={`${source.title} source inspection`}
     >
-      {/* Prominent Top-Left Return Pill (Always pinned cleanly above expanded sheet) */}
+      {/* Top Action Bar: Contextual Back (left) + 1-Tap Direct Return to Reading/Bible (right) */}
       <div className="isv-top-bar">
         <button
           type="button"
@@ -188,9 +194,25 @@ export function IntermediarySourceView({
           }}
           aria-label={resolvedBackLabel}
         >
-          <ArrowLeft size={15} aria-hidden="true" />
+          <ArrowLeft size={15} className="isv-pill-icon" aria-hidden="true" />
           <span className="isv-back-btn-label">{resolvedBackLabel}</span>
         </button>
+
+        {onDirectReturn && resolvedDirectReturnLabel && (
+          <button
+            type="button"
+            className="isv-return-bible-btn"
+            data-testid="isv-return-bible-btn"
+            onClick={() => {
+              void hapticLight();
+              onDirectReturn();
+            }}
+            aria-label={resolvedDirectReturnLabel}
+          >
+            <BookOpen size={14} className="isv-pill-icon" aria-hidden="true" />
+            <span className="isv-return-bible-btn-label">{resolvedDirectReturnLabel}</span>
+          </button>
+        )}
       </div>
 
       {/* Expandable Museum Placard Panel (Starts at ~58% split view, glides up to ~90% on scroll/tap/swipe) */}

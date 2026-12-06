@@ -190,20 +190,32 @@ export function App() {
 
   const intermediaryReturnLabel = useMemo(() => {
     if (intermediaryReturnContext?.from === 'journey') {
-      return 'Back to Guided Journey';
+      return 'Guided Journey';
     }
     if (intermediaryReturnContext?.from === 'landing_list') {
-      return 'Back to Codices & Lexicons';
+      return 'Codices';
     }
     if (intermediaryReturnContext?.from === 'verse') {
-      const retBook = getBookById(intermediaryReturnContext.bookId ?? null);
-      if (retBook) {
-        return `Back to ${retBook.name} ${intermediaryReturnContext.chapter ?? 1}:${intermediaryReturnContext.verse ?? 1}`;
-      }
-      return 'Back to Verse';
+      return 'Provenance';
     }
-    return 'Back to 3D Bible';
+    return '3D Bible';
   }, [intermediaryReturnContext]);
+
+  const intermediaryDirectReturnLabel = useMemo(() => {
+    if (intermediaryReturnContext?.from === 'verse') {
+      const retBook = getBookById(intermediaryReturnContext.bookId ?? selectedBookId);
+      const retChapter = intermediaryReturnContext.chapter ?? chapter;
+      if (retBook) {
+        const displayName =
+          retBook.name.length > 10 || retBook.name.includes(' ')
+            ? retBook.abbreviation
+            : retBook.name;
+        return `Read ${displayName} ${retChapter}`;
+      }
+      return 'Read Bible';
+    }
+    return 'Back to Bible';
+  }, [intermediaryReturnContext, selectedBookId, chapter]);
 
   const handleChangeStage = useCallback((nextStage: CosmicStage) => {
     setJourneyOpen(false);
@@ -434,6 +446,38 @@ export function App() {
     setProvenanceOpen(Boolean(ret.reopenProvenance));
   }, [intermediaryReturnContext]);
 
+  const handleDirectReturnFromIntermediary = useCallback(() => {
+    const ret = intermediaryReturnContext;
+    setActiveIntermediarySourceId(null);
+    setIntermediaryReturnContext(null);
+
+    if (ret?.from === 'verse') {
+      if (ret.bookId) {
+        setSelectedBookId(ret.bookId);
+      }
+      if (ret.chapter !== undefined) {
+        setChapter(ret.chapter);
+      }
+      if (ret.verse !== undefined) {
+        setActiveVerse(ret.verse);
+      }
+      setProvenanceFocusWord(null);
+      setProvenanceOpen(false);
+      setWordSearchQuery(null);
+      setSourcesListOpen(false);
+      setJourneyOpen(false);
+      setStage('scroll');
+      return;
+    }
+
+    setJourneyOpen(false);
+    setSourcesListOpen(false);
+    setProvenanceOpen(false);
+    setProvenanceFocusWord(null);
+    setWordSearchQuery(null);
+    setStage('bible');
+  }, [intermediaryReturnContext]);
+
   // Seamless Cross-Bible Jump from WordSearchSheet directly to book, chapter, and verse on the scroll
   const handleJumpToVerse = useCallback(
     (bookId: string, targetChapter: number, targetVerse: number) => {
@@ -607,11 +651,13 @@ export function App() {
         onSelectSource={handleSelectSourceFromList}
       />
 
-      {/* Standalone Floating 3D Intermediary Source Book Inspection + Back Button */}
+      {/* Standalone Floating 3D Intermediary Source Book Inspection + 1-Tap Return */}
       <IntermediarySourceView
         source={activeIntermediarySource}
         returnLabel={intermediaryReturnLabel}
         onBack={handleReturnFromIntermediary}
+        directReturnLabel={intermediaryDirectReturnLabel}
+        onDirectReturn={handleDirectReturnFromIntermediary}
         onSelectSiblingSource={handleSelectSiblingIntermediary}
       />
 

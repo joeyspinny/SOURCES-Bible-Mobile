@@ -1217,14 +1217,20 @@
   background-color: rgba(216, 184, 130, 0.18);
 }
 
-.scroll-verse-block--active {
+.scroll-verse-block:focus-visible {
+  outline: 2px solid rgba(186, 128, 36, 0.6);
+  outline-offset: 2px;
+}
+
+.scroll-verse-block--active,
+.scroll-verse-block.is-active {
   background: linear-gradient(
     180deg,
-    rgba(246, 200, 95, 0.22) 0%,
-    rgba(236, 174, 88, 0.12) 100%
+    rgba(246, 200, 95, 0.24) 0%,
+    rgba(236, 174, 88, 0.13) 100%
   );
-  border-color: rgba(186, 128, 36, 0.38);
-  box-shadow: 0 2px 14px rgba(212, 152, 48, 0.14);
+  border-color: rgba(186, 128, 36, 0.42);
+  box-shadow: 0 2px 14px rgba(212, 152, 48, 0.16);
 }
 
 @keyframes verseJumpPulse {
@@ -1237,7 +1243,7 @@
     background-color: rgba(246, 200, 95, 0.28);
   }
   100% {
-    box-shadow: 0 2px 14px rgba(212, 152, 48, 0.14);
+    box-shadow: 0 2px 14px rgba(212, 152, 48, 0.16);
   }
 }
 
@@ -1294,36 +1300,6 @@
   line-height: 1.48;
   color: var(--scroll-ink);
   word-spacing: 0.02em;
-}
-
-/* Clickable inline scripture word */
-.scroll-word-btn {
-  display: inline;
-  padding: 0 1px;
-  margin: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  line-height: inherit;
-  letter-spacing: inherit;
-  cursor: pointer;
-  border-radius: 3px;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.scroll-verse-block--active .scroll-word-btn:hover,
-.scroll-verse-block--active .scroll-word-btn:focus-visible {
-  background-color: rgba(212, 146, 32, 0.26);
-  color: #3d2204;
-  outline: none;
-}
-
-.scroll-verse-block--active .scroll-word-btn--key {
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-decoration-color: rgba(164, 102, 24, 0.45);
-  text-underline-offset: 3px;
 }
 
 .scroll-verse-hint {

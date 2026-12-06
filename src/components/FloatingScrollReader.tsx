@@ -6,17 +6,13 @@ import {
   ChevronRight,
   ChevronUp,
   KeyRound,
-  Search,
   Sparkles,
-  X,
-  ZoomIn,
 } from 'lucide-react';
 import type { BookAnalysis, Manuscript, VerseProvenance } from '../types/bible';
 import { buildVerseTendrils } from '../types/mobile';
 import type { WordSearchQuery } from '../types/mobile';
 import { getExactFolioHighlightsForVerse } from '../data/scrollHighlights';
-import { useBookText, useOriginalBookText } from '../hooks/useBibleText';
-import type { OriginalVerseData, OriginalWord } from '../hooks/useBibleText';
+import { useBookText } from '../hooks/useBibleText';
 import { ESV_COPYRIGHT_URL } from '../utils/esvApi';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
 import { getActiveScreenRotation, toRotatedDelta } from '../utils/screenRotation';
@@ -37,7 +33,7 @@ export interface FloatingScrollReaderProps {
   onChangeTranslation: (translationId: string) => void;
   onSelectVerse: (verse: number) => void;
   onSwipeUpProvenance: (verse: number) => void;
-  onClickWord: (query: WordSearchQuery) => void;
+  onClickWord?: (query: WordSearchQuery) => void;
   onInspectWordOnScroll?: (query: WordSearchQuery, verse: number) => void;
   onBackToExploded: () => void;
   onOpenEsvKeyModal?: () => void;
@@ -48,45 +44,7 @@ interface ChapterVerse {
   text: string;
 }
 
-interface TextToken {
-  raw: string;
-  isWhitespace: boolean;
-  leading: string;
-  core: string;
-  trailing: string;
-  wordIndex: number;
-}
-
 const KOLLEMA_SECTION_INTERVAL = 6;
-
-const GLOSS_STOPWORDS = new Set([
-  'the',
-  'a',
-  'an',
-  'of',
-  'to',
-  'in',
-  'and',
-  'or',
-  'for',
-  'that',
-  'is',
-  'was',
-  'it',
-  'he',
-  'she',
-  'they',
-  'with',
-  'by',
-  'on',
-  'at',
-  'from',
-  'as',
-  'be',
-  'are',
-  'obj',
-  'marker',
-]);
 
 function getChapterVerses(
   chapterMap: Record<string, string> | null | undefined,
@@ -96,160 +54,6 @@ function getChapterVerses(
     .map(([vKey, text]) => ({ verse: Number(vKey), text: String(text || '').trim() }))
     .filter((item) => Number.isFinite(item.verse) && item.verse > 0 && item.text.length > 0)
     .sort((a, b) => a.verse - b.verse);
-}
-
-function tokenizeVerseText(text: string): { tokens: TextToken[]; wordCount: number } {
-  const parts = text.split(/(\s+)/);
-  let wordCount = 0;
-  const tokens: TextToken[] = parts.map((part) => {
-    if (!part || /^\s+$/.test(part)) {
-      return {
-        raw: part,
-        isWhitespace: true,
-        leading: '',
-        core: '',
-        trailing: '',
-        wordIndex: -1,
-      };
-    }
-
-    const match = part.match(
-      /^([^A-Za-z0-9\u00C0-\u024F]*)([A-Za-z0-9\u00C0-\u024F]+(?:['’-][A-Za-z0-9\u00C0-\u024F]+)*)([^A-Za-z0-9\u00C0-\u024F]*)$/,
-    );
-    if (!match || !match[2]) {
-      return {
-        raw: part,
-        isWhitespace: true,
-        leading: '',
-        core: '',
-        trailing: '',
-        wordIndex: -1,
-      };
-    }
-
-    const idx = wordCount;
-    wordCount += 1;
-    return {
-      raw: part,
-      isWhitespace: false,
-      leading: match[1] ?? '',
-      core: match[2],
-      trailing: match[3] ?? '',
-      wordIndex: idx,
-    };
-  });
-
-  return { tokens, wordCount };
-}
-
-function cleanGlossTokens(gloss: string): string[] {
-  return gloss
-    .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\([^)]*\)/g, ' ')
-    .toLowerCase()
-    .split(/[^a-z0-9']+/)
-    .filter(Boolean);
-}
-
-const ENGLISH_WORD_ALIASES: Record<string, string[]> = {
-  lord: ['yahweh', 'yhwh', 'adonai', 'kyrios'],
-  god: ['elohim', 'el', 'theos'],
-  galilee: ['galileans', 'galilean'],
-  heaven: ['sky', 'ouranos'],
-  sky: ['heaven', 'ouranos'],
-};
-
-function resolveOriginalWordForToken(
-  coreWord: string,
-  wordIndex: number,
-  totalWords: number,
-  origVerse: OriginalVerseData | null,
-  sourceVerseRef: string,
-): WordSearchQuery {
-  const cleanEnglish = coreWord.replace(/^['’]+|['’]+$/g, '');
-  const needle = cleanEnglish.toLowerCase();
-
-  if (!origVerse || !origVerse.words || origVerse.words.length === 0 || !needle) {
-    return { englishWord: cleanEnglish, sourceVerseRef };
-  }
-
-  const tokenRatio = totalWords <= 1 ? 0.5 : wordIndex / (totalWords - 1);
-  const totalOrig = origVerse.words.length;
-  const aliases = ENGLISH_WORD_ALIASES[needle] ?? [];
-
-  let bestWord: OriginalWord | null = null;
-  let bestScore = 0;
-
-  origVerse.words.forEach((ow, idx) => {
-    const glossTokens = cleanGlossTokens(ow.gloss || '');
-    if (glossTokens.length === 0) return;
-
-    const glossJoined = glossTokens.join(' ');
-    const contentTokens = glossTokens.filter((t) => !GLOSS_STOPWORDS.has(t));
-    const needleIsStopword = GLOSS_STOPWORDS.has(needle);
-
-    let score = 0;
-
-    if (glossJoined === needle) {
-      score = 110;
-    } else if (!needleIsStopword && contentTokens.includes(needle)) {
-      score = 92;
-    } else if (aliases.some((a) => contentTokens.includes(a) || glossTokens.includes(a))) {
-      score = 88;
-    } else if (glossTokens.includes(needle)) {
-      score = needleIsStopword ? 55 : 80;
-    } else if (needle.length >= 4) {
-      const stem = needle.slice(0, -1);
-      const hasPrefix = contentTokens.some(
-        (gt) => gt.length >= 3 && (gt.startsWith(stem) || needle.startsWith(gt)),
-      );
-      if (hasPrefix) {
-        score = 46;
-      }
-    }
-
-    if (score === 0) return;
-
-    if (ow.strongs) score += 6;
-    const origRatio = totalOrig <= 1 ? 0.5 : idx / (totalOrig - 1);
-    score -= Math.abs(origRatio - tokenRatio) * 14;
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestWord = ow;
-    }
-  });
-
-  if (bestWord && bestScore >= 38) {
-    const matched = bestWord as OriginalWord;
-    return {
-      englishWord: cleanEnglish,
-      originalWord: matched.orig,
-      transliteration: matched.translit,
-      gloss: matched.gloss,
-      strongs: matched.strongs,
-      sourceVerseRef,
-    };
-  }
-
-  return {
-    englishWord: cleanEnglish,
-    sourceVerseRef,
-  };
-}
-
-function buildKeyGlossSet(origVerse: OriginalVerseData | null): Set<string> {
-  const set = new Set<string>();
-  if (!origVerse?.words) return set;
-  for (const w of origVerse.words) {
-    if (!w.strongs) continue;
-    for (const tok of cleanGlossTokens(w.gloss || '')) {
-      if (tok.length >= 3 && !GLOSS_STOPWORDS.has(tok)) {
-        set.add(tok);
-      }
-    }
-  }
-  return set;
 }
 
 interface ScrollRollerProps {
@@ -511,8 +315,6 @@ export function FloatingScrollReader({
   onChangeTranslation,
   onSelectVerse,
   onSwipeUpProvenance,
-  onClickWord,
-  onInspectWordOnScroll,
   onBackToExploded,
   onOpenEsvKeyModal,
 }: FloatingScrollReaderProps) {
@@ -531,11 +333,6 @@ export function FloatingScrollReader({
   const [activeVerseEl, setActiveVerseEl] = useState<HTMLElement | null>(null);
   const [pulsingVerse, setPulsingVerse] = useState<number | null>(null);
   const [dockDragY, setDockDragY] = useState(0);
-  const [selectedScrollWord, setSelectedScrollWord] = useState<{
-    query: WordSearchQuery;
-    verse: number;
-    wordIndex: number;
-  } | null>(null);
 
   const dockGestureRef = useRef<{
     active: boolean;
@@ -614,8 +411,6 @@ export function FloatingScrollReader({
   } | null>(null);
 
   const lastDockTriggerRef = useRef<number>(0);
-  const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
-  const hoverSuppressUntilRef = useRef<number>(0);
 
   const prevLocationRef = useRef<{ bookId: string; chapter: number; verse: number }>({
     bookId: book.id,
@@ -632,27 +427,6 @@ export function FloatingScrollReader({
     esvError,
     hasEsvKey,
   } = useBookText(book.id, translationId, chapter, book.name);
-  const { chapters: origChapters } = useOriginalBookText(book.id, chapter);
-
-  // Suppress synthetic mouse hover events briefly after any book/chapter/verse jump
-  useEffect(() => {
-    hoverSuppressUntilRef.current = performance.now() + 750;
-  }, [book.id, chapter, activeVerse]);
-
-  // Track global pointer coordinates so real mouse hover deltas work accurately
-  useEffect(() => {
-    const recordPos = (e: globalThis.PointerEvent) => {
-      if (e.pointerType === 'mouse') {
-        lastMousePosRef.current = { x: e.clientX, y: e.clientY };
-      }
-    };
-    window.addEventListener('pointerdown', recordPos, { passive: true });
-    window.addEventListener('pointermove', recordPos, { passive: true });
-    return () => {
-      window.removeEventListener('pointerdown', recordPos);
-      window.removeEventListener('pointermove', recordPos);
-    };
-  }, []);
 
   // Center-outward chiasm scroll unfurl whenever book.id mounts or changes
   useEffect(() => {
@@ -699,7 +473,6 @@ export function FloatingScrollReader({
   const activeSlotIndex = chapter > 1 ? 1 : 0;
 
   const chapterMap = bookChapters?.[String(chapter)] ?? null;
-  const origChapterMap = origChapters?.[String(chapter)] ?? null;
   const activeChapterVerses = useMemo(() => getChapterVerses(chapterMap), [chapterMap]);
   const hasChapterContent = !bookLoading && !bookError && activeChapterVerses.length > 0;
 
@@ -1082,11 +855,6 @@ export function FloatingScrollReader({
     notifyTendrilsMove,
   ]);
 
-  // Clear word action bar on book or chapter change
-  useEffect(() => {
-    setSelectedScrollWord(null);
-  }, [book.id, chapter]);
-
   // Keyboard ArrowLeft / ArrowRight navigation between chapters
   useEffect(() => {
     const handleKeyDown = (e: globalThis.KeyboardEvent) => {
@@ -1277,47 +1045,6 @@ export function FloatingScrollReader({
       }
     },
     [animateSlideTo, chapter, totalChapters],
-  );
-
-  const handleWordAction = useCallback(
-    (
-      e: MouseEvent<HTMLButtonElement>,
-      verseNum: number,
-      coreWord: string,
-      wordIndex: number,
-      totalWords: number,
-    ) => {
-      e.stopPropagation();
-      const isAlreadyActive = effectiveActiveVerse === verseNum;
-
-      if (!isAlreadyActive) {
-        internalVerseSelectRef.current = verseNum;
-        onSelectVerse(verseNum);
-      }
-
-      void hapticLight();
-      const origVerse = origChapterMap?.[String(verseNum)] ?? null;
-      const sourceVerseRef = `${book.name} ${chapter}:${verseNum}`;
-      const query = resolveOriginalWordForToken(
-        coreWord,
-        wordIndex,
-        totalWords,
-        origVerse,
-        sourceVerseRef,
-      );
-      setSelectedScrollWord((prev) => {
-        if (
-          prev &&
-          prev.verse === verseNum &&
-          prev.wordIndex === wordIndex &&
-          isAlreadyActive
-        ) {
-          return null;
-        }
-        return { query, verse: verseNum, wordIndex };
-      });
-    },
-    [book.name, chapter, effectiveActiveVerse, onSelectVerse, origChapterMap],
   );
 
   const triggerDockOpen = useCallback(
@@ -1717,7 +1444,6 @@ export function FloatingScrollReader({
                       const slotVerses = isCurrentSlot
                         ? activeChapterVerses
                         : getChapterVerses(slotMap);
-                      const slotOrigMap = isCurrentSlot ? origChapterMap : null;
 
                       return (
                         <article
@@ -1761,7 +1487,6 @@ export function FloatingScrollReader({
                                   const isActive =
                                     isCurrentSlot && effectiveActiveVerse === v.verse;
                                   const isPulsing = isCurrentSlot && pulsingVerse === v.verse;
-                                  const origVerse = slotOrigMap?.[String(v.verse)] ?? null;
                                   const exactFolios = isCurrentSlot
                                     ? getExactFolioHighlightsForVerse(book.id, slotCh, v.verse)
                                     : [];
@@ -1773,16 +1498,21 @@ export function FloatingScrollReader({
                                     prov &&
                                       (prov.esvFootnotes.length > 0 || prov.hasTextualAssumption),
                                   );
-                                  const keyGlosses = isCurrentSlot
-                                    ? buildKeyGlossSet(origVerse)
-                                    : null;
-                                  const { tokens, wordCount } = tokenizeVerseText(v.text);
 
                                   const showHorizontalKollemaSeam =
                                     slotVerses.length > 8 &&
                                     vIdx > 0 &&
                                     vIdx % KOLLEMA_SECTION_INTERVAL === 0 &&
                                     slotVerses.length - vIdx >= 2;
+
+                                  const selectThisVerse = () => {
+                                    if (!isCurrentSlot) return;
+                                    if (effectiveActiveVerse !== v.verse) {
+                                      void hapticSelection();
+                                    }
+                                    internalVerseSelectRef.current = v.verse;
+                                    onSelectVerse(v.verse);
+                                  };
 
                                   return (
                                     <div key={v.verse}>
@@ -1802,39 +1532,23 @@ export function FloatingScrollReader({
                                             ? registerVerseRef(slotCh, v.verse)
                                             : undefined
                                         }
+                                        data-testid={
+                                          isCurrentSlot ? `scroll-verse-${v.verse}` : undefined
+                                        }
                                         data-verse-number={v.verse}
                                         data-active={isActive ? 'true' : 'false'}
+                                        role={isCurrentSlot ? 'button' : undefined}
+                                        tabIndex={isCurrentSlot ? 0 : undefined}
+                                        aria-pressed={isCurrentSlot ? isActive : undefined}
                                         className={`scroll-verse-block ${
-                                          isActive ? 'scroll-verse-block--active' : ''
+                                          isActive ? 'scroll-verse-block--active is-active' : ''
                                         } ${isPulsing ? 'scroll-verse-block--pulse' : ''}`}
-                                        onPointerMove={(e) => {
-                                          if (!isCurrentSlot || e.pointerType !== 'mouse') return;
-                                          if (swipeRef.current.axis === 'horizontal') return;
-                                          const prev = lastMousePosRef.current;
-                                          lastMousePosRef.current = {
-                                            x: e.clientX,
-                                            y: e.clientY,
-                                          };
-                                          if (!prev) return;
-                                          if (
-                                            Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 2
-                                          ) {
-                                            return;
-                                          }
-                                          if (performance.now() < hoverSuppressUntilRef.current) {
-                                            return;
-                                          }
-                                          if (effectiveActiveVerse !== v.verse) {
-                                            internalVerseSelectRef.current = v.verse;
-                                            onSelectVerse(v.verse);
-                                          }
-                                        }}
-                                        onClick={() => {
+                                        onClick={selectThisVerse}
+                                        onKeyDown={(e) => {
                                           if (!isCurrentSlot) return;
-                                          if (effectiveActiveVerse !== v.verse) {
-                                            void hapticSelection();
-                                            internalVerseSelectRef.current = v.verse;
-                                            onSelectVerse(v.verse);
+                                          if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            selectThisVerse();
                                           }
                                         }}
                                       >
@@ -1858,58 +1572,13 @@ export function FloatingScrollReader({
                                               </span>
                                             )}
                                           </span>
-
-                                          {tokens.map((tok, tIdx) => {
-                                            if (tok.isWhitespace) {
-                                              return <span key={tIdx}>{tok.raw}</span>;
-                                            }
-                                            const isKeyWord = Boolean(
-                                              keyGlosses?.has(tok.core.toLowerCase()),
-                                            );
-                                            const isSelectedWord =
-                                              isCurrentSlot &&
-                                              selectedScrollWord?.verse === v.verse &&
-                                              selectedScrollWord?.wordIndex === tok.wordIndex;
-                                            return (
-                                              <span key={tIdx} style={{ whiteSpace: 'nowrap' }}>
-                                                {tok.leading}
-                                                <button
-                                                  type="button"
-                                                  tabIndex={isCurrentSlot ? 0 : -1}
-                                                  className={`scroll-word-btn ${
-                                                    isKeyWord ? 'scroll-word-btn--key' : ''
-                                                  } ${
-                                                    isSelectedWord
-                                                      ? 'scroll-word-btn--selected'
-                                                      : ''
-                                                  }`}
-                                                  data-word={tok.core}
-                                                  onClick={(e) => {
-                                                    if (!isCurrentSlot) return;
-                                                    handleWordAction(
-                                                      e,
-                                                      v.verse,
-                                                      tok.core,
-                                                      tok.wordIndex,
-                                                      wordCount,
-                                                    );
-                                                  }}
-                                                  title={`Inspect "${tok.core}" on ancient scrolls or search across 66 books`}
-                                                >
-                                                  {tok.core}
-                                                </button>
-                                                {tok.trailing}
-                                              </span>
-                                            );
-                                          })}
+                                          {v.text}
                                         </div>
 
                                         {isActive && (
                                           <div className="scroll-verse-hint">
                                             <Sparkles size={11} />
-                                            <span>
-                                              Tap any word to inspect on scrolls or search Bible
-                                            </span>
+                                            <span>Tap a verse · Swipe up for sources</span>
                                           </div>
                                         )}
                                       </div>
@@ -2004,78 +1673,6 @@ export function FloatingScrollReader({
         isUnfurling={isUnfurling}
       />
 
-      {/* Floating Word Action Bar (Inspect on Ancient Scrolls | Search across 66 books) */}
-      {selectedScrollWord && (
-        <div
-          className="scroll-word-action-bar"
-          role="region"
-          aria-label={`Word actions for ${selectedScrollWord.query.englishWord || 'selected word'}`}
-          data-testid="scroll-word-action-bar"
-        >
-          <div className="scroll-word-action-meta">
-            <span className="scroll-word-action-chip">
-              <span>&ldquo;{selectedScrollWord.query.englishWord}&rdquo;</span>
-              {selectedScrollWord.query.originalWord && (
-                <span className="scroll-word-action-orig">
-                  · {selectedScrollWord.query.originalWord}
-                </span>
-              )}
-              {selectedScrollWord.query.strongs && (
-                <span className="scroll-word-action-strongs">
-                  {selectedScrollWord.query.strongs}
-                </span>
-              )}
-            </span>
-            <button
-              type="button"
-              className="scroll-word-action-close"
-              onClick={() => setSelectedScrollWord(null)}
-              aria-label="Close word action bar"
-            >
-              <X size={12} />
-            </button>
-          </div>
-          <div className="scroll-word-action-pills">
-            <button
-              type="button"
-              className="scroll-word-pill scroll-word-pill--primary"
-              data-testid="inspect-word-on-scroll-btn"
-              onClick={() => {
-                void hapticLight();
-                const { query, verse } = selectedScrollWord;
-                setSelectedScrollWord(null);
-                if (onInspectWordOnScroll) {
-                  onInspectWordOnScroll(query, verse);
-                } else {
-                  onSwipeUpProvenance(verse);
-                }
-              }}
-            >
-              <ZoomIn size={13} />
-              <span>
-                Inspect &ldquo;{selectedScrollWord.query.englishWord}&rdquo; on Ancient Scrolls
-              </span>
-            </button>
-            <button
-              type="button"
-              className="scroll-word-pill scroll-word-pill--secondary"
-              data-testid="search-word-across-bible-btn"
-              onClick={() => {
-                void hapticLight();
-                const { query } = selectedScrollWord;
-                setSelectedScrollWord(null);
-                onClickWord(query);
-              }}
-            >
-              <Search size={13} />
-              <span>
-                Search &ldquo;{selectedScrollWord.query.englishWord}&rdquo; across 66 books
-              </span>
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Swipe-Up Bottom Provenance Dock */}
       <div
         ref={dockRef}
@@ -2127,7 +1724,9 @@ export function FloatingScrollReader({
 
         <div className="scroll-dock-cta">
           <ChevronUp size={14} className="scroll-dock-chevron" />
-          <span>Swipe up to trace backwards to scrolls</span>
+          <span>
+            Swipe up · {book.name} {chapter}:{effectiveActiveVerse} Provenance
+          </span>
         </div>
       </div>
     </section>
