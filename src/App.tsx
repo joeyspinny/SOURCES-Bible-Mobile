@@ -16,8 +16,10 @@ import { EsvKeyModal } from './components/EsvKeyModal';
 import { FloatingScrollReader } from './components/FloatingScrollReader';
 import { IntermediarySourcesSheet } from './components/IntermediarySourcesSheet';
 import { IntermediarySourceView } from './components/IntermediarySourceView';
+import { IntroJourneyOverlay } from './components/IntroJourneyOverlay';
 import { ReverseProvenanceSheet } from './components/ReverseProvenanceSheet';
 import { WordSearchSheet } from './components/WordSearchSheet';
+import { INTRO_JOURNEY_STEPS } from './data/introJourney';
 import { getIntermediarySourceById } from './data/intermediarySources';
 import { hapticLight, hapticSelection } from './utils/haptics';
 import { normalizeScreenRotation } from './utils/screenRotation';
@@ -26,16 +28,18 @@ import type { ScreenRotationDeg } from './utils/screenRotation';
 type DeviceMode = 'phone' | 'tablet' | 'full';
 
 interface IntermediaryReturnContext {
-  from: 'landing_list' | 'verse';
+  from: 'landing_list' | 'verse' | 'journey';
   bookId?: string | null;
   chapter?: number;
   verse?: number;
   reopenProvenance?: boolean;
   selectedWord?: WordSearchQuery | null;
+  journeyStep?: number;
 }
 
 const DEVICE_MODE_KEY = 'codexScroll.deviceMode';
 const ROTATION_KEY = 'codexScroll.rotationDeg';
+const JOURNEY_STEP_KEY = 'sources_bible_journey_step';
 
 function isNativePlatformSafe(): boolean {
   try {
@@ -70,6 +74,21 @@ function readStoredRotationDeg(): ScreenRotationDeg {
   return 0;
 }
 
+function readStoredJourneyStep(): number {
+  try {
+    const raw = window.localStorage.getItem(JOURNEY_STEP_KEY);
+    if (raw !== null) {
+      const parsed = Number.parseInt(raw, 10);
+      if (Number.isFinite(parsed)) {
+        return Math.max(0, Math.min(INTRO_JOURNEY_STEPS.length - 1, parsed));
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 0;
+}
+
 export function App() {
   const isNative = useMemo(() => isNativePlatformSafe(), []);
   const [windowSize, setWindowSize] = useState<{ width: number; height: number }>(getWindowSize);
@@ -93,6 +112,8 @@ export function App() {
   const [activeIntermediarySourceId, setActiveIntermediarySourceId] = useState<string | null>(null);
   const [intermediaryReturnContext, setIntermediaryReturnContext] =
     useState<IntermediaryReturnContext | null>(null);
+  const [journeyOpen, setJourneyOpen] = useState<boolean>(false);
+  const [journeyStep, setJourneyStep] = useState<number>(readStoredJourneyStep);
 
   // Configure native dark status bar on iOS / Android
   useEffect(() => {
@@ -133,6 +154,14 @@ export function App() {
     }
   }, [deviceMode]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(JOURNEY_STEP_KEY, String(journeyStep));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [journeyStep]);
+
   useLayoutEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.screenRotation = String(rotationDeg);
@@ -160,6 +189,9 @@ export function App() {
   );
 
   const intermediaryReturnLabel = useMemo(() => {
+    if (intermediaryReturnContext?.from === 'journey') {
+      return 'Back to Guided Journey';
+    }
     if (intermediaryReturnContext?.from === 'landing_list') {
       return 'Back to Codices & Lexicons';
     }
@@ -174,6 +206,7 @@ export function App() {
   }, [intermediaryReturnContext]);
 
   const handleChangeStage = useCallback((nextStage: CosmicStage) => {
+    setJourneyOpen(false);
     setSourcesListOpen(false);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
@@ -194,6 +227,7 @@ export function App() {
     const targetBook = getBookById(bookId);
     if (!targetBook) return;
     const middleChapter = Math.max(1, Math.ceil((targetBook.chapterCount ?? 1) / 2));
+    setJourneyOpen(false);
     setSourcesListOpen(false);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
@@ -267,11 +301,72 @@ export function App() {
 
   // Swipe-up / tap on Stage 0 landing dock opens Codices, Scrolls & Lexicons sheet
   const handleOpenSourcesList = useCallback(() => {
+    setJourneyOpen(false);
     setSourcesListOpen(true);
   }, []);
 
   const handleCloseSourcesList = useCallback(() => {
     setSourcesListOpen(false);
+  }, []);
+
+  // Guided Introductory Journey handlers ("How We Got the Bible")
+  const handleOpenJourney = useCallback(() => {
+    void hapticLight();
+    setSourcesListOpen(false);
+    setJourneyOpen(true);
+  }, []);
+
+  const handleCloseJourney = useCallback(() => {
+    setJourneyOpen(false);
+  }, []);
+
+  const handleJourneyStepChange = useCallback((nextIndex: number) => {
+    const clamped = Math.max(0, Math.min(INTRO_JOURNEY_STEPS.length - 1, nextIndex));
+    setJourneyStep(clamped);
+  }, []);
+
+  const handleInspectCodexFromJourney = useCallback((sourceId: string, stepIndex: number) => {
+    const clamped = Math.max(0, Math.min(INTRO_JOURNEY_STEPS.length - 1, stepIndex));
+    setJourneyStep(clamped);
+    setJourneyOpen(false);
+    setSourcesListOpen(false);
+    setIntermediaryReturnContext({ from: 'journey', journeyStep: clamped });
+    setActiveIntermediarySourceId(sourceId);
+  }, []);
+
+  const handleJumpToVerseFromJourney = useCallback(
+    (bookId: string, targetChapter: number, targetVerse: number) => {
+      const targetBook = getBookById(bookId);
+      if (!targetBook) return;
+      const clampedChapter = Math.max(1, Math.min(targetBook.chapterCount, targetChapter));
+      const clampedVerse = Math.max(1, targetVerse);
+
+      setJourneyOpen(false);
+      setSourcesListOpen(false);
+      setActiveIntermediarySourceId(null);
+      setIntermediaryReturnContext(null);
+      setWordSearchQuery(null);
+      setProvenanceFocusWord(null);
+      setOpenedAtCenter(false);
+      setSelectedBookId(targetBook.id);
+      setChapter(clampedChapter);
+      setActiveVerse(clampedVerse);
+      setStage('scroll');
+      setProvenanceOpen(true);
+    },
+    [],
+  );
+
+  const handleExploreAllFromJourney = useCallback(() => {
+    setJourneyOpen(false);
+    setSourcesListOpen(false);
+    setActiveIntermediarySourceId(null);
+    setIntermediaryReturnContext(null);
+    setOpenedAtCenter(false);
+    setProvenanceOpen(false);
+    setProvenanceFocusWord(null);
+    setWordSearchQuery(null);
+    setStage('exploded');
   }, []);
 
   // Select any codex or lexicon from the swipe-up IntermediarySourcesSheet
@@ -309,6 +404,16 @@ export function App() {
     setIntermediaryReturnContext(null);
     if (!ret) return;
 
+    if (ret.from === 'journey') {
+      setStage('bible');
+      if (ret.journeyStep !== undefined) {
+        const clamped = Math.max(0, Math.min(INTRO_JOURNEY_STEPS.length - 1, ret.journeyStep));
+        setJourneyStep(clamped);
+      }
+      setJourneyOpen(true);
+      return;
+    }
+
     if (ret.from === 'landing_list') {
       setStage('bible');
       setSourcesListOpen(true);
@@ -337,6 +442,7 @@ export function App() {
       const clampedChapter = Math.max(1, Math.min(targetBook.chapterCount, targetChapter));
       const clampedVerse = Math.max(1, targetVerse);
 
+      setJourneyOpen(false);
       setSourcesListOpen(false);
       setActiveIntermediarySourceId(null);
       setIntermediaryReturnContext(null);
@@ -353,6 +459,7 @@ export function App() {
   );
 
   const handleBackToExploded = useCallback(() => {
+    setJourneyOpen(false);
     setSourcesListOpen(false);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
@@ -395,14 +502,20 @@ export function App() {
     };
   }, [deviceMode, isQuarterTurn, windowSize.height, windowSize.width]);
 
-  const fullBarTop =
-    activeIntermediarySourceId || sourcesListOpen
+  const fullBarTop = journeyOpen
+    ? '104px'
+    : activeIntermediarySourceId || sourcesListOpen
       ? '12px'
       : stage === 'bible'
         ? '12px'
         : stage === 'exploded'
           ? '78px'
           : '86px';
+
+  const journeyButtonLabel =
+    journeyStep > 0
+      ? `Resume Journey (${journeyStep + 1}/${INTRO_JOURNEY_STEPS.length})`
+      : 'Guided Journey · How We Got the Bible';
 
   const appViewportContent = (
     <main className="mobile-app-shell" aria-label="Where did it come from Bible">
@@ -417,6 +530,24 @@ export function App() {
         activeIntermediarySourceId={activeIntermediarySourceId}
         onOpenSourcesList={handleOpenSourcesList}
       />
+
+      {/* Non-overlapping Landing Page Guided Journey Entry Pill (Stage 0) */}
+      {stage === 'bible' && !activeIntermediarySourceId && !sourcesListOpen && !journeyOpen && (
+        <div className="landing-journey-cta-wrap">
+          <button
+            type="button"
+            className="landing-journey-btn"
+            data-testid="landing-journey-btn"
+            onClick={handleOpenJourney}
+            aria-label={journeyButtonLabel}
+          >
+            <span className="landing-journey-btn-sparkle" aria-hidden="true">
+              ✦
+            </span>
+            <span>{journeyButtonLabel}</span>
+          </button>
+        </div>
+      )}
 
       {/* Stage 2: Floating Center-Opening Chiasm Scroll & Verse Light Tendrils */}
       {stage === 'scroll' && selectedBook && (
@@ -471,7 +602,7 @@ export function App() {
 
       {/* Swipe-Up Codices, Scrolls & Lexicons Bottom Sheet (from Whole-Bible Landing Page) */}
       <IntermediarySourcesSheet
-        isOpen={sourcesListOpen && stage === 'bible' && !activeIntermediarySourceId}
+        isOpen={sourcesListOpen && stage === 'bible' && !activeIntermediarySourceId && !journeyOpen}
         onClose={handleCloseSourcesList}
         onSelectSource={handleSelectSourceFromList}
       />
@@ -482,6 +613,17 @@ export function App() {
         returnLabel={intermediaryReturnLabel}
         onBack={handleReturnFromIntermediary}
         onSelectSiblingSource={handleSelectSiblingIntermediary}
+      />
+
+      {/* Guided Introductory Journey Mode ("How We Got the Bible") */}
+      <IntroJourneyOverlay
+        isOpen={journeyOpen && !activeIntermediarySourceId}
+        activeStepIndex={journeyStep}
+        onStepChange={handleJourneyStepChange}
+        onClose={handleCloseJourney}
+        onInspectCodexFromJourney={handleInspectCodexFromJourney}
+        onJumpToVerseFromJourney={handleJumpToVerseFromJourney}
+        onExploreAllBooks={handleExploreAllFromJourney}
       />
 
       {/* Cross-Bible Word Search Sheet (from any clicked word on scroll or provenance stack) */}

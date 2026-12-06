@@ -2067,14 +2067,19 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     [books]
   );
 
+  const middleBookIndex = useMemo(
+    () => (sortedBooks.length <= 1 ? 0 : Math.floor(sortedBooks.length / 2)),
+    [sortedBooks.length]
+  );
+
   // Stage 1 bottom quick-book filter, search & focus state
   const [searchTerm, setSearchTerm] = useState('');
   const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'OT' | 'NT'>('ALL');
   const [focusedBookId, setFocusedBookId] = useState<string>(
-    () => selectedBookId ?? sortedBooks[0]?.id ?? 'genesis'
+    () => selectedBookId ?? sortedBooks[middleBookIndex]?.id ?? sortedBooks[0]?.id ?? 'genesis'
   );
   const [hologramBookId, setHologramBookId] = useState<string>(
-    () => selectedBookId ?? sortedBooks[0]?.id ?? 'genesis'
+    () => selectedBookId ?? sortedBooks[middleBookIndex]?.id ?? sortedBooks[0]?.id ?? 'genesis'
   );
   const [visibleAbbrs, setVisibleAbbrs] = useState<ProjectedAbbrMeta[]>([]);
   const [isCompactHeight, setIsCompactHeight] = useState<boolean>(false);
@@ -2153,13 +2158,24 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   // Imperative camera rail hooks shared between React controls & RAF loop
   const glideToBookRef = useRef<((bookId: string, immediate?: boolean) => void) | null>(null);
   const scrubToProgressRef = useRef<((t: number, immediate?: boolean) => void) | null>(null);
+  const startExplodeExpandRef = useRef<((now: number) => void) | null>(null);
+  const resetStage0ControlsRef = useRef<(() => void) | null>(null);
 
   // Triggered internally to tell the Three.js loop a stage transition happened
   const stageEnteredAtRef = useRef<number>(performance.now());
   const prevStageRef = useRef<CosmicStage>(stage);
   const userInteractedStage0Ref = useRef<boolean>(false);
   const stage0AutoGlidingRef = useRef<boolean>(false);
+  const stage0ReturnedFromExplodedRef = useRef<boolean>(false);
   const stage1EntryBlendRef = useRef<number>(stage === 'exploded' ? 1 : 0);
+
+  // Hard-stop gesture gate on Stage 0 ('bible') -> Stage 1 ('exploded')
+  const pendingBibleToExplodedRef = useRef<boolean>(false);
+  const stage1EnteredFromBibleAtRef = useRef<number>(0);
+  const stage1HardStopUntilRef = useRef<number>(0);
+  const stage1MustReleaseTouchRef = useRef<boolean>(false);
+  const stage1WheelBurstActiveRef = useRef<boolean>(false);
+  const lastStage1WheelAtRef = useRef<number>(0);
 
   const filteredBooks = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -2177,12 +2193,23 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   const focusedBook = useMemo(() => {
     return (
       sortedBooks.find((b) => b.id === focusedBookId) ??
+      sortedBooks[middleBookIndex] ??
       sortedBooks[0] ??
       null
     );
-  }, [sortedBooks, focusedBookId]);
+  }, [sortedBooks, focusedBookId, middleBookIndex]);
 
   const openBookWithFlight = useCallback((bookId: string) => {
+    const now = performance.now();
+    if (
+      stageRef.current !== 'exploded' ||
+      pendingBibleToExplodedRef.current ||
+      stage1MustReleaseTouchRef.current ||
+      flyingBookIdRef.current !== null ||
+      now - stage1EnteredFromBibleAtRef.current < 450
+    ) {
+      return;
+    }
     if (flyTimerRef.current !== null) {
       window.clearTimeout(flyTimerRef.current);
       flyTimerRef.current = null;
@@ -2219,40 +2246,72 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     onChangeStageRef.current('bible');
   }, []);
 
-  // Track stage changes for camera glide & threshold cooldown
+  // Track stage changes for camera glide, hard-stop gesture lock & middle-of-Bible landing
   useEffect(() => {
     if (prevStageRef.current !== stage) {
       const fromStage = prevStageRef.current;
       prevStageRef.current = stage;
-      stageEnteredAtRef.current = performance.now();
+      const now = performance.now();
+      stageEnteredAtRef.current = now;
       userInteractedStage0Ref.current = false;
 
       if (stage === 'bible') {
+        pendingBibleToExplodedRef.current = false;
+        stage1MustReleaseTouchRef.current = false;
+        stage1WheelBurstActiveRef.current = false;
         stage0AutoGlidingRef.current = true;
+        stage0ReturnedFromExplodedRef.current = true;
+        resetStage0ControlsRef.current?.();
       } else if (stage === 'exploded') {
         stage0AutoGlidingRef.current = false;
+        stage0ReturnedFromExplodedRef.current = false;
         if (fromStage === 'bible') {
-          stage1EntryBlendRef.current = 0;
-          // Start gently centered on selectedBookId or Genesis
-          const targetId = selectedBookIdRef.current ?? sortedBooks[0]?.id ?? 'genesis';
+          const alreadyArmed = pendingBibleToExplodedRef.current;
+          pendingBibleToExplodedRef.current = false;
+
+          if (!alreadyArmed) {
+            stage1EntryBlendRef.current = 0;
+            stage1EnteredFromBibleAtRef.current = now;
+            stage1HardStopUntilRef.current = now + 1050;
+            stage1WheelBurstActiveRef.current = true;
+            lastStage1WheelAtRef.current = now;
+            startExplodeExpandRef.current?.(now);
+          }
+
+          // Fresh zoom-in from Stage 0 lands centered in the middle of the 66-book Bible
+          const targetId =
+            selectedBookIdRef.current ??
+            sortedBooks[middleBookIndex]?.id ??
+            sortedBooks[0]?.id ??
+            'genesis';
           focusedBookIdRef.current = targetId;
           setFocusedBookId(targetId);
+          hologramBookIdRef.current = targetId;
+          setHologramBookId(targetId);
           glideToBookRef.current?.(targetId, true);
         } else {
+          pendingBibleToExplodedRef.current = false;
+          stage1MustReleaseTouchRef.current = false;
+          stage1WheelBurstActiveRef.current = false;
+          stage1HardStopUntilRef.current = now + 350;
           stage1EntryBlendRef.current = 1;
           if (selectedBookIdRef.current) {
             focusedBookIdRef.current = selectedBookIdRef.current;
             setFocusedBookId(selectedBookIdRef.current);
+            hologramBookIdRef.current = selectedBookIdRef.current;
+            setHologramBookId(selectedBookIdRef.current);
             glideToBookRef.current?.(selectedBookIdRef.current, false);
           }
         }
+      } else {
+        pendingBibleToExplodedRef.current = false;
       }
 
       if (stage !== 'scroll') {
         flyingBookIdRef.current = null;
       }
     }
-  }, [stage, sortedBooks]);
+  }, [stage, sortedBooks, middleBookIndex]);
 
   // Reset hero 3D book orbit on focus change & smoothly glide camera back on exit
   useEffect(() => {
@@ -2306,6 +2365,14 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           glideToBookRef.current?.(sortedBooks[nextIdx].id);
         }
       } else if (e.key === 'Enter' && focusedBookIdRef.current) {
+        const now = performance.now();
+        if (
+          now < stage1HardStopUntilRef.current ||
+          stage1MustReleaseTouchRef.current ||
+          pendingBibleToExplodedRef.current
+        ) {
+          return;
+        }
         const activeTag = document.activeElement?.tagName;
         if (activeTag === 'BODY' || activeTag === 'CANVAS') {
           openBookWithFlight(focusedBookIdRef.current);
@@ -3194,10 +3261,12 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     dividerMesh.position.set(dividerX, LINE_Y, -0.04);
     scene.add(dividerMesh);
 
-    // Stage 1 horizontal rail camera state
-    const initialFocusId = selectedBookIdRef.current ?? bookNodes[0]?.book.id ?? 'genesis';
+    // Stage 1 horizontal rail camera state (defaults to middle of the 66-book Bible)
+    const middleBookNode =
+      bookNodes[bookNodes.length <= 1 ? 0 : Math.floor(bookNodes.length / 2)] ?? bookNodes[0];
+    const initialFocusId = selectedBookIdRef.current ?? middleBookNode?.book.id ?? 'genesis';
     const initialFocusNode =
-      bookNodes.find((n) => n.book.id === initialFocusId) ?? bookNodes[0];
+      bookNodes.find((n) => n.book.id === initialFocusId) ?? middleBookNode ?? bookNodes[0];
 
     let railCamX = initialFocusNode ? initialFocusNode.lineX : 0;
     let railCamZ = EXPLODED_CAM_Z;
@@ -3205,6 +3274,16 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     let railVelX = 0;
     let railGlideX: number | null = null;
     let userZoomedInExploded = false;
+
+    const entryStartCamPos = new THREE.Vector3(0, 0.45, 6.7);
+    const entryStartLookTarget = new THREE.Vector3(0, 0, 0);
+    const targetBibleCamPos = new THREE.Vector3(0, 0.45, 6.7);
+    const EXPLODE_EXPAND_MS = 850;
+    const EXPLODE_COLLAPSE_MS = 480;
+    let explodeProgress = stageRef.current === 'bible' ? 0 : 1;
+    let explodeAnimMode: 'idle' | 'expanding' | 'collapsing' = 'idle';
+    let explodeAnimStartMs = 0;
+    let explodeAnimFrom = explodeProgress;
 
     if (stageRef.current === 'exploded') {
       camera.position.set(railCamX, EXPLODED_CAM_Y, railCamZ);
@@ -3238,10 +3317,33 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       }
     };
 
+    startExplodeExpandRef.current = (now: number) => {
+      entryStartCamPos.copy(camera.position);
+      entryStartLookTarget.copy(controls.target);
+      explodeAnimMode = 'expanding';
+      explodeAnimStartMs = now;
+      explodeAnimFrom = explodeProgress;
+      stage1EntryBlendRef.current = 0;
+    };
+
+    const flushStage0ControlsMomentum = () => {
+      const savedPos = camera.position.clone();
+      controls.enableDamping = false;
+      controls.target.set(0, 0, 0);
+      controls.update();
+      controls.enableDamping = true;
+      camera.position.copy(savedPos);
+    };
+
+    resetStage0ControlsRef.current = () => {
+      flushStage0ControlsMomentum();
+    };
+
     // Raycaster & pointer/touch gesture state
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const activePointers = new Map<number, { x: number; y: number }>();
+    const stage1OwnedPointers = new Set<number>();
 
     let dragStartX = 0;
     let dragStartY = 0;
@@ -3253,8 +3355,64 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     let pointerDownTime = 0;
     let pinchStartDist = 0;
     let pinchStartZ = EXPLODED_CAM_Z;
+    let stage1PinchArmed = false;
+    let gestureMaxPointers = 0;
     let lastBookTapAt = 0;
     let lastBookTapId: string | null = null;
+
+    const triggerEnterExplodedFromBible = (now: number) => {
+      if (pendingBibleToExplodedRef.current || stageRef.current !== 'bible') return;
+      pendingBibleToExplodedRef.current = true;
+      userInteractedStage0Ref.current = false;
+      stage0AutoGlidingRef.current = false;
+
+      // Capture exact Stage 0 camera framing BEFORE disabling & flushing OrbitControls
+      entryStartCamPos.copy(camera.position);
+      entryStartLookTarget.copy(controls.target);
+      controls.enabled = false;
+      flushStage0ControlsMomentum();
+
+      // Hard-stop: zero all scroll/zoom velocities & lock Stage 1 until gesture release + settle
+      railVelX = 0;
+      dragVelX = 0;
+      railGlideX = null;
+      userZoomedInExploded = false;
+      railTargetZ = EXPLODED_CAM_Z;
+      railCamZ = EXPLODED_CAM_Z;
+      pinchStartDist = 0;
+      pinchStartZ = EXPLODED_CAM_Z;
+      stage1PinchArmed = false;
+      gestureMaxPointers = 0;
+      stage1OwnedPointers.clear();
+      flyingBookIdRef.current = null;
+
+      stage1EnteredFromBibleAtRef.current = now;
+      stage1HardStopUntilRef.current = now + 1050;
+      stage1MustReleaseTouchRef.current = activePointers.size > 0;
+      stage1WheelBurstActiveRef.current = true;
+      lastStage1WheelAtRef.current = now;
+
+      // Initialize centered on selectedBookId (if any) or middle of the 66-book Bible
+      const targetNode =
+        (selectedBookIdRef.current
+          ? bookNodes.find((n) => n.book.id === selectedBookIdRef.current)
+          : undefined) ?? middleBookNode;
+      if (targetNode) {
+        railCamX = targetNode.lineX;
+        focusedBookIdRef.current = targetNode.book.id;
+        setFocusedBookId(targetNode.book.id);
+        hologramBookIdRef.current = targetNode.book.id;
+        setHologramBookId(targetNode.book.id);
+      }
+
+      explodeAnimMode = 'expanding';
+      explodeAnimStartMs = now;
+      explodeAnimFrom = explodeProgress;
+      stage1EntryBlendRef.current = 0;
+
+      void hapticLight();
+      onChangeStageRef.current('exploded');
+    };
 
     const updateNdc = (clientX: number, clientY: number) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -3276,6 +3434,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     };
 
     const handleControlsStart = () => {
+      if (pendingBibleToExplodedRef.current || stageRef.current !== 'bible') return;
       userInteractedStage0Ref.current = true;
       stage0AutoGlidingRef.current = false;
     };
@@ -3283,6 +3442,13 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
     const handleWheel = (e: WheelEvent) => {
       if (activeIntermediarySourceIdRef.current) return;
+      const now = performance.now();
+      if (pendingBibleToExplodedRef.current) {
+        e.preventDefault();
+        lastStage1WheelAtRef.current = now;
+        return;
+      }
+
       const curStage = stageRef.current;
       if (curStage === 'bible') {
         userInteractedStage0Ref.current = true;
@@ -3292,10 +3458,24 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       if (curStage !== 'exploded') return;
 
       e.preventDefault();
+
+      // Hard-stop wheel momentum & pinch-zoom carryover from Stage 0
+      if (now < stage1HardStopUntilRef.current) {
+        lastStage1WheelAtRef.current = now;
+        return;
+      }
+      if (stage1WheelBurstActiveRef.current) {
+        if (now - lastStage1WheelAtRef.current < 240) {
+          lastStage1WheelAtRef.current = now;
+          return;
+        }
+        stage1WheelBurstActiveRef.current = false;
+      }
+
       stage1EntryBlendRef.current = 1;
 
       if (e.ctrlKey || e.metaKey) {
-        // Trackpad pinch or Ctrl+wheel zoom
+        // Fresh deliberate trackpad pinch or Ctrl+wheel zoom in Stage 1
         railTargetZ = THREE.MathUtils.clamp(
           railTargetZ + e.deltaY * 0.026,
           MIN_EXPLODED_Z,
@@ -3320,7 +3500,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
     const handlePointerDown = (e: PointerEvent) => {
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      pointerDownTime = performance.now();
+      const now = performance.now();
+      pointerDownTime = now;
 
       if (activeIntermediarySourceIdRef.current) {
         dragStartX = e.clientX;
@@ -3335,30 +3516,43 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         return;
       }
 
-      if (stageRef.current !== 'exploded') {
+      if (pendingBibleToExplodedRef.current || stageRef.current !== 'exploded') {
         dragStartX = e.clientX;
         dragStartY = e.clientY;
         return;
       }
 
-      stage1EntryBlendRef.current = 1;
+      if (stage1MustReleaseTouchRef.current) {
+        return;
+      }
+
+      stage1OwnedPointers.add(e.pointerId);
+      gestureMaxPointers = Math.max(gestureMaxPointers, activePointers.size);
+      if (now >= stage1HardStopUntilRef.current) {
+        stage1EntryBlendRef.current = 1;
+      }
 
       if (activePointers.size === 1) {
         dragStartX = e.clientX;
         dragStartY = e.clientY;
         dragLastX = e.clientX;
         dragLastY = e.clientY;
-        dragLastTime = performance.now();
+        dragLastTime = now;
         dragVelX = 0;
         dragMoved = false;
         railGlideX = null;
         railVelX = 0;
+        stage1PinchArmed = false;
       } else if (activePointers.size === 2) {
         const pts = Array.from(activePointers.values());
         pinchStartDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
         pinchStartZ = railTargetZ;
         dragMoved = true;
         railVelX = 0;
+        stage1PinchArmed =
+          now >= stage1HardStopUntilRef.current &&
+          !stage1MustReleaseTouchRef.current &&
+          stage1OwnedPointers.size >= 2;
       }
     };
 
@@ -3392,10 +3586,28 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       }
 
       const curStage = stageRef.current;
+      if (pendingBibleToExplodedRef.current) {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+        return;
+      }
+
       if (curStage === 'exploded' && activePointers.has(e.pointerId)) {
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (stage1MustReleaseTouchRef.current || !stage1OwnedPointers.has(e.pointerId)) {
+          return;
+        }
 
+        const now = performance.now();
         if (activePointers.size === 1) {
+          if (now - stage1EnteredFromBibleAtRef.current < 650) {
+            dragLastX = e.clientX;
+            dragLastY = e.clientY;
+            dragLastTime = now;
+            return;
+          }
+
           const { dx } = toRotatedDelta(
             e.clientX - dragLastX,
             e.clientY - dragLastY,
@@ -3411,14 +3623,13 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           const deltaWorld = -dx * worldPerPx * resistance;
           railCamX += deltaWorld;
 
-          const now = performance.now();
           const dtMove = Math.max(0.005, (now - dragLastTime) / 1000);
           const instVel = deltaWorld / dtMove;
           dragVelX = dragVelX * 0.45 + instVel * 0.55;
           dragLastX = e.clientX;
           dragLastY = e.clientY;
           dragLastTime = now;
-        } else if (activePointers.size === 2) {
+        } else if (activePointers.size === 2 && stage1PinchArmed) {
           const pts = Array.from(activePointers.values());
           const curDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
           railTargetZ = THREE.MathUtils.clamp(
@@ -3464,11 +3675,24 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     const handlePointerUp = (e: PointerEvent) => {
       const wasTracked = activePointers.has(e.pointerId);
       activePointers.delete(e.pointerId);
+      const wasOwnedInStage1 = stage1OwnedPointers.delete(e.pointerId);
 
       if (activeIntermediarySourceIdRef.current) {
         if (activePointers.size === 0) {
           intermediaryDraggingRef.current = false;
           renderer.domElement.style.cursor = 'grab';
+        }
+        return;
+      }
+
+      if (pendingBibleToExplodedRef.current) {
+        if (activePointers.size === 0) {
+          stage1MustReleaseTouchRef.current = false;
+          dragVelX = 0;
+          railVelX = 0;
+          dragMoved = false;
+          gestureMaxPointers = 0;
+          stage1PinchArmed = false;
         }
         return;
       }
@@ -3487,26 +3711,48 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         raycaster.setFromCamera(pointerNdc, camera);
         const hits = raycaster.intersectObjects(bibleRig.hitMeshes, false);
         if (hits.length > 0) {
-          void hapticLight();
-          onChangeStageRef.current('exploded');
+          triggerEnterExplodedFromBible(performance.now());
+        }
+        return;
+      }
+
+      if (curStage === 'exploded' && stage1MustReleaseTouchRef.current) {
+        if (activePointers.size === 0) {
+          stage1MustReleaseTouchRef.current = false;
+          dragVelX = 0;
+          railVelX = 0;
+          dragMoved = false;
+          gestureMaxPointers = 0;
+          stage1PinchArmed = false;
+          stage1OwnedPointers.clear();
         }
         return;
       }
 
       if (curStage === 'exploded' && wasTracked && activePointers.size === 0) {
+        const wasSinglePointerGesture = gestureMaxPointers <= 1;
+        gestureMaxPointers = 0;
+        stage1PinchArmed = false;
+        stage1OwnedPointers.clear();
+
+        if (!wasOwnedInStage1) return;
+
+        const now = performance.now();
         const dx = e.clientX - dragStartX;
         const dy = e.clientY - dragStartY;
         const dist = Math.hypot(dx, dy);
-        const elapsed = performance.now() - pointerDownTime;
+        const elapsed = now - pointerDownTime;
 
-        if (!dragMoved && dist <= 10 && elapsed <= 450) {
+        if (!dragMoved && wasSinglePointerGesture && dist <= 10 && elapsed <= 450) {
+          if (now < stage1HardStopUntilRef.current) {
+            return;
+          }
           updateNdc(e.clientX, e.clientY);
           raycaster.setFromCamera(pointerNdc, camera);
           const hits = raycaster.intersectObjects(bookHitObjects, false);
           const hitBookId = hits[0]?.object?.userData?.bookId as string | undefined;
           if (hitBookId) {
             const hitNode = bookNodes.find((n) => n.book.id === hitBookId);
-            const now = performance.now();
             const isAlreadyCentered =
               hitBookId === focusedBookIdRef.current &&
               hitNode !== undefined &&
@@ -3524,9 +3770,9 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
               railGlideX = hitNode.lineX;
             }
           }
-        } else if (dragMoved) {
+        } else if (dragMoved && wasSinglePointerGesture) {
           // Release into silky inertial momentum
-          const staleMs = performance.now() - dragLastTime;
+          const staleMs = now - dragLastTime;
           railVelX = staleMs > 90 ? 0 : THREE.MathUtils.clamp(dragVelX, -26, 26);
         }
       }
@@ -3573,7 +3819,6 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     // Animation loop state
     let rafId = 0;
     let lastTime = performance.now();
-    let explodeProgress = stageRef.current === 'bible' ? 0 : 1;
     let scrollDimProgress = stageRef.current === 'scroll' ? 1 : 0;
     let intermediaryFocusBlend = activeIntermediarySourceIdRef.current ? 1 : 0;
     let heroAutoYaw = 0;
@@ -3589,7 +3834,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     const scratchTargetScale = new THREE.Vector3();
     const scratchDesiredCam = new THREE.Vector3();
     const scratchAuroraPos = new THREE.Vector3();
-    const targetBibleCamPos = new THREE.Vector3(0, 0.45, 6.7);
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const animate = (now: number) => {
       rafId = window.requestAnimationFrame(animate);
@@ -3597,7 +3845,9 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       lastTime = now;
       const elapsedSec = now * 0.001;
 
-      const curStage = stageRef.current;
+      const rawStage = stageRef.current;
+      const curStage: CosmicStage =
+        pendingBibleToExplodedRef.current && rawStage === 'bible' ? 'exploded' : rawStage;
       const curSelectedId = selectedBookIdRef.current;
       const curFlyingId = flyingBookIdRef.current;
       const curIntermediaryId = activeIntermediarySourceIdRef.current;
@@ -3661,9 +3911,41 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         layer.points.rotation.x += layer.rotSpeedX * dt;
       }
 
-      // 2. Smooth stage & intermediary focus progress targets
-      const targetExplode = curStage === 'bible' ? 0 : 1;
-      explodeProgress += (targetExplode - explodeProgress) * (1 - Math.exp(-7.6 * dt));
+      // 2. Smooth 850ms cubic/quintic scroll fan-out & intermediary focus progress
+      if (curStage === 'bible') {
+        if (explodeProgress > 0.001) {
+          if (explodeAnimMode !== 'collapsing') {
+            explodeAnimMode = 'collapsing';
+            explodeAnimStartMs = now;
+            explodeAnimFrom = explodeProgress;
+          }
+          const dur = prefersReducedMotion ? 120 : EXPLODE_COLLAPSE_MS;
+          const rawT = THREE.MathUtils.clamp((now - explodeAnimStartMs) / dur, 0, 1);
+          const eased = 1 - Math.pow(1 - rawT, 3);
+          explodeProgress = THREE.MathUtils.lerp(explodeAnimFrom, 0, eased);
+          if (rawT >= 1) {
+            explodeProgress = 0;
+            explodeAnimMode = 'idle';
+          }
+        } else {
+          explodeProgress = 0;
+          explodeAnimMode = 'idle';
+        }
+      } else if (explodeAnimMode === 'expanding') {
+        const dur = prefersReducedMotion ? 160 : EXPLODE_EXPAND_MS;
+        const rawT = THREE.MathUtils.clamp((now - explodeAnimStartMs) / dur, 0, 1);
+        const eased = 1 - Math.pow(1 - rawT, 3.6);
+        explodeProgress = THREE.MathUtils.lerp(explodeAnimFrom, 1, eased);
+        stage1EntryBlendRef.current = eased;
+        if (rawT >= 1) {
+          explodeProgress = 1;
+          stage1EntryBlendRef.current = 1;
+          explodeAnimMode = 'idle';
+        }
+      } else if (explodeProgress < 0.999) {
+        explodeProgress += (1 - explodeProgress) * (1 - Math.exp(-9.0 * dt));
+        if (explodeProgress > 0.995) explodeProgress = 1;
+      }
 
       const targetScrollDim = curStage === 'scroll' ? 1 : 0;
       scrollDimProgress += (targetScrollDim - scrollDimProgress) * (1 - Math.exp(-5.0 * dt));
@@ -3692,10 +3974,9 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         controls.update();
 
         const camDist = camera.position.distanceTo(controls.target);
-        if (userInteractedStage0Ref.current && stageAgeMs > 750 && camDist < 4.25) {
-          userInteractedStage0Ref.current = false;
-          void hapticLight();
-          onChangeStageRef.current('exploded');
+        const minStage0DwellMs = stage0ReturnedFromExplodedRef.current ? 550 : 120;
+        if (userInteractedStage0Ref.current && stageAgeMs > minStage0DwellMs && camDist < 4.25) {
+          triggerEnterExplodedFromBible(now);
         }
       } else {
         controls.enabled = false;
@@ -3708,7 +3989,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
               railCamX = railGlideX;
               railGlideX = null;
             }
-          } else if (activePointers.size === 0) {
+          } else if (activePointers.size === 0 || stage1MustReleaseTouchRef.current) {
             railCamX += railVelX * dt;
             railVelX *= Math.exp(-3.8 * dt);
             if (Math.abs(railVelX) < 0.02) railVelX = 0;
@@ -3739,17 +4020,18 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
           railCamZ += (railTargetZ - railCamZ) * (1 - Math.exp(-9.0 * dt));
 
-          if (stage1EntryBlendRef.current < 0.992) {
-            const p = THREE.MathUtils.clamp(explodeProgress, 0, 1);
+          if (stage1EntryBlendRef.current < 0.996) {
+            const p = THREE.MathUtils.clamp(stage1EntryBlendRef.current, 0, 1);
             camera.position.set(
-              THREE.MathUtils.lerp(0, railCamX, p),
-              THREE.MathUtils.lerp(0.45, currentExplodedCamY, p),
-              THREE.MathUtils.lerp(6.7, railCamZ, p)
+              THREE.MathUtils.lerp(entryStartCamPos.x, railCamX, p),
+              THREE.MathUtils.lerp(entryStartCamPos.y, currentExplodedCamY, p),
+              THREE.MathUtils.lerp(entryStartCamPos.z, railCamZ, p)
             );
-            if (explodeProgress > 0.985) {
-              stage1EntryBlendRef.current = 1;
-            }
-            camera.lookAt(camera.position.x, THREE.MathUtils.lerp(0, currentExplodedLookY, p), 0);
+            camera.lookAt(
+              THREE.MathUtils.lerp(entryStartLookTarget.x, railCamX, p),
+              THREE.MathUtils.lerp(entryStartLookTarget.y, currentExplodedLookY, p),
+              THREE.MathUtils.lerp(entryStartLookTarget.z, 0, p)
+            );
           } else if (intermediaryFocusBlend > 0.02) {
             scratchDesiredCam.set(railCamX, currentExplodedCamY, railCamZ);
             camera.position.lerp(scratchDesiredCam, 1 - Math.exp(-9.0 * dt));
@@ -3759,10 +4041,13 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             camera.lookAt(camera.position.x, currentExplodedLookY, 0);
           }
 
-          // Check pinch-to-zoom thresholds in Stage 1
+          // Check fresh deliberate pinch-to-zoom thresholds in Stage 1 AFTER hard-stop settle + release
           if (
             userZoomedInExploded &&
-            stageAgeMs > 750 &&
+            !stage1MustReleaseTouchRef.current &&
+            !stage1WheelBurstActiveRef.current &&
+            now >= stage1HardStopUntilRef.current &&
+            stageAgeMs > 1050 &&
             !curFlyingId &&
             Math.abs(railCamZ - effectiveDefaultCamZ) > 1.7
           ) {
@@ -3776,6 +4061,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
               userZoomedInExploded = false;
               railTargetZ = effectiveDefaultCamZ;
               void hapticLight();
+              onSelectBookRef.current(null);
               onChangeStageRef.current('bible');
             }
           }
@@ -3844,9 +4130,9 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         THREE.MathUtils.clamp(1 - explodeProgress * 2.1, 0, 1) *
         (1 - intermediaryFocusBlend * 0.94);
       bibleRig.root.visible = bibleOpacity > 0.015;
+      const bibleBaseY = activeCanvasH <= 520 ? 0.44 : 0.56;
+      const bibleBaseScale = activeCanvasH <= 520 ? 0.68 : 0.76;
       if (bibleRig.root.visible) {
-        const bibleBaseY = activeCanvasH <= 520 ? 0.44 : 0.56;
-        const bibleBaseScale = activeCanvasH <= 520 ? 0.68 : 0.76;
         bibleRig.root.position.y = bibleBaseY + Math.sin(elapsedSec * 1.15) * 0.065;
         bibleRig.root.position.z = -intermediaryFocusBlend * 3.6;
         bibleRig.root.rotation.y = -0.35 + elapsedSec * 0.22;
@@ -3887,7 +4173,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
       // Burst light peak mid-explosion
       const burstPeak = Math.sin(THREE.MathUtils.clamp(explodeProgress, 0, 1) * Math.PI);
-      burstGlowLight.intensity = burstPeak * 2.6 * (1 - intermediaryFocusBlend);
+      burstGlowLight.intensity = burstPeak * 2.8 * (1 - intermediaryFocusBlend);
 
       // Linear shelf hairline rails & OT | NT divider opacity
       const railOpacity =
@@ -3907,8 +4193,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       }
       const abbrCandidates: CandidateAbbr[] = [];
 
-      const booksVisible = explodeProgress > 0.04;
-      const focusIdx = activeFocusNode?.index ?? 0;
+      const booksVisible = explodeProgress > 0.03;
+      const focusIdx = activeFocusNode?.index ?? middleBookNode?.index ?? 0;
 
       if (booksVisible && sharedGlbMaterials.size > 0) {
         const sharedBaseAlpha = THREE.MathUtils.clamp(explodeProgress * 1.65, 0, 1);
@@ -3940,16 +4226,16 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             : curSelectedId === node.book.id;
         const isHovered = !isIntermediaryFocus && curHoveredId === node.book.id;
 
-        // Gentle staggered fan-out from center during Bible -> Exploded
-        const distIdx = Math.min(20, Math.abs(i - focusIdx));
-        const stagger = (distIdx / 20) * 0.11;
+        // Smooth center-outward fan-out from Bible core (x=0) during Bible -> Exploded
+        const distIdx = Math.min(26, Math.abs(i - focusIdx));
+        const stagger = (distIdx / 26) * 0.16;
         const localT = THREE.MathUtils.clamp(
-          (explodeProgress - stagger * (1 - explodeProgress)) / (1 - stagger * 0.3),
+          (explodeProgress - stagger * (1 - explodeProgress)) / (1 - stagger * 0.28),
           0,
           1
         );
         const springT =
-          localT < 0.001 ? 0 : localT + Math.sin(localT * Math.PI) * 0.04 * (1 - localT);
+          localT < 0.001 ? 0 : localT + Math.sin(localT * Math.PI) * 0.035 * (1 - localT);
 
         // Very gentle zero-gravity vertical bob
         const floatY = Math.sin(elapsedSec * 1.15 + node.phase) * 0.032 * springT;
@@ -3967,11 +4253,15 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           const scrollBackZ =
             scrollDimProgress * (isFocused ? -0.6 : -1.4) - intermediaryFocusBlend * 3.2;
 
+          const arcLift = Math.sin(localT * Math.PI) * (0.22 + (distIdx / 26) * 0.16);
           const tx = node.lineX * springT;
-          const ty = (node.lineY + focusLiftY) * springT + floatY;
+          const ty =
+            THREE.MathUtils.lerp(bibleBaseY * 0.45, node.lineY + focusLiftY, springT) +
+            arcLift +
+            floatY;
           const tz = (node.lineZ + focusPushZ + scrollBackZ) * springT;
 
-          if (explodeProgress < 0.985) {
+          if (explodeProgress < 0.992) {
             node.currentPos.set(tx, ty, tz);
           } else {
             node.currentPos.lerp(tempVec.set(tx, ty, tz), 1 - Math.exp(-16 * dt));
@@ -3992,9 +4282,13 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           );
 
           const scaleMul =
-            (isFocused ? 1.16 : isHovered ? 1.09 : 1.0) * (0.35 + 0.65 * springT);
-          scratchTargetScale.set(scaleMul, scaleMul, scaleMul);
-          node.group.scale.lerp(scratchTargetScale, 1 - Math.exp(-12 * dt));
+            (isFocused ? 1.16 : isHovered ? 1.09 : 1.0) * (0.22 + 0.78 * springT);
+          if (explodeProgress < 0.992) {
+            node.group.scale.setScalar(scaleMul);
+          } else {
+            scratchTargetScale.set(scaleMul, scaleMul, scaleMul);
+            node.group.scale.lerp(scratchTargetScale, 1 - Math.exp(-12 * dt));
+          }
         }
 
         const baseAlpha = THREE.MathUtils.clamp(explodeProgress * 1.65, 0, 1);
@@ -4016,8 +4310,14 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             isFocused || isHovered || isFlying ? 0.85 : 0.25;
         }
 
-        node.haloMat.opacity =
-          (isFocused || isHovered || isFlying ? 0.44 : 0) * finalOpacity;
+        const expansionPulse =
+          explodeProgress < 0.99
+            ? Math.sin(localT * Math.PI) * 0.28 * Math.max(0.25, 1 - distIdx / 20)
+            : 0;
+        node.haloMat.opacity = Math.min(
+          0.65,
+          ((isFocused || isHovered || isFlying ? 0.44 : 0) + expansionPulse) * finalOpacity
+        );
         if (node.haloMat.opacity > 0.01) {
           node.haloMesh.lookAt(camera.position);
         }
@@ -4970,7 +5270,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                 aria-label="Canon horizontal position from Genesis to Revelation"
                 aria-valuemin={1}
                 aria-valuemax={sortedBooks.length}
-                aria-valuenow={focusedBook ? focusedBook.order : 1}
+                aria-valuenow={focusedBook ? focusedBook.order : middleBookIndex + 1}
                 onPointerDown={handleTrackPointerDown}
                 onPointerMove={handleTrackPointerMove}
               >
@@ -4981,7 +5281,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
               </div>
               <span className="cosmic-canon-edge-label">Rev</span>
               <span ref={trackCounterRef} className="cosmic-canon-counter mono-meta">
-                1/66
+                {`${focusedBook ? focusedBook.order : middleBookIndex + 1}/${sortedBooks.length}`}
               </span>
             </div>
 

@@ -675,4 +675,90 @@ body,
   text-underline-offset: 2px;
 }
 
+/* ==========================================================================
+   Landing Page Guided Journey Entry Pill (Stage 0, Non-Overlapping Band)
+   ========================================================================== */
 
+.landing-journey-cta-wrap {
+  position: absolute;
+  top: calc(var(--safe-top) + 86px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 0 14px;
+  pointer-events: none;
+}
+
+.landing-journey-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(246, 200, 95, 0.56);
+  background: linear-gradient(
+    135deg,
+    rgba(22, 28, 52, 0.88) 0%,
+    rgba(9, 13, 27, 0.94) 100%
+  );
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #f8d57e;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  box-shadow:
+    0 6px 22px rgba(0, 0, 0, 0.58),
+    0 0 18px rgba(246, 200, 95, 0.16);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 120ms ease;
+}
+
+.landing-journey-btn:hover {
+  border-color: rgba(246, 200, 95, 0.88);
+  color: #ffefc2;
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.68),
+    0 0 24px rgba(246, 200, 95, 0.28);
+}
+
+.landing-journey-btn:active {
+  transform: scale(0.96);
+}
+
+.landing-journey-btn-sparkle {
+  color: #f6c85f;
+  flex-shrink: 0;
+}
+
+@container app-shell (min-width: 560px) {
+  .landing-journey-cta-wrap {
+    top: calc(var(--safe-top) + 98px);
+  }
+}
+
+@container app-shell (max-height: 520px) {
+  .landing-journey-cta-wrap {
+    top: calc(var(--safe-top) + 42px);
+  }
+
+  .landing-journey-btn {
+    min-height: 30px;
+    padding: 4px 12px;
+    font-size: 11px;
+  }
+}
