@@ -4,6 +4,8 @@ export type ManuscriptTradition =
   | 'masoretic'
   | 'septuagint'
   | 'samaritan_pentateuch'
+  | 'syriac_peshitta'
+  | 'latin_vulgate'
   | 'ancient_versions'
   | 'nt_papyri'
   | 'alexandrian_uncials'

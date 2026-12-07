@@ -53,21 +53,40 @@ export const TRADITION_META: Record<
     tint: 'rgba(122, 106, 67, 0.12)',
     description: 'Paleo-Hebrew Torah tradition preserved by the Samaritan community.',
   },
+  syriac_peshitta: {
+    id: 'syriac_peshitta',
+    label: 'Syriac Peshitta',
+    shortLabel: 'Syriac',
+    color: '#9A5A7B',
+    tint: 'rgba(154, 90, 123, 0.12)',
+    description:
+      'Eastern Christian Aramaic / Syriac translation (Peshitta), anchored by dated codex MS 5b1 (464 CE) and Codex Ambrosianus.',
+  },
+  latin_vulgate: {
+    id: 'latin_vulgate',
+    label: 'Latin Vulgate',
+    shortLabel: 'Vulgate',
+    color: '#5A6594',
+    tint: 'rgba(90, 101, 148, 0.12)',
+    description:
+      'Jerome’s late 4th-century Latin translation directly from Hebrew and Greek, anchored by Codex Amiatinus (c. 700–716 CE).',
+  },
   ancient_versions: {
     id: 'ancient_versions',
     label: 'Ancient Versions',
     shortLabel: 'Versions',
     color: '#6E655D',
     tint: 'rgba(110, 101, 93, 0.12)',
-    description: 'Syriac Peshitta, Latin Vulgate, and Aramaic Targums used in textual comparison.',
+    description: 'Legacy combined grouping for Syriac Peshitta, Latin Vulgate, and Aramaic Targums.',
   },
   nt_papyri: {
     id: 'nt_papyri',
-    label: 'NT Early Papyri',
+    label: 'Early NT Papyri',
     shortLabel: 'Papyri',
     color: '#9C7327',
     tint: 'rgba(156, 115, 39, 0.13)',
-    description: '2nd–4th century Egyptian papyrus witnesses to the Greek New Testament.',
+    description:
+      '2nd–4th century Egyptian papyrus witnesses spanning landmark codex collections (Chester Beatty, Bodmer) and early Oxyrhynchus & Rylands fragments.',
   },
   alexandrian_uncials: {
     id: 'alexandrian_uncials',
@@ -228,17 +247,49 @@ export const TRADITION_GUIDES: Record<ManuscriptTradition, TraditionGuide> = {
     funFact:
       'Even today, a small Samaritan community of fewer than a thousand people still lives near Mount Gerizim and reads these ancient Paleo-Hebrew Torah scrolls during worship.',
   },
+  syriac_peshitta: {
+    id: 'syriac_peshitta',
+    plainTitle: 'The Syriac Peshitta (Eastern Christian Aramaic Bible)',
+    subtitle: 'The standard Syriac Bible—preserving our oldest explicitly dated biblical manuscript',
+    dateSpan: 'c. 2nd – 7th c. CE',
+    typicalMedium: 'Bound Estrangelo parchment codices',
+    languageSummary: 'Classical Syriac (an Eastern Christian dialect of Aramaic)',
+    whatItIs:
+      'Known as the Peshitta (“Simple” or “Clear” version, comparable to “Vulgate”), this is the authoritative Bible of Syriac-speaking churches across Syria, Mesopotamia, and the East. The Old Testament was translated directly from early Hebrew scrolls (with occasional awareness of the Septuagint), while the New Testament reflects early Greek witnesses across a 22-book Syriac canon.',
+    howPreserved:
+      'Syriac-speaking monks copied sturdy vellum volumes in Estrangelo script and preserved them in dry desert monasteries such as Dayr al-Suryan (Wadi al-Natrun, Egypt). Two crown jewels survive: MS 5b1 (BL Add. 14,425), whose scribe dated his colophon to 464 CE—making it the oldest explicitly dated biblical manuscript in any language—and the 6th–7th century Codex Ambrosianus (7a1), the diplomatic base of the modern Leiden Peshitta edition.',
+    whyItMatters:
+      'Because Syriac is a sister Semitic language closely related to Biblical Hebrew and Aramaic, Peshitta translators often recognized rare Hebrew idioms and historical details directly—helping ESV editors and textual critics verify tricky readings in Chronicles, Kings, and the Prophets.',
+    funFact:
+      'While most ancient manuscripts can only be dated within 50–100 years by handwriting style, Syriac MS 5b1 ends with a dated scribe’s colophon reading 775 of the Seleucid era—pinpointing its completion to 463/464 CE.',
+  },
+  latin_vulgate: {
+    id: 'latin_vulgate',
+    plainTitle: 'The Latin Vulgate (Jerome’s Translation & Codex Amiatinus)',
+    subtitle: 'Jerome’s Bethlehem translation straight from Hebrew and Greek—and Western Europe’s Bible for a millennium',
+    dateSpan: 'c. 382 – 716 CE',
+    typicalMedium: 'Monumental vellum pandects and study codices',
+    languageSummary: 'Late Classical / Ecclesiastical Latin',
+    whatItIs:
+      'Commissioned by Pope Damasus I around 382 CE to unify scattered Old Latin (Vetus Latina) translations, the scholar Jerome first revised the Gospels against Greek manuscripts and then moved to Bethlehem to translate the Old Testament directly from the Hebrew text (Hebraica veritas)—a radical break from translating only out of the Greek Septuagint.',
+    howPreserved:
+      'After circulating alongside earlier Old Latin copies, Jerome’s text was gathered into complete one-volume Latin Bibles. The finest surviving early witness is Codex Amiatinus (c. 700–716 CE), copied at Wearmouth–Jarrow Abbey in Northumbria, England under Abbot Ceolfrith as a gift for Rome—a 75-pound parchment monument across 1,030 leaves.',
+    whyItMatters:
+      'Because Jerome consulted 4th-century Hebrew scrolls and Jewish rabbis in Bethlehem, the Vulgate preserves an early snapshot of the pre-Masoretic Hebrew consonantal text (notably restoring a lost sentence in 1 Samuel 14:41) while also showing that authentic early Latin Bibles lacked later medieval additions such as the Comma Johanneum (1 John 5:7–8).',
+    funFact:
+      'To master Hebrew well enough to translate the Old Testament directly, Jerome hired a Jewish teacher to visit him secretly at night in Bethlehem so critics would not accuse him of abandoning the Greek Septuagint.',
+  },
   ancient_versions: {
     id: 'ancient_versions',
     plainTitle: 'Early Ancient Translations (Syriac, Latin & Aramaic)',
-    subtitle: 'Early Bibles translated for everyday readers from Syria to Western Europe',
+    subtitle: 'Legacy combined view of Syriac Peshitta, Latin Vulgate, and Aramaic Targums',
     dateSpan: 'c. 2nd – 8th c. CE',
     typicalMedium: 'Bound parchment codices',
     languageSummary: 'Syriac (Christian Aramaic), Latin, and Jewish Aramaic',
     whatItIs:
-      'As the biblical message spread beyond Hebrew and Greek speakers, communities translated Scripture into their own home tongues: the Syriac Peshitta (“Simple/Clear” version) for Christians across Syria and Mesopotamia, Jerome’s Latin Vulgate for the Roman West, and Aramaic Targums used in Jewish synagogues.',
+      'As the biblical message spread beyond Hebrew and Greek speakers, communities translated Scripture into their own home tongues: the Syriac Peshitta for Christians across Syria and Mesopotamia, Jerome’s Latin Vulgate for the Roman West, and Aramaic Targums used in Jewish synagogues.',
     howPreserved:
-      'Monks in desert monasteries like Wadi al-Natrun in Egypt and scribes across medieval Europe carefully copied these volumes onto sturdy animal-skin parchment. One surviving Syriac Genesis–Exodus book (BL Add. 14,425) even bears a scribe’s handwritten date of 464 CE—making it the oldest dated biblical manuscript in any language.',
+      'Monks in desert monasteries like Wadi al-Natrun in Egypt and scribes across medieval Europe carefully copied these volumes onto sturdy animal-skin parchment, anchored by Syriac MS 5b1 (464 CE) and Codex Amiatinus (c. 700–716 CE).',
     whyItMatters:
       'When an ancient Hebrew word only appears once in the Bible and its meaning became fuzzy over time, these early translators—who lived closer to the biblical world—often preserve how that phrase was understood 1,500+ years ago.',
     funFact:
@@ -247,16 +298,16 @@ export const TRADITION_GUIDES: Record<ManuscriptTradition, TraditionGuide> = {
   nt_papyri: {
     id: 'nt_papyri',
     plainTitle: 'Early New Testament Papyri',
-    subtitle: 'Fragile reed-paper leaves rescued from Egypt’s dry sands',
+    subtitle: 'Landmark papyrus codex collections (Chester Beatty, Bodmer) & Oxyrhynchus / Rylands fragments',
     dateSpan: 'c. 125 – 350 CE',
     typicalMedium: 'Papyrus sheets bound into early notebook-style booklets (codices)',
     languageSummary: 'Koine Greek',
     whatItIs:
-      'Our earliest surviving physical snapshots of the New Testament—copied within just 50 to 200 years of the apostles themselves. They range from credit-card-sized scraps like P52 (a fragment of John 18) to sweeping collections like P46 (most of Paul’s letters) and P66 (almost the entire Gospel of John).',
+      'Our earliest surviving physical snapshots of the New Testament—copied within just 50 to 200 years of the apostles themselves. Rather than one uniform pile, these witnesses divide into landmark multi-book codex caches—the Chester Beatty Papyri (𝔓45, 𝔓46, 𝔓47) and Bodmer Papyri (𝔓66, 𝔓75, 𝔓72)—alongside early desert leaves from Oxyrhynchus and the Rylands collection (𝔓52, 𝔓137, and more).',
     howPreserved:
-      'Papyrus, made by pressing strips of Nile river reeds together, normally rots within decades in damp climates. Fortunately, Christians in Egypt tossed worn-out pages into dry desert trash mounds (especially at Oxyrhynchus) or buried them in arid sand—preserving over 130 New Testament papyri until archaeologists began digging in the 1890s.',
+      'Papyrus, made by pressing strips of Nile river reeds together, normally rots within decades in damp climates. Fortunately, Christians in Egypt tossed worn-out pages into dry desert trash mounds (especially at Oxyrhynchus) or buried sealed codex collections in arid sand—preserving landmark Chester Beatty and Bodmer booklets alongside individual fragments.',
     whyItMatters:
-      'Unlike almost any other book from the ancient world, the New Testament has handwritten copies surviving from just a generation or two after they were written—giving ESV translators extraordinary closeness to the original Greek.',
+      'Unlike almost any other book from the ancient world, the New Testament has handwritten copies surviving from just a generation or two after they were written—from credit-card-sized scraps like 𝔓52 to sweeping codices like 𝔓46 (Paul’s letters) and 𝔓75 (Luke and John)—giving ESV translators extraordinary closeness to the original Greek.',
     funFact:
       'Early Christians were pioneers of the “book” format (codex): while pagan literature and Jewish scrolls were still rolled up, Christians overwhelmingly stitched papyrus sheets together so travelers could flip quickly between passages.',
   },
@@ -293,4 +344,192 @@ export const TRADITION_GUIDES: Record<ManuscriptTradition, TraditionGuide> = {
       'Around the 9th century, scribes switched from slow all-capital letters to a faster connected cursive called “minuscule”—allowing monks to fit an entire New Testament into a portable handheld book.',
   },
 };
+
+export interface TraditionCollection {
+  id: string;
+  tradition: ManuscriptTradition;
+  label: string;
+  shortLabel: string;
+  era: string;
+  summary: string;
+  whyItMatters: string;
+  manuscriptIds: string[];
+}
+
+export const TRADITION_COLLECTIONS: Partial<Record<ManuscriptTradition, TraditionCollection[]>> = {
+  nt_papyri: [
+    {
+      id: 'chester-beatty-nt',
+      tradition: 'nt_papyri',
+      label: 'Chester Beatty Papyri',
+      shortLabel: 'Chester Beatty (𝔓45–47)',
+      era: 'c. 200 – 275 CE',
+      summary:
+        'Landmark 3rd-century Christian papyrus codices acquired in Egypt by Alfred Chester Beatty—combining the four Gospels and Acts (𝔓45), Paul’s collected letters (𝔓46), and Revelation (𝔓47).',
+      whyItMatters:
+        'Proves that multi-book New Testament collections (Gospels + Acts, Pauline corpus) were already circulating together in codex form more than a century before Sinaiticus and Vaticanus.',
+      manuscriptIds: ['p45', 'p46', 'p47'],
+    },
+    {
+      id: 'bodmer-nt',
+      tradition: 'nt_papyri',
+      label: 'Bodmer Papyri',
+      shortLabel: 'Bodmer (𝔓66, 𝔓75, 𝔓72)',
+      era: 'c. 175 – 325 CE',
+      summary:
+        'Extraordinarily well-preserved Egyptian codices from the Dishna/Pabau library—including a near-complete John (𝔓66), Luke–John twin codex (𝔓75), and Jude with 1–2 Peter (𝔓72).',
+      whyItMatters:
+        '𝔓75 closely matches Codex Vaticanus word for word, demonstrating that the crisp Alexandrian text of the 4th-century uncials already existed in Egypt around 200 CE.',
+      manuscriptIds: ['p66', 'p75', 'p72'],
+    },
+    {
+      id: 'oxyrhynchus-rylands-nt',
+      tradition: 'nt_papyri',
+      label: 'Oxyrhynchus & Rylands Fragments',
+      shortLabel: 'Oxyrhynchus & Rylands',
+      era: 'c. 125 – 300 CE',
+      summary:
+        'Early individual leaves and codex scraps recovered from Egyptian town refuse mounds and collections—anchored by Rylands 𝔓52 (John 18) and Oxyrhynchus finds like 𝔓137 (Mark) and 𝔓1 (Matthew).',
+      whyItMatters:
+        'Supplies our earliest chronological anchor points for the New Testament—showing Gospels and Epistles were actively read in provincial Egyptian towns within decades of composition.',
+      manuscriptIds: [
+        'p52',
+        'p98',
+        'p137',
+        'p64-p67',
+        'p32',
+        'p23',
+        'p87',
+        'p1',
+        'p13',
+        'p30',
+        'p133',
+        'p9',
+        'p115',
+      ],
+    },
+  ],
+  septuagint: [
+    {
+      id: 'chester-beatty-ot',
+      tradition: 'septuagint',
+      label: 'Chester Beatty OT Papyri',
+      shortLabel: 'Chester Beatty OT',
+      era: 'c. 150 – 300 CE',
+      summary:
+        'Pre-uncial Greek Old Testament codices from the Chester Beatty biblical collection—preserving Genesis, Numbers–Deuteronomy, Isaiah, and Ezekiel–Daniel–Esther.',
+      whyItMatters:
+        'Gives scholars direct pre-4th-century Christian Greek Old Testament text (including Rahlfs 967 Daniel–Ezekiel, which reveals an older Greek arrangement before Hexaplaric revisions).',
+      manuscriptIds: [
+        'chester-beatty-4-5',
+        'chester-beatty-6',
+        'chester-beatty-7',
+        'chester-beatty-9-10',
+      ],
+    },
+    {
+      id: 'early-lxx-scrolls',
+      tradition: 'septuagint',
+      label: 'Pre-Christian LXX Scrolls',
+      shortLabel: 'Pre-Christian LXX',
+      era: 'c. 150 – 50 BCE',
+      summary:
+        'Rare BCE Jewish Greek fragments from Egypt and Qumran Cave 4—including Rylands 458 (reused in mummy cartonnage), Fouad 266 (writing YHWH in Hebrew square script), and 4QLXXLevᵇ.',
+      whyItMatters:
+        'Confirms the Septuagint existed in pre-Christian Jewish hands and preserves early translators’ rendering of the divine name before later Christian nomina sacra conventions.',
+      manuscriptIds: ['p-rylands-458', '4qlxxlev-b', 'p-fouad-266'],
+    },
+  ],
+  dead_sea_scrolls: [
+    {
+      id: 'qumran-cave-1',
+      tradition: 'dead_sea_scrolls',
+      label: 'Qumran Cave 1 Great Scrolls',
+      shortLabel: 'Cave 1 Scrolls',
+      era: 'c. 125 – 25 BCE',
+      summary:
+        'The monumental 1947 Cave 1 discoveries—featuring the complete 24-foot Great Isaiah Scroll (1QIsaᵃ), the proto-Masoretic Isaiah B scroll (1QIsaᵇ), and the Habakkuk Pesher (1QpHab).',
+      whyItMatters:
+        'Provides continuous multi-column biblical scrolls rather than tiny scraps, confirming 95%+ letter-for-letter stability over a millennium while supplying readings like Isaiah 53:11 (“light”).',
+      manuscriptIds: ['1qisa-a', '1qisa-b', '1qphab'],
+    },
+    {
+      id: 'qumran-caves-4-11',
+      tradition: 'dead_sea_scrolls',
+      label: 'Qumran Caves 4 & 11 Fragments',
+      shortLabel: 'Caves 4 & 11',
+      era: 'c. 250 BCE – 135 CE',
+      summary:
+        'Over thirty biblical scrolls from Qumran Caves 4, 6, 11, and Wadi Murabba’at—spanning Genesis 1:1 (4QGenᵍ), Samuel (4QSamᵃ/ᵇ), Deuteronomy 32:43 (4QDeutᵠ), Psalms (11QPsᵃ), and Minor Prophets.',
+      whyItMatters:
+        'Captures the full diversity of Second Temple Hebrew and Aramaic texts—helping ESV translators restore lines lost by scribal skip in Samuel, Psalms, and Deuteronomy.',
+      manuscriptIds: [
+        '4qgen-g',
+        '4qgen-b',
+        '4qgen-exod-a',
+        '4qexod-lev-f',
+        '11qpaleolev',
+        '4qpaleoexod-m',
+        '4qnum-b',
+        '4qdeut-q',
+        '4qdeut-j',
+        '4qjosh-a',
+        '4qjudg-a',
+        '4qruth-a',
+        '4qsam-a',
+        '4qsam-b',
+        '6qpapkgs',
+        '4qkgs',
+        '4qchr',
+        '4qezra',
+        '4qps-a',
+        '11qps-a',
+        '4qjob-a',
+        '11qtgjob',
+        '4qprov-a',
+        '4qqoh-a',
+        '4qcant-b',
+        '4qjer-b',
+        '4qjer-d',
+        '4qlam',
+        '4qezek-a',
+        '4qdan-a',
+        '4qdan-c',
+        '4qxii-a',
+        '4qxii-b',
+        '4qxii-c',
+        '4qxii-g',
+        'mur-xii',
+      ],
+    },
+  ],
+};
+
+export function getCollectionsForTradition(tradition: ManuscriptTradition): TraditionCollection[] {
+  return TRADITION_COLLECTIONS[tradition] ?? [];
+}
+
+export function getCollectionById(collectionId: string | null | undefined): TraditionCollection | null {
+  if (!collectionId) return null;
+  for (const list of Object.values(TRADITION_COLLECTIONS)) {
+    if (!list) continue;
+    const match = list.find((collection) => collection.id === collectionId);
+    if (match) return match;
+  }
+  return null;
+}
+
+export function getCollectionForManuscript(manuscriptId: string): TraditionCollection | null {
+  const normalized = (manuscriptId || '').trim().toLowerCase();
+  if (!normalized) return null;
+  for (const list of Object.values(TRADITION_COLLECTIONS)) {
+    if (!list) continue;
+    const match = list.find((collection) =>
+      collection.manuscriptIds.some((id) => id.toLowerCase() === normalized)
+    );
+    if (match) return match;
+  }
+  return null;
+}
+
 

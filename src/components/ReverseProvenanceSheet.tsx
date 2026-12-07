@@ -62,6 +62,7 @@ import {
   sortExactHighlightsOldestFirst,
   sortPixelWitnessesOldestFirst,
 } from '../utils/sourcePriority';
+import { getCollectionForManuscript, getTraditionLabel } from '../constants/traditions';
 import '../styles/reverseStack.css';
 import '../styles/reverseProvenance.css';
 
@@ -1721,13 +1722,16 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       }
     }
 
-    let categoryLabel = 'Early Manuscript';
+    const matchedCollection = getCollectionForManuscript(primaryMs.id);
+    let categoryLabel = matchedCollection?.label ?? getTraditionLabel(primaryMs.tradition);
     let buttonLabel = 'About Dead Sea Scrolls';
     let targetSourceId = 'dead-sea-scrolls';
     let variant: 'dss' | 'papyrus' = 'dss';
 
     if (isDeadSeaScrollSource(primaryMs.id, primaryMs.tradition)) {
-      categoryLabel = 'Dead Sea Scrolls';
+      categoryLabel = matchedCollection
+        ? `Dead Sea Scrolls · ${matchedCollection.shortLabel}`
+        : 'Dead Sea Scrolls';
       buttonLabel = 'About Dead Sea Scrolls';
       targetSourceId = 'dead-sea-scrolls';
       variant = 'dss';
@@ -1742,7 +1746,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       targetSourceId = 'dead-sea-scrolls';
       variant = 'dss';
     } else if (primaryMs.tradition === 'nt_papyri') {
-      categoryLabel = 'Early NT Papyri';
+      categoryLabel = matchedCollection?.label ?? 'Early NT Papyri';
       buttonLabel = 'About Early Papyri';
       targetSourceId = INTERMEDIARY_SOURCES_BY_ID['early-papyri']
         ? 'early-papyri'
@@ -1751,10 +1755,24 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
           : 'na28';
       variant = 'papyrus';
     } else if (primaryMs.tradition === 'septuagint') {
-      categoryLabel = 'Septuagint (LXX)';
+      categoryLabel = matchedCollection?.label ?? 'Septuagint (LXX)';
       buttonLabel = 'About Septuagint (LXX)';
       targetSourceId = 'septuagint-lxx';
       variant = 'papyrus';
+    } else if (primaryMs.tradition === 'syriac_peshitta') {
+      categoryLabel = 'Syriac Peshitta';
+      buttonLabel = 'About Syriac Peshitta';
+      targetSourceId = INTERMEDIARY_SOURCES_BY_ID['syriac-peshitta']
+        ? 'syriac-peshitta'
+        : 'bhs';
+      variant = 'dss';
+    } else if (primaryMs.tradition === 'latin_vulgate') {
+      categoryLabel = 'Latin Vulgate';
+      buttonLabel = 'About Latin Vulgate';
+      targetSourceId = INTERMEDIARY_SOURCES_BY_ID['latin-vulgate']
+        ? 'latin-vulgate'
+        : 'bhs';
+      variant = 'dss';
     }
 
     const qumranPhotoPath =

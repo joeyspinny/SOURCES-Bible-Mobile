@@ -3202,7 +3202,7 @@
       "id": "peshitta-5b1",
       "name": "Syriac Peshitta Genesis–Exodus (MS 5b1)",
       "siglum": "5b1 (BL Add. 14,425)",
-      "tradition": "ancient_versions",
+      "tradition": "syriac_peshitta",
       "language": "Classical Syriac",
       "script": "Estrangelo Syriac",
       "dateMinYear": 463,
@@ -3434,7 +3434,7 @@
       "id": "codex-ambrosianus-syriac",
       "name": "Codex Ambrosianus (Syriac Peshitta)",
       "siglum": "7a1 (B.21 Inf.)",
-      "tradition": "ancient_versions",
+      "tradition": "syriac_peshitta",
       "language": "Classical Syriac",
       "script": "Estrangelo Syriac",
       "dateMinYear": 550,
@@ -4853,7 +4853,7 @@
       "id": "codex-amiatinus",
       "name": "Codex Amiatinus",
       "siglum": "Vgᴬ (Cod. Amiatinus 1)",
-      "tradition": "ancient_versions",
+      "tradition": "latin_vulgate",
       "language": "Latin (Vulgate)",
       "script": "Uncial Latin",
       "dateMinYear": 690,
@@ -18879,11 +18879,18 @@
           "notes": "Pre-Samaritan / Samaritan Pentateuch Hebrew readings adopted in ESV notes."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.1,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.05,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.05,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -18923,11 +18930,18 @@
           "description": "Complete Torah tradition preserved in Paleo-Hebrew/Samaritan script."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -20291,11 +20305,18 @@
           "notes": "Pre-Samaritan / Samaritan Pentateuch Hebrew readings adopted in ESV notes."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.1,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.05,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.05,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -20328,11 +20349,18 @@
           "description": "Complete Torah tradition preserved in Paleo-Hebrew/Samaritan script."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -21492,11 +21520,18 @@
           "notes": "Pre-Samaritan / Samaritan Pentateuch Hebrew readings adopted in ESV notes."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.1,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.05,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.05,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -21529,11 +21564,18 @@
           "description": "Complete Torah tradition preserved in Paleo-Hebrew/Samaritan script."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -22378,11 +22420,18 @@
           "notes": "Pre-Samaritan / Samaritan Pentateuch Hebrew readings adopted in ESV notes."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.1,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.05,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.05,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -22422,11 +22471,18 @@
           "description": "Complete Torah tradition preserved in Paleo-Hebrew/Samaritan script."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -23523,11 +23579,18 @@
           "notes": "Pre-Samaritan / Samaritan Pentateuch Hebrew readings adopted in ESV notes."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.1,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.05,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.05,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -23560,11 +23623,18 @@
           "description": "Complete Torah tradition preserved in Paleo-Hebrew/Samaritan script."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -24647,11 +24717,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -24684,11 +24761,18 @@
           "description": "3 DSS manuscripts (4QJosh^a, 4QJosh^b, XJosh) preserve 9.1% of verses."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -25254,7 +25338,7 @@
             "stage": 1,
             "label": "Codex Ambrosianus (Syriac Peshitta) (7a1 (B.21 Inf.))",
             "sublabel": "c. 6th–7th c. CE · Classical Syriac",
-            "tradition": "ancient_versions",
+            "tradition": "syriac_peshitta",
             "manuscriptId": "codex-ambrosianus-syriac",
             "weight": 4.1,
             "detail": "Serves as the diplomatic base manuscript for the modern Leiden critical edition of the Syriac Old Testament and is regularly cited in BHS and ESV footnotes."
@@ -25437,11 +25521,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -25474,11 +25565,18 @@
           "description": "4 DSS manuscripts (1QJudg, 4QJudg^a, 4QJudg^b, XJudg) preserve 8.3% of verses."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -25982,7 +26080,7 @@
             "stage": 1,
             "label": "Codex Ambrosianus (Syriac Peshitta) (7a1 (B.21 Inf.))",
             "sublabel": "c. 6th–7th c. CE · Classical Syriac",
-            "tradition": "ancient_versions",
+            "tradition": "syriac_peshitta",
             "manuscriptId": "codex-ambrosianus-syriac",
             "weight": 4.1,
             "detail": "Serves as the diplomatic base manuscript for the modern Leiden critical edition of the Syriac Old Testament and is regularly cited in BHS and ESV footnotes."
@@ -26158,11 +26256,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -26188,11 +26293,18 @@
           "description": "4 DSS manuscripts (2QRuth^a/b, 4QRuth^a/b) preserve 40 of 85 verses across all 4 chapters."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -26345,7 +26457,7 @@
             "stage": 1,
             "label": "Codex Ambrosianus (Syriac Peshitta) (7a1 (B.21 Inf.))",
             "sublabel": "c. 6th–7th c. CE · Classical Syriac",
-            "tradition": "ancient_versions",
+            "tradition": "syriac_peshitta",
             "manuscriptId": "codex-ambrosianus-syriac",
             "weight": 4.0,
             "detail": "Serves as the diplomatic base manuscript for the modern Leiden critical edition of the Syriac Old Testament and is regularly cited in BHS and ESV footnotes."
@@ -26527,11 +26639,18 @@
           "notes": "Septuagint frequently restores accidentally omitted lines in 1 Samuel (e.g., 1 Sam 10:1, 14:41)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.5,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.3,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -26564,11 +26683,18 @@
           "description": "4 DSS manuscripts (4QSam^a, 4QSam^b c. 250 BCE, 4QSam^c, 1QSam) preserve 315 of 810 verses."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -27490,11 +27616,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.5,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.3,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.2,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -27527,11 +27660,18 @@
           "description": "3 DSS manuscripts (4QSam^a, 4QSam^c, 1QSam) preserve 378 of 695 verses (54.4%)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -28298,11 +28438,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -28335,11 +28482,18 @@
           "description": "3 DSS manuscripts (4QKgs, 5QKgs, 6QpapKgs) preserve 55 of 817 verses (6.7%)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -29037,11 +29191,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -29074,11 +29235,18 @@
           "description": "Only 6QpapKgs preserves 15 verses (2.1%) of 2 Kings (chs. 5–10)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -29659,7 +29827,7 @@
             "stage": 1,
             "label": "Codex Ambrosianus (Syriac Peshitta) (7a1 (B.21 Inf.))",
             "sublabel": "c. 6th–7th c. CE · Classical Syriac",
-            "tradition": "ancient_versions",
+            "tradition": "syriac_peshitta",
             "manuscriptId": "codex-ambrosianus-syriac",
             "weight": 4.0,
             "detail": "Serves as the diplomatic base manuscript for the modern Leiden critical edition of the Syriac Old Testament and is regularly cited in BHS and ESV footnotes."
@@ -29833,11 +30001,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -29870,11 +30045,18 @@
           "description": "0% — No confirmed fragments of 1 Chronicles survive among the Dead Sea Scrolls."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -30510,7 +30692,7 @@
             "stage": 1,
             "label": "Codex Ambrosianus (Syriac Peshitta) (7a1 (B.21 Inf.))",
             "sublabel": "c. 6th–7th c. CE · Classical Syriac",
-            "tradition": "ancient_versions",
+            "tradition": "syriac_peshitta",
             "manuscriptId": "codex-ambrosianus-syriac",
             "weight": 4.1,
             "detail": "Serves as the diplomatic base manuscript for the modern Leiden critical edition of the Syriac Old Testament and is regularly cited in BHS and ESV footnotes."
@@ -30677,11 +30859,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -30714,11 +30903,18 @@
           "description": "Only 4Q118 (4QChr) preserves 4 verses (2 Chr 28:27–29:3; ~0.5% of book)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -31479,7 +31675,7 @@
             "stage": 1,
             "label": "Codex Ambrosianus (Syriac Peshitta) (7a1 (B.21 Inf.))",
             "sublabel": "c. 6th–7th c. CE · Classical Syriac",
-            "tradition": "ancient_versions",
+            "tradition": "syriac_peshitta",
             "manuscriptId": "codex-ambrosianus-syriac",
             "weight": 4.0,
             "detail": "Serves as the diplomatic base manuscript for the modern Leiden critical edition of the Syriac Old Testament and is regularly cited in BHS and ESV footnotes."
@@ -31662,11 +31858,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -31699,11 +31902,18 @@
           "description": "1 DSS manuscript (4Q117 / 4QEzra) preserves 15 verses in Ezra 4–6 (5.4%)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -32140,11 +32350,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -32177,11 +32394,18 @@
           "description": "0% — No confirmed fragments of Nehemiah survive among the Dead Sea Scrolls."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -32500,7 +32724,7 @@
             "stage": 1,
             "label": "Codex Ambrosianus (Syriac Peshitta) (7a1 (B.21 Inf.))",
             "sublabel": "c. 6th–7th c. CE · Classical Syriac",
-            "tradition": "ancient_versions",
+            "tradition": "syriac_peshitta",
             "manuscriptId": "codex-ambrosianus-syriac",
             "weight": 4.1,
             "detail": "Serves as the diplomatic base manuscript for the modern Leiden critical edition of the Syriac Old Testament and is regularly cited in BHS and ESV footnotes."
@@ -32666,11 +32890,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.1,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.05,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.05,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -32696,11 +32927,18 @@
           "description": "0% — Esther is the only major OT book (with Nehemiah & 1 Chr) with zero confirmed DSS manuscripts."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -33148,11 +33386,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.8,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.5,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.3,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -33185,11 +33430,18 @@
           "description": "4 Hebrew DSS MSS (4QJob^a/b, 4QpaleoJob^c, 2QJob) + Aramaic Targum 11QtgJob preserve 5.8% of verses."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -34369,11 +34621,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.4,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.2,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -34406,11 +34665,18 @@
           "description": "41 DSS manuscripts (more than any other book, incl. 11QPs^a, 4QPs^a-x) preserve 1,221 verses (~48.5%)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -37664,11 +37930,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.5,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.3,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.2,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -37701,11 +37974,18 @@
           "description": "2 DSS manuscripts (4QProv^a, 4QProv^b) preserve 46 verses (5.0%)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -38615,11 +38895,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -38652,11 +38939,18 @@
           "description": "2 DSS manuscripts (4QQoh^a c. 175-150 BCE, 4QQoh^b) preserve 39 of 222 verses (17.6%)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -39150,11 +39444,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -39187,11 +39488,18 @@
           "description": "4 DSS manuscripts (4QCant^a-c, 6QCant) preserve 50 of 117 verses (42.7%)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -39610,11 +39918,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -39640,11 +39955,18 @@
           "description": "22 DSS manuscripts including the nearly intact Great Isaiah Scroll (1QIsa^a, ~125 BCE) cover virtually all 66 chapters."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -41474,11 +41796,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -41511,11 +41840,18 @@
           "description": "6 DSS manuscripts (4QJer^a-e, 2QJer); remarkably 4QJer^b & 4QJer^d witness the shorter Hebrew Vorlage behind the LXX!"
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -42906,11 +43242,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -42943,11 +43286,18 @@
           "description": "4 DSS manuscripts (3Q3, 4Q111/4QLam, 5Q6, 5Q7) preserve ~22% of verses."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -43294,11 +43644,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.6,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.4,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.2,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -43331,11 +43688,18 @@
           "description": "6 DSS manuscripts (1QEzek, 3QEzek, 4QEzek^a-c, 11QEzek) + MasEzek preserve ~8% of verses."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -44606,11 +44970,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -44643,11 +45014,18 @@
           "description": "8 DSS manuscripts (1QDan^a/b, 4QDan^a-e, 6QpapDan) preserve 11 of 12 chapters (~35% of verses)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -45161,11 +45539,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.8,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.5,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.3,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -45198,11 +45583,18 @@
           "description": "4QXII^c, 4QXII^d, 4QXII^g, and MurXII preserve ~35% of Hosea."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -45762,11 +46154,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -45799,11 +46198,18 @@
           "description": "4QXII^c, 4QXII^g, and MurXII preserve portions of all 3 chapters (~45%)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -46139,11 +46545,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -46176,11 +46589,18 @@
           "description": "4QXII^c, 4QXII^g, 5QAmos, and MurXII preserve ~38% of Amos."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -46639,11 +47059,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.4,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.2,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -46669,11 +47096,18 @@
           "description": "MurXII (Wadi Murabba'at, ~135 CE) preserves Obad 1–21 fragments (~15%)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -46914,11 +47348,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -46944,11 +47385,18 @@
           "description": "4QXII^a (~150 BCE), 4QXII^f, 4QXII^g, and MurXII preserve ~55% of Jonah."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -47263,11 +47711,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.4,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.2,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -47300,11 +47755,18 @@
           "description": "4QXII^f, 4QXII^g, 1QpMic, 8HevXIIgr, and MurXII preserve ~40% of Micah."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -47714,11 +48176,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.4,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.2,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -47751,11 +48220,18 @@
           "description": "4QpNah (Pesher Nahum), 4QXII^g, 8HevXIIgr, and MurXII cover ~60% of Nahum."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -48081,11 +48557,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -48118,11 +48601,18 @@
           "description": "1QpHab (Pesher Habakkuk) quotes and interprets nearly all of Hab 1–2 (~85% combined with MurXII & 8HevXIIgr)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -48460,11 +48950,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.3,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -48497,11 +48994,18 @@
           "description": "4QXII^b (~150 BCE), 4QXII^c, 4QXII^g, and MurXII preserve ~45% of Zephaniah."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -48839,11 +49343,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.2,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.1,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.1,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -48869,11 +49380,18 @@
           "description": "4QXII^b (~150 BCE), 4QXII^e, and MurXII preserve ~35% of Haggai."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -49137,11 +49655,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.4,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.2,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         },
         {
           "key": "editorial_assumption",
@@ -49174,11 +49699,18 @@
           "description": "4QXII^a (~150 BCE), 4QXII^e, 4QXII^g, 8HevXIIgr, and MurXII preserve ~45%."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -49749,11 +50281,18 @@
           "notes": "Old Greek / Septuagint readings adopted where MT shows scribal corruption or omission."
         },
         {
-          "key": "ancient_versions",
-          "label": "Ancient Versions (Syr / Vg / Tg)",
-          "tradition": "ancient_versions",
-          "percentage": 0.4,
-          "notes": "Syriac Peshitta, Latin Vulgate, and Aramaic Targum witnesses."
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
+          "percentage": 0.2,
+          "notes": "Syriac Peshitta witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 0.2,
+          "notes": "Jerome's Latin Vulgate witness (Codex Amiatinus)."
         }
       ],
       "witnessCoveragePercentages": [
@@ -49779,11 +50318,18 @@
           "description": "4QXII^a (~150 BCE) preserves Mal 2:10–3:24 (chs. 2–4 in English)."
         },
         {
-          "key": "ancient_versions",
-          "label": "Peshitta & Vulgate",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Complete Syriac Peshitta and Latin Vulgate Old Testament witnesses."
+          "description": "Complete Syriac Peshitta Old Testament witness (MS 5b1 and Codex Ambrosianus)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate Old Testament witness translated by Jerome (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -50159,11 +50705,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -51006,11 +51559,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -51623,11 +52183,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -52437,11 +53004,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -53197,11 +53771,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -54077,11 +54658,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -54703,11 +55291,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -55333,11 +55928,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -55883,11 +56485,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -56288,11 +56897,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -56694,11 +57310,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -57056,11 +57679,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -57415,11 +58045,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -57794,11 +58431,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -58096,11 +58740,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -58484,11 +59135,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -58836,11 +59494,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -59142,11 +59807,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -59404,11 +60076,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -59964,11 +60643,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -60337,11 +61023,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -60715,11 +61408,11 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -61051,11 +61744,18 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "syriac_peshitta",
+          "label": "Syriac Peshitta",
+          "tradition": "syriac_peshitta",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Syriac Peshitta New Testament witness (22-book Syriac canon)."
+        },
+        {
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
+          "percentage": 100.0,
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -61427,11 +62127,11 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -61512,7 +62212,7 @@
             "stage": 1,
             "label": "Codex Amiatinus (Vgᴬ (Cod. Amiatinus 1))",
             "sublabel": "c. 700–716 CE · Latin (Vulgate)",
-            "tradition": "ancient_versions",
+            "tradition": "latin_vulgate",
             "manuscriptId": "codex-amiatinus",
             "weight": 2.3,
             "detail": "The oldest surviving complete manuscript of Jerome's Latin Vulgate Bible (OT and NT), foundational for critical Vulgate editions and referenced in ESV textual apparatus."
@@ -61684,11 +62384,11 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -61945,11 +62645,11 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -62239,11 +62939,11 @@
           "description": "Western uncials (Bezae, Claromontanus) and later Byzantine minuscules."
         },
         {
-          "key": "ancient_versions",
-          "label": "Early Versions (Latin/Syriac)",
-          "tradition": "ancient_versions",
+          "key": "latin_vulgate",
+          "label": "Latin Vulgate",
+          "tradition": "latin_vulgate",
           "percentage": 100.0,
-          "description": "Latin Vulgate, Old Latin, Syriac Peshitta, and Coptic versions."
+          "description": "Complete Latin Vulgate New Testament witness (Codex Amiatinus)."
         }
       ],
       "languages": [
@@ -63787,7 +64487,7 @@
           "manuscriptId": "codex-amiatinus",
           "label": "Codex Amiatinus (Vulgate)",
           "siglum": "Cod. Am.",
-          "tradition": "ancient_versions",
+          "tradition": "latin_vulgate",
           "dateDisplay": "c. 700–716 CE",
           "ageYears2026": 1323,
           "originalLanguage": "Latin",
@@ -64202,7 +64902,7 @@
           "manuscriptId": "peshitta-5b1",
           "label": "Syriac Peshitta",
           "siglum": "Syr",
-          "tradition": "ancient_versions",
+          "tradition": "syriac_peshitta",
           "dateDisplay": "464 CE (explicitly dated)",
           "ageYears2026": 1562,
           "originalLanguage": "Syriac",
@@ -67489,7 +68189,7 @@
           "manuscriptId": "codex-amiatinus",
           "label": "Codex Amiatinus (Earliest Complete Vulgate)",
           "siglum": "Cod. Am.",
-          "tradition": "ancient_versions",
+          "tradition": "latin_vulgate",
           "dateDisplay": "c. 700–716 CE",
           "ageYears2026": 1323,
           "originalLanguage": "Latin",
