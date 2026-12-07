@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import {
   INTRO_JOURNEY_STEPS,
-  JOURNEY_GLOSSARY,
-  JOURNEY_SURVIVAL_FACTORS,
-  type JourneyGlossaryKey,
   type JourneyManuscriptCard,
 } from '../data/introJourney';
 import { assetUrl } from '../utils/assetUrl';
@@ -39,9 +36,9 @@ export function IntroJourneyOverlay({
   onClose,
   onContinueToHowToUse,
   onSkip,
-  onInspectCodexFromJourney,
-  onJumpToVerseFromJourney,
-  onExploreAllBooks,
+  onInspectCodexFromJourney: _onInspectCodexFromJourney,
+  onJumpToVerseFromJourney: _onJumpToVerseFromJourney,
+  onExploreAllBooks: _onExploreAllBooks,
 }: IntroJourneyOverlayProps) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const gestureRef = useRef<{
@@ -60,8 +57,6 @@ export function IntroJourneyOverlay({
     swiped: false,
   });
 
-  const [selectedGlossaryKey, setSelectedGlossaryKey] = useState<JourneyGlossaryKey | null>(null);
-  const [selectedSurvivalId, setSelectedSurvivalId] = useState<string | null>(null);
   const [enlargedCard, setEnlargedCard] = useState<JourneyManuscriptCard | null>(null);
 
   const totalSteps = INTRO_JOURNEY_STEPS.length;
@@ -108,14 +103,12 @@ export function IntroJourneyOverlay({
     }
   }, [onClose, onSkip]);
 
-  // Reset inline drawers & scroll position whenever changing stops or reopening
+  // Reset enlarged plate & scroll position whenever changing chapters or reopening
   useEffect(() => {
     if (!isOpen) {
       setEnlargedCard(null);
       return;
     }
-    setSelectedGlossaryKey(null);
-    setSelectedSurvivalId(null);
     setEnlargedCard(null);
     if (bodyRef.current) {
       bodyRef.current.scrollTop = 0;
@@ -259,25 +252,7 @@ export function IntroJourneyOverlay({
     gestureRef.current.pointerId = null;
   }, []);
 
-  const activeGlossaryEntry = useMemo(
-    () => (selectedGlossaryKey ? JOURNEY_GLOSSARY[selectedGlossaryKey] : null),
-    [selectedGlossaryKey],
-  );
-
-  const activeSurvivalFactor = useMemo(
-    () =>
-      selectedSurvivalId
-        ? JOURNEY_SURVIVAL_FACTORS.find((f) => f.id === selectedSurvivalId) ?? null
-        : null,
-    [selectedSurvivalId],
-  );
-
   if (!isOpen || !step) return null;
-
-  const canon = step.canonSnapshot;
-  const canonTotal = canon
-    ? Math.max(1, canon.boundCount + canon.separateCount + canon.unwrittenCount)
-    : 66;
 
   return (
     <section
@@ -343,7 +318,7 @@ export function IntroJourneyOverlay({
         </div>
       </header>
 
-      {/* Scrollable Essay Page with Left/Right Tap & Swipe */}
+      {/* Scrollable Book Essay Page with Left/Right Tap & Swipe */}
       <div
         ref={bodyRef}
         className="ij-body no-scrollbar"
@@ -354,18 +329,21 @@ export function IntroJourneyOverlay({
         onPointerCancel={handleBodyPointerCancel}
       >
         <article key={step.id} className="ij-step-content">
-          {/* Editorial Chapter Header */}
+          {/* Quiet Literary Chapter Header */}
           <header className="ij-hero-block">
-            <p className="ij-kicker">
-              <span>{step.arcLabel}</span>
-              <span aria-hidden="true"> · </span>
-              <span>{step.eraBadge}</span>
+            <p className="ij-chapter-numeral">
+              <span>Chapter {step.romanNumeral}</span>
+              <span className="ij-chapter-sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="ij-chapter-era">{step.eraBadge}</span>
             </p>
             <h2 className="ij-title">{step.title}</h2>
             <p className="ij-subtitle">{step.subtitle}</p>
+            <span className="ij-chapter-rule" aria-hidden="true" />
           </header>
 
-          {/* Essay Prose */}
+          {/* Uninterrupted Essay Prose */}
           <div className="ij-essay">
             {step.essayParagraphs.map((paragraph, idx) => (
               <p key={idx} className="ij-essay-para">
@@ -411,248 +389,17 @@ export function IntroJourneyOverlay({
             </div>
           )}
 
-          {/* Quiet Epigraph / Pull-Quote */}
+          {/* Quiet Editorial Pull-Quote */}
           <blockquote className="ij-pull-quote" data-testid="journey-takeaway">
             {step.takeaway}
           </blockquote>
 
-          {/* Flattened 66-Book Canon Snapshot Marginalia */}
-          {canon && (
-            <section className="ij-marginalia" data-testid="journey-canon-snapshot">
-              <div className="ij-marginalia-head">
-                <span className="ij-marginalia-kicker">66-Book Canon</span>
-                <span className="ij-marginalia-sub">{canon.label}</span>
-              </div>
-
-              <div
-                className="ij-canon-bar"
-                role="img"
-                aria-label={`${canon.boundCount} books bound, ${canon.separateCount} on separate scrolls, ${canon.unwrittenCount} not yet written out of 66`}
-              >
-                {canon.boundCount > 0 && (
-                  <div
-                    className="ij-canon-seg ij-canon-seg--bound"
-                    style={{ width: `${(canon.boundCount / canonTotal) * 100}%` }}
-                  />
-                )}
-                {canon.separateCount > 0 && (
-                  <div
-                    className="ij-canon-seg ij-canon-seg--separate"
-                    style={{ width: `${(canon.separateCount / canonTotal) * 100}%` }}
-                  />
-                )}
-                {canon.unwrittenCount > 0 && (
-                  <div
-                    className="ij-canon-seg ij-canon-seg--unwritten"
-                    style={{ width: `${(canon.unwrittenCount / canonTotal) * 100}%` }}
-                  />
-                )}
-              </div>
-
-              <p className="ij-canon-legend">
-                <span className="ij-canon-legend-item">
-                  <span className="ij-canon-dot ij-canon-dot--bound" />
-                  <span>Bound {canon.boundCount}</span>
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="ij-canon-legend-item">
-                  <span className="ij-canon-dot ij-canon-dot--separate" />
-                  <span>Separate {canon.separateCount}</span>
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="ij-canon-legend-item">
-                  <span className="ij-canon-dot ij-canon-dot--unwritten" />
-                  <span>Unwritten {canon.unwrittenCount}</span>
-                </span>
-              </p>
-
-              <p className="ij-marginalia-note">{canon.note}</p>
-            </section>
-          )}
-
-          {/* Flattened 4 Forces of Survival (Stop 7) */}
-          {step.survivalFactors && (
-            <section className="ij-marginalia" data-testid="journey-survival-section">
-              <div className="ij-marginalia-head">
-                <span className="ij-marginalia-kicker">Four Forces of Survival</span>
-                <span className="ij-marginalia-sub">Tap any line to read</span>
-              </div>
-
-              <div className="ij-editorial-list">
-                {JOURNEY_SURVIVAL_FACTORS.map((factor) => {
-                  const isSelected = selectedSurvivalId === factor.id;
-                  return (
-                    <div key={factor.id} className="ij-editorial-row">
-                      <button
-                        type="button"
-                        className={`ij-editorial-trigger${
-                          isSelected ? ' ij-editorial-trigger--active' : ''
-                        }`}
-                        data-testid={`journey-survival-factor-${factor.id}`}
-                        aria-expanded={isSelected}
-                        onClick={() => {
-                          void hapticSelection();
-                          setSelectedSurvivalId((prev) => (prev === factor.id ? null : factor.id));
-                        }}
-                      >
-                        <span className="ij-editorial-title">{factor.title}</span>
-                        <span className="ij-editorial-meta">{factor.regionExample}</span>
-                      </button>
-                      {isSelected && activeSurvivalFactor?.id === factor.id && (
-                        <p
-                          className="ij-editorial-detail"
-                          data-testid="journey-survival-detail"
-                          data-journey-interactive="true"
-                        >
-                          {factor.explanation}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {/* Flattened English Translation Lineage (Stop 9) */}
-          {step.translationChain && step.translationChain.length > 0 && (
-            <section className="ij-marginalia" data-testid="journey-translation-timeline">
-              <div className="ij-marginalia-head">
-                <span className="ij-marginalia-kicker">English Translation Lineage</span>
-                <span className="ij-marginalia-sub">1526 to Present</span>
-              </div>
-
-              <dl className="ij-chronology">
-                {step.translationChain.map((item) => (
-                  <div key={`${item.year}-${item.name}`} className="ij-chronology-row">
-                    <dt className="ij-chronology-year">{item.year}</dt>
-                    <dd className="ij-chronology-body">
-                      <span className="ij-chronology-name">{item.name}</span>
-                      <span className="ij-chronology-note">{item.note}</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
-
-          {/* Flattened Inline Glossary Footnotes */}
-          {step.glossaryTerms && step.glossaryTerms.length > 0 && (
-            <section className="ij-marginalia" data-testid="journey-glossary-section">
-              <div className="ij-footnote-bar">
-                <span className="ij-footnote-label">Terms:</span>
-                <span className="ij-footnote-links">
-                  {step.glossaryTerms.map((termKey, idx) => {
-                    const entry = JOURNEY_GLOSSARY[termKey];
-                    if (!entry) return null;
-                    const isActive = selectedGlossaryKey === termKey;
-                    return (
-                      <span key={termKey} className="ij-footnote-item">
-                        {idx > 0 && (
-                          <span className="ij-footnote-sep" aria-hidden="true">
-                            ·
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          className={`ij-footnote-link${
-                            isActive ? ' ij-footnote-link--active' : ''
-                          }`}
-                          data-testid={`journey-glossary-chip-${termKey}`}
-                          aria-expanded={isActive}
-                          onClick={() => {
-                            void hapticSelection();
-                            setSelectedGlossaryKey((prev) => (prev === termKey ? null : termKey));
-                          }}
-                        >
-                          {entry.shortLabel}
-                        </button>
-                      </span>
-                    );
-                  })}
-                </span>
-              </div>
-
-              {activeGlossaryEntry && (
-                <div
-                  className="ij-footnote-detail"
-                  data-testid="journey-glossary-detail"
-                  data-journey-interactive="true"
-                >
-                  <div className="ij-footnote-detail-head">
-                    <span className="ij-footnote-term">{activeGlossaryEntry.term}</span>
-                    <button
-                      type="button"
-                      className="ij-footnote-dismiss"
-                      aria-label="Close term note"
-                      onClick={() => setSelectedGlossaryKey(null)}
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                  <p className="ij-footnote-def">{activeGlossaryEntry.plainDefinition}</p>
-                  <p className="ij-footnote-why">{activeGlossaryEntry.whyItMatters}</p>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* Clean Inline Text Links for Codex & Verse Jumps */}
-          {(step.codexJumps?.length || step.verseJumps?.length || step.showExploreAllCta) && (
-            <nav className="ij-links-section" aria-label="Related manuscripts and verses">
-              {step.codexJumps?.map((jump) => (
-                <button
-                  key={jump.sourceId}
-                  type="button"
-                  className="ij-inline-jump"
-                  data-testid={`journey-codex-jump-${jump.sourceId}`}
-                  onClick={() => {
-                    void hapticLight();
-                    onInspectCodexFromJourney(jump.sourceId, clampedIndex);
-                  }}
-                >
-                  <span className="ij-inline-jump-copy">
-                    <span className="ij-inline-jump-label">{jump.label}</span>
-                    <span className="ij-inline-jump-meta">{jump.dateDisplay}</span>
-                  </span>
-                  <ArrowRight size={14} className="ij-inline-jump-arrow" aria-hidden="true" />
-                </button>
-              ))}
-
-              {step.verseJumps?.map((jump) => (
-                <button
-                  key={`${jump.bookId}-${jump.chapter}-${jump.verse}`}
-                  type="button"
-                  className="ij-inline-jump ij-inline-jump--verse"
-                  data-testid={`journey-verse-jump-${jump.bookId}-${jump.chapter}-${jump.verse}`}
-                  onClick={() => {
-                    void hapticLight();
-                    onJumpToVerseFromJourney(jump.bookId, jump.chapter, jump.verse);
-                  }}
-                >
-                  <span className="ij-inline-jump-copy">
-                    <span className="ij-inline-jump-label">{jump.label}</span>
-                    <span className="ij-inline-jump-meta">{jump.sublabel}</span>
-                  </span>
-                  <ArrowRight size={14} className="ij-inline-jump-arrow" aria-hidden="true" />
-                </button>
-              ))}
-
-              {step.showExploreAllCta && onExploreAllBooks && (
-                <button
-                  type="button"
-                  className="ij-explore-all-btn"
-                  data-testid="journey-explore-all-btn"
-                  onClick={() => {
-                    void hapticLight();
-                    onExploreAllBooks();
-                  }}
-                >
-                  <span>Explore All 66 Scrolls</span>
-                  <ArrowRight size={15} aria-hidden="true" />
-                </button>
-              )}
-            </nav>
+          {/* Closing Warm Feedback Note (Final Chapter Only, Woven Prose) */}
+          {step.feedbackNote && (
+            <p className="ij-essay-para ij-feedback-line" data-testid="journey-feedback-note">
+              As you explore, tap the <strong>Feedback</strong> button in the corner on any screen
+              to circle anything on the page and send a voice or text note straight to the maker.
+            </p>
           )}
 
           {/* Subtle First-Page Tap Micro-Cue */}

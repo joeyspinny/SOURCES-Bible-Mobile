@@ -1,6 +1,6 @@
 /* ==========================================================================
-   IntroJourneyOverlay — Literary Museum-Essay Reader
-   "How We Got the Bible" — Flattened Editorial Pages + Story Tap Navigation
+   IntroJourneyOverlay — Continuous Literary Book-Essay Reader
+   "How We Got the Bible" — Uninterrupted Prose + Archival Plates
    ========================================================================== */
 
 .ij-overlay {
@@ -39,17 +39,6 @@
   }
 }
 
-@keyframes ijNoteReveal {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes ijMicroCueSoftFade {
   0% {
     opacity: 0;
@@ -66,7 +55,7 @@
 }
 
 /* ==========================================================================
-   Minimal Story Header: Segmented Progress Bar + Quiet Counter & Close
+   Minimal Story Header: Segmented Progress Bar + Quiet Counter & Skip
    ========================================================================== */
 
 .ij-header {
@@ -220,7 +209,7 @@
 }
 
 /* ==========================================================================
-   Scrollable Essay Body (Generous Page Margins + Tap Navigation Surface)
+   Scrollable Book Body (Generous Page Margins + Tap Navigation Surface)
    ========================================================================== */
 
 .ij-body {
@@ -231,7 +220,7 @@
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
   cursor: pointer;
-  padding: 20px calc(var(--safe-right) + 24px) 28px calc(var(--safe-left) + 24px);
+  padding: 24px calc(var(--safe-right) + 24px) 32px calc(var(--safe-left) + 24px);
 }
 
 .ij-step-content {
@@ -243,23 +232,31 @@
   animation: ijPageReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Chapter Heading */
+/* Quiet Literary Chapter Heading */
 .ij-hero-block {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.ij-kicker {
+.ij-chapter-numeral {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgba(232, 194, 126, 0.78);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: Georgia, 'Cormorant Garamond', serif;
+  font-size: 12.5px;
+  font-style: italic;
+  letter-spacing: 0.05em;
+  color: rgba(232, 194, 126, 0.84);
+}
+
+.ij-chapter-sep {
+  opacity: 0.45;
+}
+
+.ij-chapter-era {
+  color: rgba(239, 232, 220, 0.56);
 }
 
 .ij-title {
@@ -281,23 +278,40 @@
   color: rgba(239, 232, 220, 0.64);
 }
 
+.ij-chapter-rule {
+  display: block;
+  width: 40px;
+  height: 1px;
+  margin-top: 6px;
+  background: rgba(232, 194, 126, 0.42);
+}
+
 /* ==========================================================================
-   Essay Prose & Quiet Epigraph Pull-Quote
+   Continuous Essay Prose & Subtle Editorial Pull-Quote
    ========================================================================== */
 
 .ij-essay {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 17px;
 }
 
 .ij-essay-para {
   margin: 0;
   font-family: Georgia, 'Cormorant Garamond', 'Times New Roman', serif;
   font-size: 16.5px;
-  line-height: 1.72;
-  color: rgba(242, 236, 224, 0.89);
+  line-height: 1.74;
+  color: rgba(242, 236, 224, 0.9);
   letter-spacing: 0.003em;
+}
+
+.ij-feedback-line {
+  color: rgba(242, 236, 224, 0.84);
+}
+
+.ij-feedback-line strong {
+  font-weight: 600;
+  color: #f3d79e;
 }
 
 .ij-pull-quote {
@@ -319,7 +333,7 @@
   display: grid;
   grid-template-columns: 1fr;
   gap: 16px;
-  margin: 2px 0;
+  margin: 4px 0;
 }
 
 .ij-plates--pair {
@@ -391,428 +405,6 @@
 
 .ij-plate-desc {
   font-style: italic;
-}
-
-/* ==========================================================================
-   Flattened Marginalia: Canon Snapshot, Survival Index, Chronology, Terms
-   ========================================================================== */
-
-.ij-marginalia {
-  padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.ij-marginalia-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.ij-marginalia-kicker {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgba(232, 194, 126, 0.8);
-}
-
-.ij-marginalia-sub {
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-style: italic;
-  font-size: 12px;
-  color: rgba(239, 232, 220, 0.5);
-}
-
-.ij-marginalia-note {
-  margin: 0;
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-style: italic;
-  font-size: 13px;
-  line-height: 1.55;
-  color: rgba(239, 232, 220, 0.62);
-}
-
-/* Flattened 66-Book Canon Hairline Bar */
-.ij-canon-bar {
-  display: flex;
-  width: 100%;
-  height: 3px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.ij-canon-seg {
-  height: 100%;
-  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.ij-canon-seg--bound {
-  background: #e2b86d;
-}
-
-.ij-canon-seg--separate {
-  background: #7ab6cc;
-}
-
-.ij-canon-seg--unwritten {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.ij-canon-legend {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: rgba(239, 232, 220, 0.66);
-}
-
-.ij-canon-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.ij-canon-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.ij-canon-dot--bound {
-  background: #e2b86d;
-}
-
-.ij-canon-dot--separate {
-  background: #7ab6cc;
-}
-
-.ij-canon-dot--unwritten {
-  background: rgba(255, 255, 255, 0.28);
-}
-
-/* Flattened 4-Factor Survival Editorial Index (Stop 7) */
-.ij-editorial-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.ij-editorial-row {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.ij-editorial-row:last-child {
-  border-bottom: 0;
-}
-
-.ij-editorial-trigger {
-  width: 100%;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-}
-
-.ij-editorial-title {
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 15.5px;
-  color: rgba(245, 238, 226, 0.9);
-  transition: color 150ms ease;
-}
-
-.ij-editorial-trigger--active .ij-editorial-title,
-.ij-editorial-trigger:hover .ij-editorial-title {
-  color: #e8c27e;
-}
-
-.ij-editorial-meta {
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-style: italic;
-  font-size: 12.5px;
-  color: rgba(239, 232, 220, 0.5);
-  text-align: right;
-}
-
-.ij-editorial-detail {
-  margin: 0 0 12px;
-  padding-left: 14px;
-  border-left: 1px solid rgba(232, 194, 126, 0.36);
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 14.5px;
-  line-height: 1.65;
-  color: rgba(239, 232, 220, 0.78);
-  animation: ijNoteReveal 170ms ease-out both;
-}
-
-/* Flattened English Translation Lineage (Stop 9) */
-.ij-chronology {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.ij-chronology-row {
-  display: grid;
-  grid-template-columns: 54px 1fr;
-  gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.ij-chronology-row:last-child {
-  border-bottom: 0;
-}
-
-.ij-chronology-year {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: rgba(232, 194, 126, 0.84);
-  padding-top: 2px;
-}
-
-.ij-chronology-body {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ij-chronology-name {
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 15px;
-  color: #f6efe2;
-}
-
-.ij-chronology-note {
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: rgba(239, 232, 220, 0.66);
-}
-
-/* Flattened Inline Glossary Footnotes */
-.ij-footnote-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 13.5px;
-  line-height: 1.6;
-}
-
-.ij-footnote-label {
-  font-style: italic;
-  color: rgba(239, 232, 220, 0.48);
-}
-
-.ij-footnote-links {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 6px;
-}
-
-.ij-footnote-item {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-.ij-footnote-sep {
-  color: rgba(239, 232, 220, 0.28);
-}
-
-.ij-footnote-link {
-  padding: 2px 0;
-  border: 0;
-  border-bottom: 1px dotted rgba(232, 194, 126, 0.44);
-  background: transparent;
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 13.5px;
-  color: rgba(238, 209, 155, 0.88);
-  cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease;
-}
-
-.ij-footnote-link:hover,
-.ij-footnote-link--active {
-  color: #f9e3b4;
-  border-bottom-style: solid;
-  border-bottom-color: #e8c27e;
-}
-
-.ij-footnote-detail {
-  padding: 10px 0 4px 14px;
-  border-left: 1px solid rgba(232, 194, 126, 0.36);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  animation: ijNoteReveal 170ms ease-out both;
-}
-
-.ij-footnote-detail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.ij-footnote-term {
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 15px;
-  font-weight: 600;
-  color: #e8c27e;
-}
-
-.ij-footnote-dismiss {
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: rgba(239, 232, 220, 0.5);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.ij-footnote-def {
-  margin: 0;
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 14px;
-  line-height: 1.6;
-  color: rgba(239, 232, 220, 0.86);
-}
-
-.ij-footnote-why {
-  margin: 0;
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-style: italic;
-  font-size: 13px;
-  line-height: 1.55;
-  color: rgba(232, 194, 126, 0.8);
-}
-
-/* ==========================================================================
-   Clean Inline Text Links for Codex & Verse Jumps
-   ========================================================================== */
-
-.ij-links-section {
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  flex-direction: column;
-}
-
-.ij-inline-jump {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
-  border: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  color: #e8c27e;
-  transition: color 150ms ease, opacity 150ms ease;
-}
-
-.ij-inline-jump:last-child {
-  border-bottom: 0;
-}
-
-.ij-inline-jump:hover {
-  color: #f9e4b7;
-}
-
-.ij-inline-jump:active {
-  opacity: 0.7;
-}
-
-.ij-inline-jump--verse {
-  color: #b7dceb;
-}
-
-.ij-inline-jump--verse:hover {
-  color: #ddf2fa;
-}
-
-.ij-inline-jump-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.ij-inline-jump-label {
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 15px;
-  line-height: 1.35;
-  text-decoration: underline;
-  text-decoration-color: rgba(232, 194, 126, 0.35);
-  text-underline-offset: 3px;
-}
-
-.ij-inline-jump--verse .ij-inline-jump-label {
-  text-decoration-color: rgba(183, 220, 235, 0.35);
-}
-
-.ij-inline-jump-meta {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: rgba(239, 232, 220, 0.48);
-}
-
-.ij-inline-jump-arrow {
-  flex-shrink: 0;
-  opacity: 0.8;
-}
-
-.ij-explore-all-btn {
-  margin-top: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 46px;
-  padding: 11px 18px;
-  border-radius: 4px;
-  border: 1px solid rgba(232, 194, 126, 0.42);
-  background: rgba(232, 194, 126, 0.08);
-  color: #f4e6cb;
-  font-family: Georgia, 'Cormorant Garamond', serif;
-  font-size: 15px;
-  letter-spacing: 0.015em;
-  cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
-}
-
-.ij-explore-all-btn:hover {
-  border-color: rgba(232, 194, 126, 0.72);
-  background: rgba(232, 194, 126, 0.14);
-}
-
-.ij-explore-all-btn:active {
-  opacity: 0.8;
 }
 
 /* First-Page Tap Micro-Cue */

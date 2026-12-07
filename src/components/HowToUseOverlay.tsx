@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
-import { ArrowLeft, ArrowRight, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MessageSquarePlus, Mic, RotateCcw } from 'lucide-react';
 import { assetUrl } from '../utils/assetUrl';
 import { hapticLight, hapticSelection } from '../utils/haptics';
 import {
@@ -68,6 +68,13 @@ const HOW_TO_USE_SLIDES: HowToUseSlideMeta[] = [
     title: 'Zoom Out Back Home',
     gestureTag: 'Pinch In ×2',
     caption: 'Pinch out to dive deeper; pinch in to roll up and return home.',
+  },
+  {
+    id: 'share-feedback',
+    number: 7,
+    title: 'Share Feedback Anytime',
+    gestureTag: 'Tap Feedback',
+    caption: 'Tap the Feedback icon in the corner on any screen to circle anything and leave a voice or text note.',
   },
 ];
 
@@ -315,7 +322,7 @@ export function HowToUseOverlay({
       data-slide-number={slide.number}
       data-slide-id={slide.id}
     >
-      {/* Top Bar: 6-Segment Progress Bar + Counter + Skip */}
+      {/* Top Bar: 7-Segment Progress Bar + Counter + Skip */}
       <header className="htu-header">
         <div
           className="htu-progress-bar"
@@ -666,6 +673,75 @@ export function HowToUseOverlay({
                 <div className="htu-finger-pair htu-s6-fingers" data-testid="howto-finger-pair" aria-hidden="true">
                   <span className="htu-finger htu-s6-finger-a" />
                   <span className="htu-finger htu-s6-finger-b" />
+                </div>
+              </div>
+            )}
+
+            {/* SLIDE 7: Share Feedback Anytime */}
+            {clampedIndex === 6 && (
+              <div className="htu-s7">
+                {/* Miniature App Screen with Floating Corner Feedback Button */}
+                <div className="htu-s7-screen" aria-hidden="true">
+                  <div className="htu-s7-screen-head">
+                    <span className="htu-s7-screen-title">SOURCES · ISAIAH 53</span>
+                    <div className="htu-s7-fb-btn">
+                      <MessageSquarePlus size={14} strokeWidth={1.9} />
+                      <span className="htu-s7-fb-ripple" />
+                    </div>
+                  </div>
+
+                  <div className="htu-s7-screen-scroll">
+                    <span className="htu-s7-line htu-s7-line--short" />
+                    <span className="htu-s7-line" />
+                    <span className="htu-s7-line htu-s7-line--gold" />
+                    <span className="htu-s7-line htu-s7-line--mid" />
+                  </div>
+                </div>
+
+                {/* Mini Annotated Feedback Studio Opening with Golden Circle + Mic/Text Bar */}
+                <div className="htu-s7-studio" aria-hidden="true">
+                  <div className="htu-s7-studio-head">
+                    <span className="htu-s7-studio-title">Send Feedback</span>
+                    <span className="htu-s7-ink-dots">
+                      <span className="htu-s7-ink-dot htu-s7-ink-dot--red" />
+                      <span className="htu-s7-ink-dot htu-s7-ink-dot--gold" />
+                      <span className="htu-s7-ink-dot htu-s7-ink-dot--cyan" />
+                    </span>
+                  </div>
+
+                  <div className="htu-s7-canvas">
+                    <div className="htu-s7-shot-card">
+                      <span className="htu-s7-shot-kicker">Isaiah 53:11 · 1QIsaᵃ</span>
+                      <span className="htu-s7-shot-verse">
+                        Out of the anguish of his soul he shall see <em>light</em>…
+                      </span>
+                    </div>
+
+                    <svg
+                      className="htu-s7-circle-svg"
+                      viewBox="0 0 200 72"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        className="htu-s7-circle-path"
+                        d="M 28 37 C 28 14, 172 13, 173 36 C 174 59, 30 61, 28 37"
+                        pathLength={100}
+                      />
+                    </svg>
+                  </div>
+
+                  <div className="htu-s7-compose-row">
+                    <span className="htu-s7-voice-pill">
+                      <Mic size={10} strokeWidth={2.1} />
+                      <span>Voice</span>
+                    </span>
+                    <span className="htu-s7-note-pill">Add a note…</span>
+                  </div>
+                </div>
+
+                <div className="htu-finger-single htu-s7-finger" data-testid="howto-finger-single" aria-hidden="true">
+                  <span className="htu-finger" />
                 </div>
               </div>
             )}
