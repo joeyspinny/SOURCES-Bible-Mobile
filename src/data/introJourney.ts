@@ -64,7 +64,7 @@ export interface IntroJourneyStep {
   eraBadge: string;
   title: string;
   subtitle: string;
-  biteSizedPoints: string[];
+  essayParagraphs: string[];
   takeaway: string;
   manuscriptCards?: JourneyManuscriptCard[];
   canonSnapshot?: JourneyCanonSnapshot;
@@ -249,14 +249,14 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     arcLabel: '1. Origins',
     eraBadge: 'c. 1200 BCE–100 CE',
     title: 'A Library, Not One Book',
-    subtitle: '66 books, 3 languages, and 1,500 years of hand-copied Scripture',
-    biteSizedPoints: [
-      'The Bible began as a 66-book library written over ~1,500 years by dozens of authors in Biblical Hebrew, Aramaic, and everyday Koine Greek.',
-      'Prophets and apostles wrote on perishable papyrus and animal skin, so none of the original handwritten pages (autographs) survive today.',
-      'Instead, Scripture endures through thousands of ancient hand-copies—far more than any other work from antiquity—letting scholars trace every verse back to ancient ink.',
+    subtitle: 'Sixty-six books, three ancient tongues, and fifteen centuries of ink',
+    essayParagraphs: [
+      'Before it was ever bound inside a single leather cover, the Bible was a small library—sixty-six distinct works composed across fifteen hundred years by prophets, poets, chroniclers, and apostles writing in Hebrew, Aramaic, and everyday Koine Greek.',
+      'None of their original manuscripts survive. Written on brittle Nile papyrus and cured animal skin, those first pages passed from hand to hand until the ink faded and the fibers wore thin.',
+      'Yet no work from the ancient Mediterranean endures in anything like its abundance. Across desert caves, monastery vaults, and Egyptian sands, thousands of early hand-copies allow us to trace the text back toward its earliest ink.',
     ],
     takeaway:
-      'No original page survives—yet thousands of ancient scrolls and codices preserve the Bible better than any other book from antiquity.',
+      'Every original page has turned to dust—yet thousands of ancient scrolls and codices preserve Scripture better than any other book from antiquity.',
     glossaryTerms: ['scroll', 'codex', 'papyrus'],
   },
   {
@@ -267,13 +267,13 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     eraBadge: 'c. 1200–100 BCE',
     title: 'Scrolls & Silver in the Ancient World',
     subtitle: 'Before any bound Bible existed, each book traveled on its own scroll',
-    biteSizedPoints: [
-      'In ancient Jerusalem, nobody carried a single book called “the Bible.” Isaiah, Psalms, and Deuteronomy each unrolled separately as 10-to-25-foot leather or papyrus scrolls.',
-      'Our oldest surviving words of Scripture aren’t on paper at all: they were scratched onto two tiny silver amulets worn around the neck around 600 BCE.',
-      'Unrolled in 1979 from a tomb at Ketef Hinnom in Jerusalem, those silver strips preserve the Priestly Blessing of Numbers 6:24–26—400 years before the Dead Sea Scrolls.',
+    essayParagraphs: [
+      'In ancient Jerusalem, no one carried a single volume called “the Bible.” Isaiah, Psalms, and Deuteronomy each lived apart—stitched sheets of leather or papyrus wound around wooden rods, unrolled ten to twenty-five feet across a reader’s knees.',
+      'Stranger still, our oldest surviving words of Scripture are not written on parchment at all. Around 600 BCE, a Jerusalem craftsman scratched them with a fine stylus onto two tiny strips of pure silver, rolled narrow enough to be worn around the neck as amulets.',
+      'Carefully unrolled in 1979 from a limestone tomb at Ketef Hinnom, those silver strips preserve the Priestly Blessing of Numbers 6:24–26—four hundred years older than the Dead Sea Scrolls.',
     ],
     takeaway:
-      'Long before bound books existed, God’s Word lived on individual scrolls—and even tiny engraved silver amulets.',
+      'Long before bound pages existed, the words of Scripture lived on separate scrolls—and on two whisper-thin strips of engraved silver.',
     manuscriptCards: [
       {
         manuscriptId: 'ketef-hinnom',
@@ -309,14 +309,14 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     arcLabel: '1. Origins',
     eraBadge: 'c. 250 BCE–70 CE',
     title: 'The Dead Sea Scrolls Breakthrough',
-    subtitle: 'Clay jars in eleven desert caves leaped our Hebrew evidence back 1,000 years',
-    biteSizedPoints: [
-      'In 1947, Bedouin shepherds tossed a stone into a cliffside cave near Qumran and heard pottery shatter—uncovering a 2,000-year-old Jewish library hidden before Rome’s siege.',
-      'Caves 1–11 yielded over 225 biblical scrolls covering every Old Testament book except Esther (and Nehemiah), including a complete 24-foot Great Isaiah Scroll.',
-      'Comparing Qumran with medieval Hebrew Bibles proved astonishing stability across a full millennium—while recovering older readings like the word “light” in Isaiah 53:11.',
+    subtitle: 'Clay jars in eleven limestone caves carried our Hebrew text a thousand years backward',
+    essayParagraphs: [
+      'In 1947, a Bedouin shepherd tossed a stone into a cliffside cave overlooking the Dead Sea and heard pottery shatter in the dark. Inside tall linen-sealed jars lay a two-thousand-year-old Jewish library, hidden before Roman legions laid siege to Jerusalem.',
+      'Over the next decade, eleven caves near Qumran yielded more than two hundred and twenty-five biblical scrolls—every Old Testament book except Esther and Nehemiah, led by the complete twenty-four-foot Great Isaiah Scroll.',
+      'When scholars placed those scrolls beside medieval Hebrew Bibles, the stability across a full millennium was unmistakable—while quiet older readings, such as the word “light” in Isaiah 53:11, stepped back into view.',
     ],
     takeaway:
-      'Rediscovered in 1947, the Dead Sea Scrolls pushed our oldest Hebrew Old Testament manuscripts back by a full 1,000 years.',
+      'Rediscovered in 1947, the Qumran caves pushed our oldest Hebrew Old Testament manuscripts back by a full thousand years.',
     manuscriptCards: [
       {
         manuscriptId: '1qisa-a',
@@ -368,10 +368,10 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     eraBadge: 'c. 100–300 CE',
     title: 'Early Greek Translations & NT Papyri',
     subtitle: 'The Septuagint Old Testament and papyrus Gospels within decades of the Apostles',
-    biteSizedPoints: [
-      'Begun around 250 BCE in Alexandria, the Septuagint (LXX) translated the Hebrew Scriptures into everyday Koine Greek—becoming the Old Testament quoted most often by Jesus and the Apostles.',
-      'Early Christians rapidly adopted folded papyrus booklets (codices) so congregations could carry multi-book clusters—like Four Gospels or Paul’s Letters—and flip straight to a passage.',
-      'Dry Egyptian sands preserved over 120 early papyri, including 𝔓52 (John 18, c. 125 CE) and 𝔓66 (nearly all of John, c. 200 CE), copied within living memory of the Apostles.',
+    essayParagraphs: [
+      'As Jewish communities settled across the Greek-speaking Mediterranean, scholars in Alexandria began translating the Hebrew Scriptures into Koine Greek around 250 BCE. Known as the Septuagint, this Greek Old Testament became the Scripture quoted most often by Jesus and the Apostles.',
+      'Early Christians soon embraced a quiet revolution in bookmaking: the codex. Folding sheets of papyrus down the center and stitching the spine allowed congregations to carry four Gospels or Paul’s letters together and turn directly to any passage.',
+      'Dry Egyptian sands preserved more than a hundred and twenty of these fragile papyri—including 𝔓52, a palm-sized scrap of John 18 copied around 125 CE, and 𝔓66, an almost complete Gospel of John from roughly 200 CE, scarcely a lifetime after the Apostles.',
     ],
     takeaway:
       'Egyptian papyri bring us within decades of the New Testament authors—centuries closer than any other ancient biography.',
@@ -426,13 +426,13 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     eraBadge: 'c. 325–450 CE',
     title: 'Why the Great Codices Changed Everything',
     subtitle: 'From separate scrolls to monumental whole-Bible parchment volumes',
-    biteSizedPoints: [
-      'Once Christianity became legal in the Roman Empire, wealthy scriptoria could finally bind the entire Greek Old and New Testaments inside one grand parchment codex (a “pandect”).',
-      'Each massive 30-pound lectern Bible required hundreds of fine calf and sheep skins and teams of master scribes writing neat Greek capitals (uncials).',
-      'Codex Sinaiticus (c. 350 CE—the oldest complete New Testament) and Codex Vaticanus (c. 325–350 CE) remain the twin 4th-century pillars anchoring modern Bibles.',
+    essayParagraphs: [
+      'Once Christianity became legal in the Roman Empire, wealthy scriptoria could finally attempt something never seen before: binding the entire Greek Old and New Testaments inside one grand parchment pandect.',
+      'Each massive thirty-pound lectern Bible demanded hundreds of fine calf and sheep skins, scraped luminous and ruled by hand before teams of master scribes inked disciplined columns of Greek capitals.',
+      'Two survivors from that fourth-century dawn—Codex Sinaiticus, the oldest complete New Testament in existence, and Codex Vaticanus, its twin preserved in Rome—still anchor modern Bibles today.',
     ],
     takeaway:
-      'For the first time in history, all 66 books stood together inside a single bound cover—creating the direct ancestor of your Bible.',
+      'For the first time in history, all sixty-six books stood together inside a single bound cover—creating the direct ancestor of your Bible.',
     manuscriptCards: [
       {
         manuscriptId: 'codex-sinaiticus',
@@ -479,14 +479,14 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     arcLabel: '2. The Great Codices',
     eraBadge: 'c. 600–1008 CE',
     title: 'The Masoretes & Complete Hebrew Bibles',
-    subtitle: 'Vowel points (niqqud) and margin checksums safeguard every Hebrew consonant',
-    biteSizedPoints: [
-      'Ancient Hebrew was written with consonants alone. Between 600 and 1000 CE, Jewish scholar-scribes called Masoretes perfected tiny vowel dots (niqqud) and musical cantillation marks to preserve exact reading.',
-      'Their side and bottom margins worked like ancient checksums—counting rare spellings, middle verses, and word frequencies on every page to block scribal drift.',
-      'Their pinnacle works—the Aleppo Codex (~930 CE, “The Crown”) and the Leningrad Codex (1008 CE)—still serve as the oldest complete Hebrew Bible foundation behind modern Old Testaments.',
+    subtitle: 'Vowel points and margin checksums guarding every Hebrew consonant',
+    essayParagraphs: [
+      'For over a millennium, Biblical Hebrew was written with consonants alone, its vowels carried by living recitation. Between 600 and 1000 CE, families of Jewish scholar-scribes called Masoretes perfected delicate vowel dots (niqqud) and musical cantillation marks to lock in every syllable.',
+      'Along the side and bottom margins of each parchment leaf, they added microscopic statistical safeguards—counting rare spellings, tracking word frequencies, and marking the middle verse of a book so scribal drift could never go unnoticed.',
+      'Their pinnacle works—the Aleppo Codex of c. 930 CE and the Leningrad Codex copied in Cairo in 1008 CE—remain the oldest complete Hebrew Bibles we hold, forming the direct base of modern Old Testament translations.',
     ],
     takeaway:
-      'Masoretic vowel points and margin checksums preserved the Hebrew Bible with near-mathematical fidelity.',
+      'Masoretic vowel points and margin checksums safeguarded the Hebrew Bible with near-mathematical fidelity.',
     manuscriptCards: [
       {
         manuscriptId: 'aleppo-codex',
@@ -534,10 +534,10 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     eraBadge: '2,000+ Years of Copying',
     title: 'Why Ancient Copies Survive — and Why They Differ',
     subtitle: 'Four forces protected ancient ink, while cross-checking resolves scribal variants',
-    biteSizedPoints: [
-      'Hand-copying across centuries naturally created small textual variants—overwhelmingly minor spelling differences, word-order swaps, or an occasional margin note copied into the text.',
-      'Because copies multiplied independently across Egypt, Judea, Syria, and Europe, a slip in one city could never erase the original wording preserved elsewhere.',
-      'No core Christian teaching depends on a disputed variant, and modern Bibles openly place transparent footnotes at every meaningful difference.',
+    essayParagraphs: [
+      'Before printing, every copy of Scripture was penned letter by letter by hand. Across centuries, copyists naturally left small footprints—minor spelling variations, swapped word order, or an occasional margin note folded into the line by a later scribe.',
+      'Yet because manuscripts multiplied independently across Egypt, Judea, Syria, and Europe, a slip in one city could never erase the earlier wording preserved elsewhere. Comparing thousands of witnesses lets scholars isolate later additions with remarkable precision.',
+      'No core Christian teaching depends on a disputed variant, and modern Bibles openly mark every meaningful difference in their footnotes.',
     ],
     takeaway:
       'Having thousands of independent copies creates variants to compare—and gives scholars the exact evidence needed to resolve them.',
@@ -551,14 +551,14 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     arcLabel: '3. From Ink to Today',
     eraBadge: '19th Century–Today',
     title: 'The Scholar’s Workbench: Critical Editions & Lexicons',
-    subtitle: 'How scholars weigh thousands of manuscripts using BHS, NA28, BDB, and BDAG',
-    biteSizedPoints: [
-      'Instead of translating from one late medieval manuscript, scholars assemble Critical Editions: BHS for the Hebrew Old Testament (Leningrad + Dead Sea Scrolls + LXX) and NA28 for the Greek New Testament (5,800+ Greek witnesses).',
-      'Standard lexicons—BDB for Biblical Hebrew & Aramaic and BDAG for Koine Greek—map every three-letter root, verb stem, and 1st-century papyrus usage into clear English senses.',
-      'In this app, every verse links straight into these scholarly engines so you can inspect the exact ancient words behind the English translation.',
+    subtitle: 'Weighing thousands of manuscripts through BHS, NA28, BDB, and BDAG',
+    essayParagraphs: [
+      'Rather than translating from one late medieval copy, modern scholars assemble critical editions—BHS for the Hebrew Old Testament (weighing Leningrad alongside the Dead Sea Scrolls and Septuagint) and NA28 for the Greek New Testament (comparing over 5,800 Greek witnesses).',
+      'Standard historical lexicons—BDB for Biblical Hebrew and Aramaic, BDAG for Koine Greek—map every root, verb stem, and first-century papyrus usage into clear English senses.',
+      'In this explorer, every verse links straight into those scholarly editions and lexicons so you can inspect the ancient words beneath the English page.',
     ],
     takeaway:
-      'Critical editions (BHS & NA28) and lexicons (BDB & BDAG) form the open, verifiable bridge between ancient ink and modern Bibles.',
+      'Critical editions and lexicons form an open, verifiable bridge between ancient ink and modern Bibles.',
     glossaryTerms: ['critical-edition', 'lexicon', 'textual-variant'],
     codexJumps: [
       {
@@ -590,14 +590,14 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     arcLabel: '3. From Ink to Today',
     eraBadge: '1526–Today',
     title: 'From Ancient Ink to Your English Bible',
-    subtitle: 'Why ESV & BSB sometimes differ from the 1611 King James Bible',
-    biteSizedPoints: [
-      'When William Tyndale (1526) and the King James committee (1611) forged English Scripture, they worked from a handful of late medieval Byzantine manuscripts available in Renaissance Europe.',
-      'Centuries later, archaeology unearthed Codex Sinaiticus (1859), Vaticanus facsimiles (1889), Egyptian papyri like 𝔓52 & 𝔓66 (1930s–50s), and the Dead Sea Scrolls (1947).',
-      'Modern translations like ESV and BSB preserve Tyndale’s clarity while drawing on manuscripts up to 1,000 years older—and footnoting verses added by later scribes.',
+    subtitle: 'Why ESV and BSB sometimes read differently from the 1611 King James',
+    essayParagraphs: [
+      'When William Tyndale translated the New Testament in 1526 and King James’s committee forged their landmark Bible in 1611, they worked faithfully from the handful of late medieval Byzantine manuscripts available in Renaissance Europe.',
+      'Centuries later, archaeology transformed the library: Codex Sinaiticus emerged from Mount Sinai in 1859, Vaticanus facsimiles followed in 1889, Egyptian papyri like 𝔓52 and 𝔓66 surfaced in the 1930s, and the Dead Sea Scrolls opened in 1947.',
+      'Modern translations like the ESV and BSB carry Tyndale’s clarity forward while drawing on manuscripts up to a thousand years older—and footnoting verses added by later scribes.',
     ],
     takeaway:
-      'ESV and BSB differ from the 1611 KJV in a few footnotes not because the Bible changed—but because we discovered manuscripts 1,000 years older.',
+      'ESV and BSB differ from the 1611 King James in a few footnotes not because the Bible changed—but because we uncovered manuscripts a thousand years older.',
     translationChain: [
       {
         year: '1526',
@@ -641,27 +641,26 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     arcLabel: '3. From Ink to Today',
     eraBadge: 'Interactive Launchpad',
     title: 'Trace Any Verse Yourself',
-    subtitle: 'Three quick moves to inspect real 2,000-year-old ink right now',
-    biteSizedPoints: [
-      '1. Zoom & Unroll — Pinch into the 3D Bible to fan out all 66 sculpted scrolls, swipe across the canon, and tap any book to unroll it.',
-      '2. Tap Any Word — Tap an English word in any verse to inspect its original Hebrew or Greek lemma, root, and lexicon entry.',
-      '3. Trace to the Manuscript — Open “Trace Sources” on any verse to see the exact ancient scroll or codex photo behind that line—highlighted word for word.',
+    subtitle: 'Three quiet moves to inspect real two-thousand-year-old ink',
+    essayParagraphs: [
+      'You now hold the full map—from silver amulets in Iron Age Jerusalem and clay jars above the Dead Sea to monumental fourth-century codices and modern critical editions.',
+      'Pinch into the 3D Bible to fan out all sixty-six sculpted scrolls, swipe across the canon, and tap any book to unroll it. On any verse, open “View Sources” to examine its ancient scroll or codex plate—or begin right here with two living witnesses below.',
     ],
     takeaway:
-      'Every verse carries a verifiable 2,000-year trail. Launch a live manuscript match below—or explode the 3D Bible to explore all 66 books.',
+      'Every verse carries a verifiable two-thousand-year trail—ready to be traced word by word.',
     verseJumps: [
       {
         bookId: 'isaiah',
         chapter: 53,
         verse: 11,
-        label: 'Trace Isaiah 53:11 on the Dead Sea Scrolls →',
+        label: 'Trace Isaiah 53:11 on the Dead Sea Scrolls',
         sublabel: 'Great Isaiah Scroll (1QIsaᵃ · Col. 44 · c. 125 BCE)',
       },
       {
         bookId: 'john',
         chapter: 1,
         verse: 1,
-        label: 'Trace John 1:1 on Papyrus 66 →',
+        label: 'Trace John 1:1 on Papyrus 66',
         sublabel: 'Bodmer II Gospel Codex (𝔓66 · c. 200 CE)',
       },
     ],

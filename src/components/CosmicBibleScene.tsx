@@ -50,9 +50,22 @@ const SCROLL_ARCHETYPE_BASE_WIDTH: Record<ScrollArchetype, number> = {
 };
 
 function getScrollArchetype(book: BookAnalysis): ScrollArchetype {
-  if (book.verseCount < 160) return 'slender';
-  if (book.verseCount < 850) return 'classic';
-  return 'great';
+  // Old Testament (Hebrew / Aramaic): Torah-style twin spoked wooden disc rollers (Atzei Chaim)
+  if (book.testament === 'OT') return 'great';
+  // New Testament (Koine Greek): clean Greco-Roman turned umbilicus rods (slender for <= 4 ch letters, classic otherwise), zero disc wheels
+  return book.chapterCount <= 4 ? 'slender' : 'classic';
+}
+
+function getScrollFormLabel(book: BookAnalysis): string {
+  if (book.testament === 'OT') {
+    const hasSignificantAramaic = book.languages?.some(
+      (l) => l.language.toLowerCase().includes('aramaic') && l.percentage >= 5
+    );
+    return hasSignificantAramaic
+      ? 'Hebrew/Aramaic · Torah Rollers'
+      : 'Hebrew Scroll · Torah Rollers';
+  }
+  return 'Greek Scroll · Greco-Roman Rods';
 }
 
 type ScreenRotationDeg = 0 | 90 | 180 | 270;
@@ -4755,6 +4768,11 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
   const focusedHoloColor = focusedHologramArt?.palette[0] ?? '#8FF7E2';
 
+  const focusedScrollFormLabel = useMemo(
+    () => (focusedBook ? getScrollFormLabel(focusedBook) : ''),
+    [focusedBook]
+  );
+
   const activeHologramBook = useMemo(() => {
     return (
       sortedBooks.find((b) => b.id === hologramBookId) ??
@@ -5102,7 +5120,31 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           )}
 
           <header className="cosmic-stage0-header">
-            <h1 className="cosmic-title">Where did it come from Bible</h1>
+            <h1
+              className="cosmic-title sources-wordmark"
+              data-testid="sources-niqqud-title"
+              aria-label="SOURCES Bible"
+              title="SOURCES Bible"
+            >
+              <span className="sources-sr-only">SOURCES Bible</span>
+              <span className="sources-wordmark-visual" aria-hidden="true">
+                <span className="sources-consonants">
+                  <span className="sources-cons">S</span>
+                  <span className="sources-gap sources-gap--ou">
+                    <span className="sources-vowel sources-vowel--o">o</span>
+                    <span className="sources-vowel sources-vowel--u">u</span>
+                  </span>
+                  <span className="sources-cons">R</span>
+                  <span className="sources-gap sources-gap--rc" />
+                  <span className="sources-cons">C</span>
+                  <span className="sources-gap sources-gap--e">
+                    <span className="sources-vowel sources-vowel--e">e</span>
+                  </span>
+                  <span className="sources-cons">S</span>
+                </span>
+                <span className="sources-bible">Bible</span>
+              </span>
+            </h1>
             <p className="cosmic-subtitle">
               66 books · 31,102 verses · traced back to the earliest scrolls
             </p>
@@ -5208,6 +5250,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
               <div
                 className="cosmic-focused-bar"
                 data-book-id={focusedBook.id}
+                data-scroll-archetype={getScrollArchetype(focusedBook)}
                 data-testid="focused-book-nameplate"
                 style={
                   {
@@ -5235,6 +5278,23 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                   )}
 
                   <div className="cosmic-focused-ages mono-meta">
+                    {focusedScrollFormLabel && (
+                      <>
+                        <span
+                          data-testid="focused-scroll-form-label"
+                          style={{
+                            color:
+                              focusedBook.testament === 'OT'
+                                ? 'rgba(246, 200, 95, 0.9)'
+                                : 'rgba(130, 214, 244, 0.9)',
+                            fontWeight: 500,
+                          }}
+                        >
+                          {focusedScrollFormLabel}
+                        </span>
+                        <span className="cosmic-focus-sep">·</span>
+                      </>
+                    )}
                     <span>
                       Oldest ~{Math.round(focusedBook.oldestSourceAgeYears).toLocaleString()} yrs (
                       {focusedBook.oldestSourceDateDisplay})

@@ -12,18 +12,19 @@ import {
   getBookById,
 } from './data/sharedData';
 import { CosmicBibleScene } from './components/CosmicBibleScene';
-import { EsvKeyModal } from './components/EsvKeyModal';
 import { FloatingScrollReader } from './components/FloatingScrollReader';
 import { IntermediarySourcesSheet } from './components/IntermediarySourcesSheet';
 import { IntermediarySourceView } from './components/IntermediarySourceView';
 import { IntroJourneyOverlay } from './components/IntroJourneyOverlay';
 import { ReverseProvenanceSheet } from './components/ReverseProvenanceSheet';
+import { FeedbackComposer } from './components/FeedbackComposer';
 import { WordSearchSheet } from './components/WordSearchSheet';
 import { INTRO_JOURNEY_STEPS } from './data/introJourney';
 import { getIntermediarySourceById } from './data/intermediarySources';
 import { hapticLight, hapticSelection } from './utils/haptics';
 import { normalizeScreenRotation } from './utils/screenRotation';
 import type { ScreenRotationDeg } from './utils/screenRotation';
+import { telemetry } from './utils/telemetry';
 
 type DeviceMode = 'phone' | 'tablet' | 'full';
 
@@ -103,8 +104,7 @@ export function App() {
   const [chapter, setChapter] = useState<number>(1);
   const [activeVerse, setActiveVerse] = useState<number>(1);
   const [openedAtCenter, setOpenedAtCenter] = useState<boolean>(false);
-  const [translationId, setTranslationId] = useState<string>('esv');
-  const [esvModalOpen, setEsvModalOpen] = useState<boolean>(false);
+  const [translationId, setTranslationId] = useState<string>('bsb');
   const [provenanceOpen, setProvenanceOpen] = useState<boolean>(false);
   const [provenanceFocusWord, setProvenanceFocusWord] = useState<WordSearchQuery | null>(null);
   const [wordSearchQuery, setWordSearchQuery] = useState<WordSearchQuery | null>(null);
@@ -188,6 +188,49 @@ export function App() {
     [activeIntermediarySourceId],
   );
 
+  const activeTelemetryScreen = useMemo(() => {
+    if (activeIntermediarySourceId) return 'codex';
+    if (wordSearchQuery) return 'search';
+    if (journeyOpen) return 'journey';
+    if (sourcesListOpen && stage === 'bible') return 'codices_list';
+    if (stage === 'scroll' && provenanceOpen) return 'provenance';
+    if (stage === 'scroll') return 'scroll';
+    if (stage === 'exploded') return 'exploded';
+    return 'landing';
+  }, [
+    activeIntermediarySourceId,
+    journeyOpen,
+    provenanceOpen,
+    sourcesListOpen,
+    stage,
+    wordSearchQuery,
+  ]);
+
+  useEffect(() => {
+    telemetry.init();
+    return () => telemetry.destroy();
+  }, []);
+
+  useEffect(() => {
+    telemetry.setContext({
+      screen: activeTelemetryScreen,
+      bookId: selectedBookId,
+      chapter: stage === 'scroll' ? chapter : null,
+      verse: stage === 'scroll' ? activeVerse : null,
+      sourceId: activeIntermediarySourceId,
+      journeyStep: journeyOpen ? journeyStep + 1 : null,
+    });
+  }, [
+    activeIntermediarySourceId,
+    activeTelemetryScreen,
+    activeVerse,
+    chapter,
+    journeyOpen,
+    journeyStep,
+    selectedBookId,
+    stage,
+  ]);
+
   const intermediaryReturnLabel = useMemo(() => {
     if (intermediaryReturnContext?.from === 'journey') {
       return 'Guided Journey';
@@ -239,6 +282,7 @@ export function App() {
     const targetBook = getBookById(bookId);
     if (!targetBook) return;
     const middleChapter = Math.max(1, Math.ceil((targetBook.chapterCount ?? 1) / 2));
+    telemetry.trackScrollOpen(targetBook.id, middleChapter);
     setJourneyOpen(false);
     setSourcesListOpen(false);
     setActiveIntermediarySourceId(null);
@@ -257,6 +301,9 @@ export function App() {
     (nextChapter: number) => {
       const maxCh = selectedBook?.chapterCount ?? nextChapter;
       const clamped = Math.max(1, Math.min(maxCh, nextChapter));
+      if (selectedBook) {
+        telemetry.trackScrollOpen(selectedBook.id, clamped);
+      }
       setChapter(clamped);
       setActiveVerse(1);
       setOpenedAtCenter(false);
@@ -270,35 +317,49 @@ export function App() {
     setTranslationId(nextTranslationId);
   }, []);
 
-  const handleOpenEsvKeyModal = useCallback(() => {
-    setEsvModalOpen(true);
-  }, []);
+  const handleSelectVerse = useCallback(
+    (verse: number) => {
+      setActiveVerse(verse);
+      if (selectedBookId) {
+        telemetry.trackVerseOpen(selectedBookId, chapter, verse);
+      }
+    },
+    [chapter, selectedBookId],
+  );
 
-  const handleCloseEsvKeyModal = useCallback(() => {
-    setEsvModalOpen(false);
-  }, []);
+  const handleSwipeUpProvenance = useCallback(
+    (verse: number) => {
+      setActiveVerse(verse);
+      setProvenanceFocusWord(null);
+      setProvenanceOpen(true);
+      if (selectedBookId) {
+        telemetry.trackVerseOpen(selectedBookId, chapter, verse);
+      }
+    },
+    [chapter, selectedBookId],
+  );
 
-  const handleEsvConnected = useCallback(() => {
-    setTranslationId('esv');
-  }, []);
-
-  const handleSelectVerse = useCallback((verse: number) => {
-    setActiveVerse(verse);
-  }, []);
-
-  const handleSwipeUpProvenance = useCallback((verse: number) => {
-    setActiveVerse(verse);
-    setProvenanceFocusWord(null);
-    setProvenanceOpen(true);
-  }, []);
-
-  const handleInspectWordOnScroll = useCallback((query: WordSearchQuery, verse: number) => {
-    setActiveVerse(verse);
-    setProvenanceFocusWord(query);
-    setProvenanceOpen(true);
-  }, []);
+  const handleInspectWordOnScroll = useCallback(
+    (query: WordSearchQuery, verse: number) => {
+      setActiveVerse(verse);
+      setProvenanceFocusWord(query);
+      setProvenanceOpen(true);
+      if (selectedBookId) {
+        telemetry.trackVerseOpen(selectedBookId, chapter, verse);
+      }
+    },
+    [chapter, selectedBookId],
+  );
 
   const handleClickWord = useCallback((query: WordSearchQuery) => {
+    const term =
+      query.englishWord ||
+      query.originalWord ||
+      query.transliteration ||
+      query.gloss ||
+      query.strongs ||
+      '';
+    if (term) telemetry.trackSearch(term);
     setWordSearchQuery(query);
   }, []);
 
@@ -326,7 +387,8 @@ export function App() {
     void hapticLight();
     setSourcesListOpen(false);
     setJourneyOpen(true);
-  }, []);
+    telemetry.trackJourneyStep(journeyStep + 1, INTRO_JOURNEY_STEPS[journeyStep]?.title);
+  }, [journeyStep]);
 
   const handleCloseJourney = useCallback(() => {
     setJourneyOpen(false);
@@ -335,10 +397,12 @@ export function App() {
   const handleJourneyStepChange = useCallback((nextIndex: number) => {
     const clamped = Math.max(0, Math.min(INTRO_JOURNEY_STEPS.length - 1, nextIndex));
     setJourneyStep(clamped);
+    telemetry.trackJourneyStep(clamped + 1, INTRO_JOURNEY_STEPS[clamped]?.title);
   }, []);
 
   const handleInspectCodexFromJourney = useCallback((sourceId: string, stepIndex: number) => {
     const clamped = Math.max(0, Math.min(INTRO_JOURNEY_STEPS.length - 1, stepIndex));
+    telemetry.trackCodexOpen(sourceId);
     setJourneyStep(clamped);
     setJourneyOpen(false);
     setSourcesListOpen(false);
@@ -352,6 +416,7 @@ export function App() {
       if (!targetBook) return;
       const clampedChapter = Math.max(1, Math.min(targetBook.chapterCount, targetChapter));
       const clampedVerse = Math.max(1, targetVerse);
+      telemetry.trackVerseOpen(targetBook.id, clampedChapter, clampedVerse);
 
       setJourneyOpen(false);
       setSourcesListOpen(false);
@@ -383,6 +448,7 @@ export function App() {
 
   // Select any codex or lexicon from the swipe-up IntermediarySourcesSheet
   const handleSelectSourceFromList = useCallback((sourceId: string) => {
+    telemetry.trackCodexOpen(sourceId);
     setSourcesListOpen(false);
     setIntermediaryReturnContext({ from: 'landing_list' });
     setActiveIntermediarySourceId(sourceId);
@@ -391,6 +457,7 @@ export function App() {
   // Jump from ReverseProvenanceSheet Contributing Sources Bookshelf or Lexicon/Critical badge
   const handleOpenIntermediaryFromVerse = useCallback(
     (sourceId: string) => {
+      telemetry.trackCodexOpen(sourceId);
       setSourcesListOpen(false);
       setIntermediaryReturnContext({
         from: 'verse',
@@ -407,6 +474,7 @@ export function App() {
   );
 
   const handleSelectSiblingIntermediary = useCallback((sourceId: string) => {
+    telemetry.trackCodexOpen(sourceId);
     setActiveIntermediarySourceId(sourceId);
   }, []);
 
@@ -619,7 +687,6 @@ export function App() {
             onClickWord={handleClickWord}
             onInspectWordOnScroll={handleInspectWordOnScroll}
             onBackToExploded={handleBackToExploded}
-            onOpenEsvKeyModal={handleOpenEsvKeyModal}
           />
         </div>
       )}
@@ -640,7 +707,6 @@ export function App() {
           onClose={handleCloseProvenance}
           onClickWord={handleClickWord}
           onOpenIntermediarySource={handleOpenIntermediaryFromVerse}
-          onOpenEsvKeyModal={handleOpenEsvKeyModal}
         />
       )}
 
@@ -680,11 +746,22 @@ export function App() {
         onJumpToVerse={handleJumpToVerse}
       />
 
-      {/* Crossway ESV API Key Connection Modal */}
-      <EsvKeyModal
-        isOpen={esvModalOpen}
-        onClose={handleCloseEsvKeyModal}
-        onConnected={handleEsvConnected}
+      {/* Non-intrusive Annotated Screenshot + Voice/Text Feedback Studio */}
+      <FeedbackComposer
+        app="mobile"
+        captureRootSelector=".mobile-app-shell"
+        triggerPosition={activeTelemetryScreen}
+        context={{
+          stage,
+          screen: activeTelemetryScreen,
+          bookId: selectedBookId,
+          bookName: selectedBook?.name ?? null,
+          chapter: stage === 'scroll' ? chapter : null,
+          verse: stage === 'scroll' ? activeVerse : null,
+          sourceId: activeIntermediarySourceId,
+          sourceName: activeIntermediarySource?.title ?? null,
+          journeyStep: journeyOpen ? journeyStep : null,
+        }}
       />
     </main>
   );

@@ -1,0 +1,133 @@
+name: Autonomous Feedback Fix Receiver
+
+on:
+  repository_dispatch:
+    types: [feedback-no-brainer]
+  workflow_dispatch:
+    inputs:
+      feedback_id:
+        description: 'Feedback submission ID'
+        required: false
+        default: 'manual-test'
+      title:
+        description: 'Triage title'
+        required: false
+        default: 'Manual build verification'
+      summary:
+        description: 'Triage summary'
+        required: false
+        default: ''
+      action_plan:
+        description: 'Suggested action plan'
+        required: false
+        default: ''
+      issue_number:
+        description: 'Tracking GitHub Issue number'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage-and-verify:
+    runs-on: ubuntu-latest
+    env:
+      PAYLOAD_JSON: ${{ toJSON(github.event.client_payload) }}
+      INPUT_FEEDBACK_ID: ${{ github.event.inputs.feedback_id }}
+      INPUT_TITLE: ${{ github.event.inputs.title }}
+      INPUT_SUMMARY: ${{ github.event.inputs.summary }}
+      INPUT_ACTION_PLAN: ${{ github.event.inputs.action_plan }}
+      INPUT_ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log structured triage payload
+        run: |
+          node -e '
+            const raw = process.env.PAYLOAD_JSON || "{}";
+            let payload = {};
+            try { payload = JSON.parse(raw); } catch { payload = {}; }
+            const summary = {
+              event: process.env.GITHUB_EVENT_NAME,
+              feedbackId: payload.feedbackId || payload.id || process.env.INPUT_FEEDBACK_ID || "n/a",
+              title: payload.title || process.env.INPUT_TITLE || "n/a",
+              category: payload.category || "n/a",
+              decision: payload.decision || "NO_BRAINER",
+              confidence: payload.confidence ?? "n/a",
+              riskLevel: payload.riskLevel || "low",
+              suggestedFiles: payload.suggestedFiles || [],
+              actionPlan: payload.actionPlan || process.env.INPUT_ACTION_PLAN || "",
+              summary: payload.summary || process.env.INPUT_SUMMARY || "",
+              issueNumber: payload.issueNumber || payload.issue_number || process.env.INPUT_ISSUE_NUMBER || null,
+              issueUrl: payload.issueUrl || null,
+            };
+            console.log("=== Autonomous Feedback Triage Payload ===");
+            console.log(JSON.stringify(summary, null, 2));
+          '
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify TypeScript & Production Build
+        id: build_check
+        run: npm run build
+
+      - name: Comment on tracking GitHub Issue
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            let payload = {};
+            try {
+              payload = JSON.parse(process.env.PAYLOAD_JSON || '{}');
+            } catch {
+              payload = {};
+            }
+            let issueNum = Number(
+              payload.issueNumber || payload.issue_number || process.env.INPUT_ISSUE_NUMBER || 0
+            );
+            if (!issueNum && typeof payload.issueUrl === 'string') {
+              const m = payload.issueUrl.match(/\/issues\/(\d+)/);
+              if (m) issueNum = Number(m[1]);
+            }
+            if (!issueNum || !Number.isFinite(issueNum)) {
+              core.info('No tracking issue number provided; skipping issue comment.');
+              return;
+            }
+            const title = payload.title || process.env.INPUT_TITLE || 'No-brainer feedback fix';
+            const actionPlan = payload.actionPlan || process.env.INPUT_ACTION_PLAN || 'No action plan provided.';
+            const files = Array.isArray(payload.suggestedFiles) && payload.suggestedFiles.length
+              ? payload.suggestedFiles.map((f) => `- \`${f}\``).join('\n')
+              : '- (none specified)';
+            const buildStatus = '${{ steps.build_check.outcome }}' === 'success' ? 'Passed (`npm ci && npm run build`)' : 'Failed';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            const body = [
+              `### Autonomous Feedback Receiver — Build & Triage Log`,
+              `**Title:** ${title}`,
+              `**Decision:** ${payload.decision || 'NO_BRAINER'} (confidence: ${payload.confidence ?? 'n/a'}, risk: ${payload.riskLevel || 'low'})`,
+              `**Build Verification:** ${buildStatus}`,
+              `**Workflow Run:** ${runUrl}`,
+              ``,
+              `**Suggested Files:**`,
+              files,
+              ``,
+              `**Action Plan:**`,
+              actionPlan,
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNum,
+              body,
+            });

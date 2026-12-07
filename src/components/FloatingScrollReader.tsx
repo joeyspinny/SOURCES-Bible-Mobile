@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, MouseEvent, PointerEvent, WheelEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, PointerEvent, TouchEvent as ReactTouchEvent, WheelEvent } from 'react';
 import {
   ArrowLeft,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  KeyRound,
-  Sparkles,
+  Search,
 } from 'lucide-react';
 import type { BookAnalysis, Manuscript, VerseProvenance } from '../types/bible';
 import { buildVerseTendrils } from '../types/mobile';
 import type { WordSearchQuery } from '../types/mobile';
-import { getExactFolioHighlightsForVerse } from '../data/scrollHighlights';
 import { useBookText } from '../hooks/useBibleText';
-import { ESV_COPYRIGHT_URL } from '../utils/esvApi';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
 import { getActiveScreenRotation, toRotatedDelta } from '../utils/screenRotation';
 import { assetUrl } from '../utils/assetUrl';
@@ -33,9 +31,11 @@ export interface FloatingScrollReaderProps {
   onChangeTranslation: (translationId: string) => void;
   onSelectVerse: (verse: number) => void;
   onSwipeUpProvenance: (verse: number) => void;
+  onOpenProvenance?: (verse: number) => void;
   onClickWord?: (query: WordSearchQuery) => void;
   onInspectWordOnScroll?: (query: WordSearchQuery, verse: number) => void;
   onBackToExploded: () => void;
+  onBackToScrolls?: () => void;
   onOpenEsvKeyModal?: () => void;
 }
 
@@ -306,19 +306,20 @@ export function FloatingScrollReader({
   book,
   chapter,
   activeVerse,
-  openedAtCenter = false,
   translationId,
   manuscripts,
   manuscriptsById,
-  verseProvenances,
   onChangeChapter,
   onChangeTranslation,
   onSelectVerse,
   onSwipeUpProvenance,
+  onOpenProvenance,
+  onClickWord,
   onBackToExploded,
-  onOpenEsvKeyModal,
+  onBackToScrolls,
 }: FloatingScrollReaderProps) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const topBarRef = useRef<HTMLElement>(null);
   const scrollWindowRef = useRef<HTMLDivElement>(null);
   const trackViewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -329,10 +330,75 @@ export function FloatingScrollReader({
   const parchmentFilterId = useId().replace(/:/g, '');
 
   const [isUnfurling, setIsUnfurling] = useState(true);
-  const [showCenterNote, setShowCenterNote] = useState(openedAtCenter);
+  const [chapterPickerOpen, setChapterPickerOpen] = useState(false);
+  const [pinchScale, setPinchScale] = useState(1);
+  const [isImmersiveReading, setIsImmersiveReading] = useState(false);
   const [activeVerseEl, setActiveVerseEl] = useState<HTMLElement | null>(null);
   const [pulsingVerse, setPulsingVerse] = useState<number | null>(null);
   const [dockDragY, setDockDragY] = useState(0);
+
+  const handleBackToScrolls = useCallback(() => {
+    (onBackToScrolls ?? onBackToExploded)();
+  }, [onBackToExploded, onBackToScrolls]);
+
+  const openProvenance = useCallback(
+    (verseNum: number) => {
+      (onOpenProvenance ?? onSwipeUpProvenance)(verseNum);
+    },
+    [onOpenProvenance, onSwipeUpProvenance],
+  );
+
+  const immersiveExitTimerRef = useRef<number>(0);
+  const isFingerDownRef = useRef<boolean>(false);
+  const touchTrackRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    startScrollTop: number;
+  }>({ active: false, startX: 0, startY: 0, startScrollTop: 0 });
+  const lastTapRef = useRef<{ verse: number; time: number }>({ verse: 0, time: 0 });
+  const lastProvenanceOpenAtRef = useRef<number>(0);
+
+  const clearImmersiveExitTimer = useCallback(() => {
+    if (immersiveExitTimerRef.current) {
+      window.clearTimeout(immersiveExitTimerRef.current);
+      immersiveExitTimerRef.current = 0;
+    }
+  }, []);
+
+  const enterImmersiveReading = useCallback(() => {
+    clearImmersiveExitTimer();
+    setChapterPickerOpen(false);
+    setIsImmersiveReading(true);
+  }, [clearImmersiveExitTimer]);
+
+  const scheduleExitImmersiveReading = useCallback(
+    (delayMs = 160) => {
+      clearImmersiveExitTimer();
+      immersiveExitTimerRef.current = window.setTimeout(() => {
+        immersiveExitTimerRef.current = 0;
+        if (!isFingerDownRef.current && activePointersRef.current.size === 0) {
+          setIsImmersiveReading(false);
+        }
+      }, delayMs);
+    },
+    [clearImmersiveExitTimer],
+  );
+
+  const activePointersRef = useRef<Set<number>>(new Set());
+  const pinchRef = useRef<{
+    active: boolean;
+    startDist: number;
+    triggered: boolean;
+    wheelAccum: number;
+    wheelResetTimer: number;
+  }>({
+    active: false,
+    startDist: 0,
+    triggered: false,
+    wheelAccum: 0,
+    wheelResetTimer: 0,
+  });
 
   const dockGestureRef = useRef<{
     active: boolean;
@@ -422,42 +488,56 @@ export function FloatingScrollReader({
     chapters: bookChapters,
     loading: bookLoading,
     error: bookError,
-    isEsvLive,
-    isEsvFallback,
-    esvError,
-    hasEsvKey,
+    activeTranslation,
   } = useBookText(book.id, translationId, chapter, book.name);
 
   // Center-outward chiasm scroll unfurl whenever book.id mounts or changes
   useEffect(() => {
     setIsUnfurling(true);
+    setChapterPickerOpen(false);
+    setPinchScale(1);
+    setIsImmersiveReading(false);
+    isFingerDownRef.current = false;
+    touchTrackRef.current.active = false;
+    clearImmersiveExitTimer();
+    pinchRef.current.active = false;
+    pinchRef.current.triggered = false;
+    pinchRef.current.wheelAccum = 0;
     const timer = window.setTimeout(() => {
       setIsUnfurling(false);
     }, 680);
-    return () => window.clearTimeout(timer);
-  }, [book.id]);
+    return () => {
+      window.clearTimeout(timer);
+      clearImmersiveExitTimer();
+    };
+  }, [book.id, clearImmersiveExitTimer]);
 
-  // Gentle chiasm opened-at-center note (starts once book text is loaded)
+  // Close chapter picker when clicking outside or pressing Escape, and scroll active chapter into view when opened
   useEffect(() => {
-    if (!openedAtCenter || bookLoading) {
-      setShowCenterNote(false);
-      return;
-    }
-    setShowCenterNote(true);
-    const timer = window.setTimeout(() => {
-      setShowCenterNote(false);
-    }, 6000);
-    return () => window.clearTimeout(timer);
-  }, [book.id, bookLoading, openedAtCenter]);
-
-  // Center active chapter pill inside horizontal chapter strip (Ch. 1 remains sticky-left)
-  useEffect(() => {
+    if (!chapterPickerOpen) return;
     activeChapterBtnRef.current?.scrollIntoView({
-      behavior: 'smooth',
+      behavior: 'auto',
+      block: 'center',
       inline: 'center',
-      block: 'nearest',
     });
-  }, [book.id, chapter]);
+
+    const handleDocPointerDown = (e: globalThis.PointerEvent) => {
+      if (topBarRef.current && !topBarRef.current.contains(e.target as Node)) {
+        setChapterPickerOpen(false);
+      }
+    };
+    const handleDocKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setChapterPickerOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleDocPointerDown);
+    window.addEventListener('keydown', handleDocKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleDocPointerDown);
+      window.removeEventListener('keydown', handleDocKeyDown);
+    };
+  }, [chapterPickerOpen]);
 
   const totalChapters = Math.max(1, book.chapterCount);
 
@@ -486,19 +566,6 @@ export function FloatingScrollReader({
     }
     return activeVerse;
   }, [activeVerse, activeChapterVerses, chapterMap]);
-
-  // Pre-index ESV textual notes / provenance for this book + chapter
-  const chapterProvenanceByVerse = useMemo(() => {
-    const map = new Map<number, VerseProvenance>();
-    for (const vp of verseProvenances) {
-      if (vp.bookId !== book.id || vp.chapter !== chapter) continue;
-      const end = vp.verseEnd ?? vp.verse;
-      for (let v = vp.verse; v <= end; v += 1) {
-        map.set(v, vp);
-      }
-    }
-    return map;
-  }, [book.id, chapter, verseProvenances]);
 
   // Compute real age-graded light tendrils for this book & chapter
   const tendrils = useMemo(
@@ -881,35 +948,247 @@ export function FloatingScrollReader({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [animateSlideTo, chapter, totalChapters]);
 
-  // Pointer-based horizontal swipe with strict vertical-scroll axis lock
-  const handleViewportPointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const cancelHorizontalSwipe = useCallback(() => {
     const s = swipeRef.current;
-    s.active = true;
-    s.pointerId = e.pointerId;
+    if (!s.active && s.dragPx === 0) return;
+    const hadDrag = s.dragPx !== 0;
+    s.active = false;
+    s.pointerId = null;
     s.axis = 'undecided';
-    s.startX = e.clientX;
-    s.startY = e.clientY;
-    s.startScrollTop = activeColumnRef.current?.scrollTop ?? 0;
-    s.lastX = e.clientX;
-    s.lastY = e.clientY;
-    s.lastTime = performance.now();
-    s.vx = 0;
     s.dragPx = 0;
-  }, []);
+    cancelSlideAnim();
+    if (hadDrag) {
+      applyTrackTransform(0);
+      rollerPhysicsRef.current.visualChapterPos = chapter - 1;
+      rollerPhysicsRef.current.targetChapterPos = chapter - 1;
+      applyRollerCssVars(chapter - 1, performance.now());
+      notifyTendrilsMove();
+    }
+  }, [applyRollerCssVars, applyTrackTransform, cancelSlideAnim, chapter, notifyTendrilsMove]);
+
+  // Two-finger pinch-in & trackpad Ctrl+wheel zoom-out from Reading Mode back to the 66 scrolls
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+
+    const getTouchDist = (t1: Touch, t2: Touch) =>
+      Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        cancelHorizontalSwipe();
+        touchTrackRef.current.active = false;
+        clearImmersiveExitTimer();
+        setIsImmersiveReading(false);
+        const dist = getTouchDist(e.touches[0], e.touches[1]);
+        pinchRef.current.active = dist > 8;
+        pinchRef.current.startDist = dist;
+        pinchRef.current.triggered = false;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length < 2) return;
+      cancelHorizontalSwipe();
+
+      const dist = getTouchDist(e.touches[0], e.touches[1]);
+      const p = pinchRef.current;
+      if (!p.active) {
+        if (dist > 8) {
+          p.active = true;
+          p.startDist = dist;
+          p.triggered = false;
+        }
+        return;
+      }
+      if (p.triggered) return;
+
+      const ratio = dist / Math.max(1, p.startDist);
+      if (ratio < 0.96) {
+        if (e.cancelable) e.preventDefault();
+        const clampedScale = Math.max(0.72, Math.min(1.0, ratio));
+        setPinchScale(clampedScale);
+      } else {
+        setPinchScale(1);
+      }
+
+      if (ratio < 0.78) {
+        p.triggered = true;
+        p.active = false;
+        void hapticLight();
+        handleBackToScrolls();
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchRef.current.active = false;
+        pinchRef.current.startDist = 0;
+        if (!pinchRef.current.triggered) {
+          setPinchScale(1);
+        }
+      }
+    };
+
+    const handlePinchWheel = (e: globalThis.WheelEvent) => {
+      if (!e.ctrlKey) return;
+      if (e.cancelable) e.preventDefault();
+      clearImmersiveExitTimer();
+      setIsImmersiveReading(false);
+
+      const p = pinchRef.current;
+      if (p.triggered) return;
+
+      if (p.wheelResetTimer) {
+        window.clearTimeout(p.wheelResetTimer);
+        p.wheelResetTimer = 0;
+      }
+
+      p.wheelAccum = Math.max(0, p.wheelAccum + e.deltaY);
+      const THRESHOLD = 90;
+      const ratioLike = 1 - Math.min(0.28, (p.wheelAccum / THRESHOLD) * 0.28);
+
+      if (ratioLike < 0.96) {
+        setPinchScale(Math.max(0.72, Math.min(1.0, ratioLike)));
+      } else {
+        setPinchScale(1);
+      }
+
+      if (p.wheelAccum >= THRESHOLD) {
+        p.triggered = true;
+        p.wheelAccum = 0;
+        void hapticLight();
+        handleBackToScrolls();
+        return;
+      }
+
+      p.wheelResetTimer = window.setTimeout(() => {
+        p.wheelAccum = 0;
+        p.wheelResetTimer = 0;
+        if (!p.triggered) {
+          setPinchScale(1);
+        }
+      }, 280);
+    };
+
+    stageEl.addEventListener('touchstart', handleTouchStart, { passive: true });
+    stageEl.addEventListener('touchmove', handleTouchMove, { passive: false });
+    stageEl.addEventListener('touchend', handleTouchEnd, { passive: true });
+    stageEl.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+    stageEl.addEventListener('wheel', handlePinchWheel, { passive: false });
+
+    return () => {
+      if (pinchRef.current.wheelResetTimer) {
+        window.clearTimeout(pinchRef.current.wheelResetTimer);
+        pinchRef.current.wheelResetTimer = 0;
+      }
+      stageEl.removeEventListener('touchstart', handleTouchStart);
+      stageEl.removeEventListener('touchmove', handleTouchMove);
+      stageEl.removeEventListener('touchend', handleTouchEnd);
+      stageEl.removeEventListener('touchcancel', handleTouchEnd);
+      stageEl.removeEventListener('wheel', handlePinchWheel);
+    };
+  }, [cancelHorizontalSwipe, clearImmersiveExitTimer, handleBackToScrolls]);
+
+  // Native 1-finger touch tracking so vertical scroll keeps immersive mode engaged until finger lifts
+  const handleViewportTouchStart = useCallback(
+    (e: ReactTouchEvent<HTMLDivElement>) => {
+      if (e.touches.length === 1 && !pinchRef.current.active) {
+        isFingerDownRef.current = true;
+        clearImmersiveExitTimer();
+        touchTrackRef.current = {
+          active: true,
+          startX: e.touches[0].clientX,
+          startY: e.touches[0].clientY,
+          startScrollTop: activeColumnRef.current?.scrollTop ?? 0,
+        };
+      } else {
+        touchTrackRef.current.active = false;
+      }
+    },
+    [clearImmersiveExitTimer],
+  );
+
+  const handleViewportTouchMove = useCallback(
+    (e: ReactTouchEvent<HTMLDivElement>) => {
+      if (e.touches.length >= 2 || pinchRef.current.active) {
+        touchTrackRef.current.active = false;
+        return;
+      }
+      const t = touchTrackRef.current;
+      if (!t.active) return;
+      const dx = e.touches[0].clientX - t.startX;
+      const dy = e.touches[0].clientY - t.startY;
+      const scrollDelta = Math.abs((activeColumnRef.current?.scrollTop ?? 0) - t.startScrollTop);
+      if (Math.hypot(dx, dy) > 6 || scrollDelta > 6) {
+        enterImmersiveReading();
+      }
+    },
+    [enterImmersiveReading],
+  );
+
+  const handleViewportTouchEnd = useCallback(
+    (e: ReactTouchEvent<HTMLDivElement>) => {
+      if (e.touches.length === 0) {
+        isFingerDownRef.current = false;
+        touchTrackRef.current.active = false;
+        scheduleExitImmersiveReading(160);
+      }
+    },
+    [scheduleExitImmersiveReading],
+  );
+
+  // Pointer-based horizontal swipe with strict vertical-scroll axis lock & multi-touch guard
+  const handleViewportPointerDown = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      activePointersRef.current.add(e.pointerId);
+      if (e.pointerType === 'touch') {
+        isFingerDownRef.current = true;
+      }
+      clearImmersiveExitTimer();
+      if (activePointersRef.current.size >= 2 || pinchRef.current.active) {
+        cancelHorizontalSwipe();
+        return;
+      }
+      const s = swipeRef.current;
+      s.active = true;
+      s.pointerId = e.pointerId;
+      s.axis = 'undecided';
+      s.startX = e.clientX;
+      s.startY = e.clientY;
+      s.startScrollTop = activeColumnRef.current?.scrollTop ?? 0;
+      s.lastX = e.clientX;
+      s.lastY = e.clientY;
+      s.lastTime = performance.now();
+      s.vx = 0;
+      s.dragPx = 0;
+    },
+    [cancelHorizontalSwipe, clearImmersiveExitTimer],
+  );
 
   const handleViewportPointerMove = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
+      if (activePointersRef.current.size >= 2 || pinchRef.current.active) {
+        cancelHorizontalSwipe();
+        return;
+      }
       const s = swipeRef.current;
       if (!s.active || s.pointerId !== e.pointerId) return;
-      if (s.axis === 'vertical') return;
 
       const rotDeg = getActiveScreenRotation();
       const { dx, dy } = toRotatedDelta(e.clientX - s.startX, e.clientY - s.startY, rotDeg);
+      const curScrollTop = activeColumnRef.current?.scrollTop ?? 0;
+      const scrollDelta = Math.abs(curScrollTop - s.startScrollTop);
+
+      if (Math.hypot(dx, dy) > 6 || scrollDelta > 6) {
+        enterImmersiveReading();
+      }
+
+      if (s.axis === 'vertical') return;
 
       if (s.axis === 'undecided') {
-        const curScrollTop = activeColumnRef.current?.scrollTop ?? 0;
-        if (Math.abs(curScrollTop - s.startScrollTop) > 2) {
+        if (scrollDelta > 2) {
           s.axis = 'vertical';
           return;
         }
@@ -962,8 +1241,10 @@ export function FloatingScrollReader({
     [
       applyRollerCssVars,
       applyTrackTransform,
+      cancelHorizontalSwipe,
       cancelSlideAnim,
       chapter,
+      enterImmersiveReading,
       getViewportWidth,
       notifyTendrilsMove,
       stopRollerAnimation,
@@ -973,6 +1254,14 @@ export function FloatingScrollReader({
 
   const handleViewportPointerEnd = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
+      activePointersRef.current.delete(e.pointerId);
+      if (e.type !== 'pointercancel' && e.pointerType === 'touch') {
+        isFingerDownRef.current = false;
+      }
+      if (activePointersRef.current.size === 0 && (e.type !== 'pointercancel' || !isFingerDownRef.current)) {
+        scheduleExitImmersiveReading(160);
+      }
+
       const s = swipeRef.current;
       if (!s.active || s.pointerId !== e.pointerId) return;
 
@@ -1009,7 +1298,7 @@ export function FloatingScrollReader({
         animateSlideTo(0, 210);
       }
     },
-    [animateSlideTo, chapter, getViewportWidth, totalChapters],
+    [animateSlideTo, chapter, getViewportWidth, scheduleExitImmersiveReading, totalChapters],
   );
 
   const handleViewportClickCapture = useCallback((e: MouseEvent<HTMLDivElement>) => {
@@ -1019,9 +1308,15 @@ export function FloatingScrollReader({
     }
   }, []);
 
-  // Deliberate trackpad horizontal wheel swipe support (strictly gated so vertical scroll never triggers)
+  // Mouse/trackpad wheel engages immersive mode during active scroll and handles horizontal chapter swipes
   const handleViewportWheel = useCallback(
     (e: WheelEvent<HTMLDivElement>) => {
+      if (e.ctrlKey) return;
+      if (Math.abs(e.deltaY) > 2 || Math.abs(e.deltaX) > 2) {
+        enterImmersiveReading();
+        scheduleExitImmersiveReading(380);
+      }
+
       const now = performance.now();
       if (now < wheelCooldownUntilRef.current) return;
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 2.2) return;
@@ -1044,7 +1339,7 @@ export function FloatingScrollReader({
         animateSlideTo(-1, 250);
       }
     },
-    [animateSlideTo, chapter, totalChapters],
+    [animateSlideTo, chapter, enterImmersiveReading, scheduleExitImmersiveReading, totalChapters],
   );
 
   const triggerDockOpen = useCallback(
@@ -1057,9 +1352,9 @@ export function FloatingScrollReader({
       } else {
         void hapticLight();
       }
-      onSwipeUpProvenance(effectiveActiveVerse);
+      openProvenance(effectiveActiveVerse);
     },
-    [effectiveActiveVerse, onSwipeUpProvenance],
+    [effectiveActiveVerse, openProvenance],
   );
 
   // Bottom Dock Swipe-Up Gesture + Tap Fallback
@@ -1139,8 +1434,7 @@ export function FloatingScrollReader({
     [triggerDockOpen],
   );
 
-  const normalizedTrans = (translationId || 'esv').toLowerCase();
-  const oldestAge = tendrils[0]?.ageYears ?? book.oldestSourceAgeYears;
+  const normalizedTrans = activeTranslation === 'web' ? 'web' : 'bsb';
   const chapterNumbers = useMemo(
     () => Array.from({ length: totalChapters }, (_, i) => i + 1),
     [totalChapters],
@@ -1149,55 +1443,67 @@ export function FloatingScrollReader({
   return (
     <section
       ref={stageRef}
-      className="floating-scroll-stage"
+      className={`floating-scroll-stage scroll-reader-shell${
+        isImmersiveReading ? ' is-immersive-reading' : ''
+      }`}
       aria-label={`${book.name} Chapter ${chapter} Floating Scroll Reader`}
       data-testid="floating-scroll-reader"
       data-book-id={book.id}
       data-chapter={chapter}
       data-active-verse={effectiveActiveVerse}
+      data-immersive={isImmersiveReading ? 'true' : 'false'}
     >
-      {/* Top Floating Cosmic Bar */}
-      <header className="scroll-top-bar">
+      {/* Top Floating Light-Glass Bar */}
+      <header ref={topBarRef} className="scroll-top-bar">
         <div className="scroll-top-row">
           <button
             type="button"
             className="scroll-back-btn"
+            data-testid="scroll-back-btn"
             onClick={() => {
               void hapticLight();
-              onBackToExploded();
+              handleBackToScrolls();
             }}
-            aria-label="Back to 66 Books"
+            aria-label="Back to 66 Scrolls"
           >
-            <ArrowLeft size={14} />
-            <span>66 Books</span>
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Scrolls</span>
           </button>
 
-          <div className="scroll-book-heading">
+          <button
+            type="button"
+            className={`scroll-book-picker-btn ${
+              totalChapters > 1 ? 'scroll-book-picker-btn--interactive' : ''
+            }`}
+            data-testid="scroll-chapter-picker-btn"
+            onClick={() => {
+              if (totalChapters <= 1) return;
+              void hapticSelection();
+              setChapterPickerOpen((prev) => !prev);
+            }}
+            aria-expanded={totalChapters > 1 ? chapterPickerOpen : undefined}
+            aria-haspopup={totalChapters > 1 ? 'listbox' : undefined}
+            aria-label={
+              totalChapters > 1
+                ? `${book.name} Chapter ${chapter}, tap to choose chapter`
+                : `${book.name} Chapter ${chapter}`
+            }
+          >
             <span className="scroll-book-title">{book.name}</span>
-            <span className="scroll-book-chapter-tag">
-              Ch. {chapter}
-              {totalChapters > 1 ? `/${totalChapters}` : ''}
-            </span>
-          </div>
-
-          <div className="scroll-translation-controls">
-            <div className="scroll-translation-toggle" role="group" aria-label="Bible Translation">
-              <button
-                type="button"
-                className={`scroll-trans-btn ${
-                  normalizedTrans === 'esv' ? 'scroll-trans-btn--active' : ''
+            <span className="scroll-book-chapter-num">{chapter}</span>
+            {totalChapters > 1 && (
+              <ChevronDown
+                size={13}
+                className={`scroll-book-picker-caret ${
+                  chapterPickerOpen ? 'scroll-book-picker-caret--open' : ''
                 }`}
-                data-testid="trans-btn-esv"
-                onClick={() => {
-                  if (normalizedTrans !== 'esv') {
-                    void hapticSelection();
-                    onChangeTranslation('esv');
-                  }
-                }}
-                aria-pressed={normalizedTrans === 'esv'}
-              >
-                ESV
-              </button>
+                aria-hidden="true"
+              />
+            )}
+          </button>
+
+          <div className="scroll-top-right">
+            <div className="scroll-translation-toggle" role="group" aria-label="Bible Translation">
               <button
                 type="button"
                 className={`scroll-trans-btn ${
@@ -1214,6 +1520,9 @@ export function FloatingScrollReader({
               >
                 BSB
               </button>
+              <span className="scroll-trans-sep" aria-hidden="true">
+                |
+              </span>
               <button
                 type="button"
                 className={`scroll-trans-btn ${
@@ -1232,85 +1541,56 @@ export function FloatingScrollReader({
               </button>
             </div>
 
-            {(isEsvLive || (normalizedTrans === 'esv' && hasEsvKey)) && onOpenEsvKeyModal && (
+            {onClickWord && (
               <button
                 type="button"
-                className={`scroll-esv-key-icon-btn ${
-                  isEsvLive ? 'scroll-esv-key-icon-btn--live' : ''
-                }`}
-                data-testid="esv-manage-key-btn"
+                className="scroll-search-icon-btn"
+                data-testid="scroll-search-btn"
                 onClick={() => {
                   void hapticSelection();
-                  onOpenEsvKeyModal();
+                  onClickWord({});
                 }}
-                title={isEsvLive ? 'Manage Crossway ESV API key (Live)' : 'Manage Crossway ESV API key'}
-                aria-label="Manage Crossway ESV API key"
+                aria-label="Search across 66 books"
+                title="Search across 66 books"
               >
-                <KeyRound size={12} aria-hidden="true" />
+                <Search size={15} aria-hidden="true" />
               </button>
             )}
           </div>
         </div>
 
-        {/* Horizontal Chapter Selector Strip (Ch. 1 stays sticky-left for one-tap return) */}
-        <nav
-          className="scroll-chapter-strip no-scrollbar"
-          aria-label={`${book.name} chapters`}
-        >
-          <span className="scroll-chapter-label">Ch</span>
-          {chapterNumbers.map((chNum) => {
-            const isActiveCh = chNum === chapter;
-            const isStickyFirst = chNum === 1 && totalChapters > 8;
-            return (
-              <button
-                key={chNum}
-                ref={isActiveCh ? activeChapterBtnRef : null}
-                type="button"
-                className={`scroll-chapter-pill ${
-                  isActiveCh ? 'scroll-chapter-pill--active' : ''
-                } ${isStickyFirst ? 'scroll-chapter-pill--sticky-one' : ''}`}
-                onClick={() => {
-                  if (chNum !== chapter) {
-                    void hapticSelection();
-                    onChangeChapter(chNum);
-                  }
-                }}
-                aria-current={isActiveCh ? 'page' : undefined}
-              >
-                {chNum}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Compact 1-line Crossway ESV Key Connect Strip (when ESV selected without live stream) */}
-        {normalizedTrans === 'esv' && !isEsvLive && (
+        {/* Tap-to-open Chapter Picker Popover */}
+        {chapterPickerOpen && totalChapters > 1 && (
           <div
-            className="scroll-esv-connect-banner"
-            data-testid="esv-connect-banner"
-            role="status"
+            className="scroll-chapter-picker no-scrollbar"
+            data-testid="scroll-chapter-picker"
+            role="listbox"
+            aria-label={`${book.name} chapters`}
           >
-            <span className="scroll-esv-connect-text" title={esvError ?? undefined}>
-              <KeyRound size={11} className="scroll-esv-connect-icon" aria-hidden="true" />
-              <span className="scroll-esv-connect-copy">
-                {esvError
-                  ? 'ESV API unavailable · Showing BSB fallback'
-                  : 'ESV primary · Connect free Crossway key for live ESV (showing BSB)'}
-              </span>
-            </span>
-            {onOpenEsvKeyModal && (
-              <button
-                type="button"
-                className="scroll-esv-connect-btn"
-                data-testid="esv-connect-key-btn"
-                onClick={() => {
-                  void hapticSelection();
-                  onOpenEsvKeyModal();
-                }}
-              >
-                Connect Key
-              </button>
-            )}
+            {chapterNumbers.map((chNum) => {
+              const isActiveCh = chNum === chapter;
+              return (
+                <button
+                  key={chNum}
+                  ref={isActiveCh ? activeChapterBtnRef : null}
+                  type="button"
+                  role="option"
+                  aria-selected={isActiveCh}
+                  className={`scroll-chapter-picker-item ${
+                    isActiveCh ? 'scroll-chapter-picker-item--active' : ''
+                  }`}
+                  onClick={() => {
+                    setChapterPickerOpen(false);
+                    if (chNum !== chapter) {
+                      void hapticSelection();
+                      onChangeChapter(chNum);
+                    }
+                  }}
+                >
+                  {chNum}
+                </button>
+              );
+            })}
           </div>
         )}
       </header>
@@ -1322,6 +1602,18 @@ export function FloatingScrollReader({
           className={`scroll-assembly ${
             isUnfurling ? 'scroll-assembly--unfurling' : 'scroll-assembly--open'
           }`}
+          data-pinch-scale={pinchScale < 1 ? pinchScale.toFixed(3) : undefined}
+          style={
+            pinchScale < 1
+              ? {
+                  transform: `scale(${pinchScale.toFixed(3)})`,
+                  transition: 'none',
+                }
+              : {
+                  transform: 'scale(1)',
+                  transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }
+          }
         >
           {/* Left Wooden/Brass Roller (Umbilicus) with Rotating Top & Bottom Spirals */}
           <ScrollRoller side="left" />
@@ -1393,23 +1685,6 @@ export function FloatingScrollReader({
               </button>
             )}
 
-            {/* Gentle Chiasm Note when book opens at center */}
-            {showCenterNote && !bookLoading && (
-              <div
-                className="scroll-center-note"
-                role="status"
-                aria-live="polite"
-                data-testid="scroll-center-chiasm-note"
-              >
-                <span className="scroll-center-note-glyph" aria-hidden="true">
-                  ✦
-                </span>
-                <span>
-                  Opened at center · Ch. {chapter} of {totalChapters}
-                </span>
-              </div>
-            )}
-
             {bookLoading ? (
               <div className="scroll-parchment-state">
                 Unfurling {book.name} {chapter}…
@@ -1426,6 +1701,10 @@ export function FloatingScrollReader({
                   ref={trackViewportRef}
                   className="scroll-chapter-track-viewport"
                   data-testid="scroll-horizontal-pager"
+                  onTouchStart={handleViewportTouchStart}
+                  onTouchMove={handleViewportTouchMove}
+                  onTouchEnd={handleViewportTouchEnd}
+                  onTouchCancel={handleViewportTouchEnd}
                   onPointerDown={handleViewportPointerDown}
                   onPointerMove={handleViewportPointerMove}
                   onPointerUp={handleViewportPointerEnd}
@@ -1457,6 +1736,15 @@ export function FloatingScrollReader({
                           data-chapter-col={slotCh}
                           data-active-col={isCurrentSlot ? 'true' : 'false'}
                           aria-hidden={!isCurrentSlot}
+                          onScroll={
+                            isCurrentSlot
+                              ? () => {
+                                  if (isFingerDownRef.current) {
+                                    enterImmersiveReading();
+                                  }
+                                }
+                              : undefined
+                          }
                         >
                           <div className="scroll-chapter-sheet">
                             <ScrollSheetOverlay
@@ -1468,13 +1756,7 @@ export function FloatingScrollReader({
                             <div className="scroll-chapter-inner">
                               <div className="scroll-page-header">
                                 <span className="scroll-page-rubric">
-                                  {book.name} · Chapter {slotCh} (
-                                  {isCurrentSlot && isEsvLive
-                                    ? 'ESV'
-                                    : isCurrentSlot && isEsvFallback
-                                      ? 'BSB · ESV Fallback'
-                                      : normalizedTrans.toUpperCase()}
-                                  )
+                                  {book.name} · Chapter {slotCh}
                                 </span>
                                 <span className="scroll-page-range">
                                   {slotVerses.length}{' '}
@@ -1487,17 +1769,6 @@ export function FloatingScrollReader({
                                   const isActive =
                                     isCurrentSlot && effectiveActiveVerse === v.verse;
                                   const isPulsing = isCurrentSlot && pulsingVerse === v.verse;
-                                  const exactFolios = isCurrentSlot
-                                    ? getExactFolioHighlightsForVerse(book.id, slotCh, v.verse)
-                                    : [];
-                                  const hasScrollLetters = exactFolios.length > 0;
-                                  const prov = isCurrentSlot
-                                    ? chapterProvenanceByVerse.get(v.verse) ?? null
-                                    : null;
-                                  const hasEsvNote = Boolean(
-                                    prov &&
-                                      (prov.esvFootnotes.length > 0 || prov.hasTextualAssumption),
-                                  );
 
                                   const showHorizontalKollemaSeam =
                                     slotVerses.length > 8 &&
@@ -1505,13 +1776,41 @@ export function FloatingScrollReader({
                                     vIdx % KOLLEMA_SECTION_INTERVAL === 0 &&
                                     slotVerses.length - vIdx >= 2;
 
-                                  const selectThisVerse = () => {
+                                  const triggerVerseProvenance = () => {
+                                    const now = performance.now();
+                                    internalVerseSelectRef.current = v.verse;
+                                    onSelectVerse(v.verse);
+                                    lastTapRef.current = { verse: 0, time: 0 };
+                                    if (now - lastProvenanceOpenAtRef.current > 220) {
+                                      lastProvenanceOpenAtRef.current = now;
+                                      void hapticLight();
+                                      openProvenance(v.verse);
+                                    }
+                                  };
+
+                                  const handleVerseTap = () => {
                                     if (!isCurrentSlot) return;
+                                    const now = performance.now();
+                                    const isDoubleTap =
+                                      lastTapRef.current.verse === v.verse &&
+                                      now - lastTapRef.current.time <= 340;
+
+                                    if (isDoubleTap) {
+                                      triggerVerseProvenance();
+                                      return;
+                                    }
+
+                                    lastTapRef.current = { verse: v.verse, time: now };
                                     if (effectiveActiveVerse !== v.verse) {
                                       void hapticSelection();
                                     }
                                     internalVerseSelectRef.current = v.verse;
                                     onSelectVerse(v.verse);
+                                  };
+
+                                  const handleVerseDoubleClick = () => {
+                                    if (!isCurrentSlot) return;
+                                    triggerVerseProvenance();
                                   };
 
                                   return (
@@ -1543,66 +1842,25 @@ export function FloatingScrollReader({
                                         className={`scroll-verse-block ${
                                           isActive ? 'scroll-verse-block--active is-active' : ''
                                         } ${isPulsing ? 'scroll-verse-block--pulse' : ''}`}
-                                        onClick={selectThisVerse}
+                                        onClick={handleVerseTap}
+                                        onDoubleClick={handleVerseDoubleClick}
                                         onKeyDown={(e) => {
                                           if (!isCurrentSlot) return;
                                           if (e.key === 'Enter' || e.key === ' ') {
                                             e.preventDefault();
-                                            selectThisVerse();
+                                            handleVerseTap();
                                           }
                                         }}
                                       >
                                         <div className="scroll-verse-text">
-                                          <span className="scroll-verse-top-meta">
-                                            <span className="scroll-verse-num">{v.verse}</span>
-                                            {hasScrollLetters && (
-                                              <span
-                                                className="scroll-micro-badge scroll-micro-badge--folio"
-                                                title="Exact letters photographed on surviving ancient scroll"
-                                              >
-                                                ✦ Scroll Letters
-                                              </span>
-                                            )}
-                                            {hasEsvNote && (
-                                              <span
-                                                className="scroll-micro-badge scroll-micro-badge--note"
-                                                title="ESV textual note available in reverse provenance"
-                                              >
-                                                ESV Note
-                                              </span>
-                                            )}
-                                          </span>
+                                          <span className="scroll-verse-num">{v.verse}</span>
                                           {v.text}
                                         </div>
-
-                                        {isActive && (
-                                          <div className="scroll-verse-hint">
-                                            <Sparkles size={11} />
-                                            <span>Tap a verse · Swipe up for sources</span>
-                                          </div>
-                                        )}
                                       </div>
                                     </div>
                                   );
                                 })}
                               </div>
-
-                              {isCurrentSlot && isEsvLive && (
-                                <div
-                                  className="scroll-esv-attribution"
-                                  data-testid="scroll-esv-attribution"
-                                >
-                                  Scripture quotations are from the ESV® Bible, © 2001 by Crossway ·{' '}
-                                  <a
-                                    href={ESV_COPYRIGHT_URL}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="scroll-esv-attribution-link"
-                                  >
-                                    esv.org
-                                  </a>
-                                </div>
-                              )}
                             </div>
                           </div>
                         </article>
@@ -1611,47 +1869,44 @@ export function FloatingScrollReader({
                   </div>
                 </div>
 
-                {/* Parchment Footer: Previous Chapter · Position & Gestures · Next Chapter */}
-                <footer className="scroll-parchment-footer" data-testid="scroll-parchment-footer">
-                  <button
-                    type="button"
-                    className="scroll-chapter-nav-btn"
-                    disabled={chapter <= 1}
-                    onClick={() => animateSlideTo(-1, 250)}
-                    aria-label={
-                      chapter > 1 ? `Previous chapter ${chapter - 1}` : 'At first chapter'
-                    }
-                    data-testid="scroll-prev-chapter-btn"
-                  >
-                    <ChevronLeft size={13} />
-                    <span>{chapter > 1 ? `Ch. ${chapter - 1}` : 'Start'}</span>
-                  </button>
+                {/* Quiet Borderless Parchment Footer */}
+                {totalChapters > 1 && (
+                  <footer className="scroll-parchment-footer" data-testid="scroll-parchment-footer">
+                    <button
+                      type="button"
+                      className="scroll-chapter-nav-btn"
+                      disabled={chapter <= 1}
+                      onClick={() => animateSlideTo(-1, 250)}
+                      aria-label={
+                        chapter > 1 ? `Previous chapter ${chapter - 1}` : 'At first chapter'
+                      }
+                      data-testid="scroll-prev-chapter-btn"
+                    >
+                      <ChevronLeft size={13} />
+                      <span>{chapter > 1 ? `Ch. ${chapter - 1}` : 'Start'}</span>
+                    </button>
 
-                  <div className="scroll-footer-center">
                     <span className="scroll-footer-chapter-pos">
-                      Ch. {chapter} of {totalChapters}
+                      {chapter} / {totalChapters}
                     </span>
-                    <span className="scroll-footer-gesture-hint">
-                      Swipe ↔ for chapters · Scroll ↕ to read
-                    </span>
-                  </div>
 
-                  <button
-                    type="button"
-                    className="scroll-chapter-nav-btn"
-                    disabled={chapter >= totalChapters}
-                    onClick={() => animateSlideTo(1, 250)}
-                    aria-label={
-                      chapter < totalChapters
-                        ? `Next chapter ${chapter + 1}`
-                        : 'At final chapter'
-                    }
-                    data-testid="scroll-next-chapter-btn"
-                  >
-                    <span>{chapter < totalChapters ? `Ch. ${chapter + 1}` : 'End'}</span>
-                    <ChevronRight size={13} />
-                  </button>
-                </footer>
+                    <button
+                      type="button"
+                      className="scroll-chapter-nav-btn"
+                      disabled={chapter >= totalChapters}
+                      onClick={() => animateSlideTo(1, 250)}
+                      aria-label={
+                        chapter < totalChapters
+                          ? `Next chapter ${chapter + 1}`
+                          : 'At final chapter'
+                      }
+                      data-testid="scroll-next-chapter-btn"
+                    >
+                      <span>{chapter < totalChapters ? `Ch. ${chapter + 1}` : 'End'}</span>
+                      <ChevronRight size={13} />
+                    </button>
+                  </footer>
+                )}
               </>
             )}
           </div>
@@ -1670,63 +1925,38 @@ export function FloatingScrollReader({
         dockRef={dockRef}
         activeVerseEl={activeVerseEl}
         activeVerseKey={`${book.id}:${chapter}:${effectiveActiveVerse}`}
-        isUnfurling={isUnfurling}
+        isUnfurling={isUnfurling || pinchScale < 0.96}
       />
 
-      {/* Swipe-Up Bottom Provenance Dock */}
-      <div
-        ref={dockRef}
-        role="button"
-        tabIndex={0}
-        className="scroll-provenance-dock"
-        data-testid="scroll-provenance-dock"
-        style={
-          dockDragY !== 0
-            ? { transform: `translateY(${dockDragY}px)`, transition: 'none' }
-            : undefined
-        }
-        onPointerDown={handleDockPointerDown}
-        onPointerMove={handleDockPointerMove}
-        onPointerUp={handleDockPointerEnd}
-        onPointerCancel={handleDockPointerEnd}
-        onClick={handleDockClick}
-        onKeyDown={handleDockKeyDown}
-        aria-label={`Swipe up or tap to trace ${book.name} ${chapter}:${effectiveActiveVerse} backwards to ancient scrolls`}
-      >
-        <div className="scroll-dock-handle" aria-hidden="true" />
-
-        <div className="scroll-dock-dots-row" aria-hidden="true">
-          {tendrils.slice(0, 10).map((t) => (
-            <span
-              key={t.id}
-              className="scroll-dock-tendril-dot"
-              style={{
-                backgroundColor: t.color,
-                boxShadow: `0 0 8px ${t.color}`,
-              }}
-              title={`${t.siglum} (${t.dateDisplay})`}
-            />
-          ))}
-          {tendrils.length > 10 && (
-            <span className="scroll-dock-dots-more">+{tendrils.length - 10}</span>
-          )}
-        </div>
-
-        <div className="scroll-dock-main">
+      {/* Calm Floating Pill Provenance Dock */}
+      <div className="scroll-dock-wrap">
+        <div
+          ref={dockRef}
+          role="button"
+          tabIndex={0}
+          className="scroll-provenance-dock"
+          data-testid="scroll-provenance-dock"
+          style={
+            dockDragY !== 0
+              ? { transform: `translateY(${dockDragY}px)`, transition: 'none' }
+              : undefined
+          }
+          onPointerDown={handleDockPointerDown}
+          onPointerMove={handleDockPointerMove}
+          onPointerUp={handleDockPointerEnd}
+          onPointerCancel={handleDockPointerEnd}
+          onClick={handleDockClick}
+          onKeyDown={handleDockKeyDown}
+          aria-label={`Double-tap a verse, swipe up, or tap to view sources for ${book.name} ${chapter}:${effectiveActiveVerse}`}
+        >
+          <ChevronUp size={14} className="scroll-dock-chevron" aria-hidden="true" />
           <span className="scroll-dock-ref">
             {book.name} {chapter}:{effectiveActiveVerse}
           </span>
-          <span className="scroll-dock-summary">
-            {tendrils.length} ancient {tendrils.length === 1 ? 'source' : 'sources'} · Oldest{' '}
-            {oldestAge.toLocaleString()} yrs
+          <span className="scroll-dock-sep" aria-hidden="true">
+            ·
           </span>
-        </div>
-
-        <div className="scroll-dock-cta">
-          <ChevronUp size={14} className="scroll-dock-chevron" />
-          <span>
-            Swipe up · {book.name} {chapter}:{effectiveActiveVerse} Provenance
-          </span>
+          <span className="scroll-dock-cta-label">View Sources</span>
         </div>
       </div>
     </section>

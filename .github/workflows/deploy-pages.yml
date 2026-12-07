@@ -34,6 +34,7 @@ jobs:
       - name: Build static bundle for GitHub Pages subpath
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_OPS_ENDPOINT: ${{ vars.VITE_OPS_ENDPOINT }}
         run: |
           npm run build
           cp dist/index.html dist/404.html

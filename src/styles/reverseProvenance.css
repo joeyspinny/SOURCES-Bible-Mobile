@@ -1,391 +1,768 @@
 /* ==========================================================================
-   Wave 11: Dead Sea Scrolls & Oldest-Source Priority UI
-   Scoped classes for ReverseProvenanceSheet (badges, age-advantage chips,
-   Earliest Surviving Attestation priority banner, and bookshelf spine badges).
+   ReverseProvenanceSheet — Calm, Linear Editorial Stylesheet
+   (Imported after reverseStack.css to keep the reading journey flat, open,
+   and free of nested card boxes, badge walls, and heavy chrome.)
    ========================================================================== */
 
-/* Active Witness Oldest Extant Source Priority Row & Badges */
-.rps-priority-row {
+/* Header & Sheet Surface */
+.rps-header-wrap {
+  background: rgba(11, 14, 24, 0.96);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0 20px 10px;
+}
+
+.rps-verse-title {
+  font-size: 22px;
+}
+
+.rps-header-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  color: rgba(244, 236, 224, 0.62);
+}
+
+.rps-body {
+  padding: 4px 20px calc(32px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Linear Editorial Flow */
+.rps-linear-flow {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 6px;
+  flex-direction: column;
 }
 
-.rps-oldest-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-family: var(--font-mono, monospace);
-  font-size: 9.5px;
+.rps-section {
+  padding: 20px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rps-section--first {
+  padding-top: 12px;
+  border-top: none;
+}
+
+.rps-section-heading {
+  margin: 0 0 12px;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  line-height: 1.2;
-  white-space: nowrap;
+  color: rgba(246, 200, 95, 0.88);
 }
 
-.rps-oldest-badge.is-dss,
-.rps-oldest-badge.is-pre-dss {
-  background: linear-gradient(
-    90deg,
-    rgba(246, 200, 95, 0.24) 0%,
-    rgba(236, 148, 74, 0.16) 100%
-  );
-  border: 1px solid rgba(246, 200, 95, 0.68);
-  color: #ffe8a3;
-  box-shadow: 0 0 14px rgba(246, 200, 95, 0.22);
+.rps-muted-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(244, 236, 224, 0.6);
 }
 
-.rps-oldest-badge.is-papyrus {
-  background: linear-gradient(
-    90deg,
-    rgba(94, 194, 230, 0.22) 0%,
-    rgba(246, 200, 95, 0.16) 100%
-  );
-  border: 1px solid rgba(156, 225, 250, 0.58);
-  color: #c8f1ff;
-  box-shadow: 0 0 12px rgba(94, 194, 230, 0.2);
+/* Omitted-in-Witnesses / Textual Choice Inline Callout */
+.rps-omitted-line {
+  margin: 0 0 12px;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid rgba(236, 148, 74, 0.65);
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.48;
+  color: rgba(248, 222, 192, 0.88);
 }
 
-.rps-oldest-badge.is-oldest {
-  background: rgba(246, 200, 95, 0.1);
-  border: 1px solid rgba(246, 200, 95, 0.34);
-  color: #f6c85f;
-}
-
-.rps-age-advantage-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(244, 236, 224, 0.05);
-  border: 1px solid rgba(246, 200, 95, 0.26);
-  color: rgba(255, 232, 163, 0.9);
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 1.25;
-}
-
-/* Witness Switcher Tab Antiquity Tag */
-.rps-folio-tab.is-ultra-ancient {
-  border-color: rgba(246, 200, 95, 0.38);
-  background: rgba(246, 200, 95, 0.08);
-}
-
-.rps-folio-tab.is-ultra-ancient.is-active {
-  border-color: #f6c85f;
-  background: linear-gradient(
-    90deg,
-    rgba(246, 200, 95, 0.24) 0%,
-    rgba(236, 148, 74, 0.14) 100%
-  );
-  box-shadow: 0 0 12px rgba(246, 200, 95, 0.2);
-}
-
-.rps-tab-antiquity-tag {
-  font-family: var(--font-mono, monospace);
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: rgba(246, 200, 95, 0.2);
-  border: 1px solid rgba(246, 200, 95, 0.45);
-  color: #ffe8a3;
+.rps-omitted-icon {
+  flex-shrink: 0;
+  color: #ec944a;
+  margin-top: 2px;
 }
 
 /* ==========================================================================
-   Earliest Surviving Attestation Priority Banner (Text/Metadata Only —
-   Preserves Exact-Match-Only Manuscript Photograph Rule)
+   Section 1: Above-the-Fold English Verse -> Swipeable Photo Carousel -> Lexicon
    ========================================================================== */
 
-.rps-earliest-banner {
+.rps-verse-hero {
   margin-bottom: 12px;
-  padding: 11px 12px;
-  border-radius: 13px;
-  background: linear-gradient(
-    135deg,
-    rgba(246, 200, 95, 0.14) 0%,
-    rgba(236, 148, 74, 0.08) 55%,
-    rgba(13, 17, 30, 0.92) 100%
-  );
-  border: 1px solid rgba(246, 200, 95, 0.48);
-  box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 232, 163, 0.18);
+}
+
+.rps-verse-hero .rps-english-verse {
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.rps-verse-word {
+  display: inline;
+  background: transparent;
+  border: none;
+  padding: 1px 2px;
+  margin: 0 -1px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: rgba(244, 236, 224, 0.25);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    text-decoration-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.rps-verse-word.is-linked {
+  text-decoration-color: rgba(246, 200, 95, 0.44);
+}
+
+.rps-verse-word:hover {
+  background: rgba(244, 236, 224, 0.09);
+  text-decoration-color: rgba(246, 200, 95, 0.72);
+}
+
+.rps-verse-word.is-active {
+  background: rgba(246, 200, 95, 0.24);
+  color: #ffe394;
+  text-decoration-style: solid;
+  text-decoration-color: #f6c85f;
+  text-decoration-thickness: 1.5px;
+  box-shadow: 0 0 0 1px rgba(246, 200, 95, 0.44);
+}
+
+.rps-word-hint {
+  margin: 5px 0 0;
+  font-size: 11px;
+  color: rgba(244, 236, 224, 0.5);
+  line-height: 1.35;
+}
+
+/* Swipeable Multi-Source Manuscript Carousel */
+.rps-carousel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rps-carousel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rps-carousel-counter {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: rgba(244, 236, 224, 0.78);
+}
+
+.rps-carousel-counter strong {
+  color: #f6c85f;
+  font-weight: 700;
+}
+
+.rps-carousel-swipe-cue {
+  color: rgba(244, 236, 224, 0.52);
+  font-size: 11px;
+}
+
+.rps-carousel-arrows {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.rps-carousel-arrow-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(244, 236, 224, 0.88);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
+}
+
+.rps-carousel-arrow-btn:hover:not(:disabled) {
+  border-color: rgba(246, 200, 95, 0.55);
+  background: rgba(246, 200, 95, 0.12);
+  color: #ffe394;
+}
+
+.rps-carousel-arrow-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.rps-carousel-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  gap: 12px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  scroll-padding-left: 20px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.rps-carousel-slide {
+  flex: 0 0 86%;
+  width: 86%;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rps-carousel-track.is-single .rps-carousel-slide {
+  flex: 0 0 100%;
+  width: 100%;
+}
+
+.rps-slide-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+}
+
+.rps-slide-title-row {
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: rgba(244, 236, 224, 0.78);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rps-slide-name {
+  color: #f4ece0;
+  font-weight: 600;
+}
+
+.rps-slide-date {
+  color: rgba(246, 200, 95, 0.92);
+  font-weight: 500;
+}
+
+.rps-slide-folio {
+  flex-shrink: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  color: rgba(244, 236, 224, 0.56);
+  white-space: nowrap;
+}
+
+.rps-carousel-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.rps-carousel-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(244, 236, 224, 0.25);
+  cursor: pointer;
+  transition: width 160ms ease, background-color 160ms ease;
+}
+
+.rps-carousel-dot.is-active {
+  width: 20px;
+  background: #f6c85f;
+}
+
+.rps-lexicon-inline {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
 
-.rps-earliest-banner.is-papyrus {
-  background: linear-gradient(
-    135deg,
-    rgba(94, 194, 230, 0.13) 0%,
-    rgba(246, 200, 95, 0.07) 55%,
-    rgba(13, 17, 30, 0.92) 100%
-  );
-  border-color: rgba(156, 225, 250, 0.44);
-}
-
-.rps-earliest-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.rps-earliest-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.rps-lexicon-meta-inline {
   font-family: var(--font-mono, monospace);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: #f6c85f;
-}
-
-.rps-earliest-banner.is-papyrus .rps-earliest-kicker {
-  color: #9ce1fa;
-}
-
-.rps-earliest-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1.3;
-  color: #f8f1e4;
-}
-
-.rps-earliest-snippet {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.44;
-  color: rgba(244, 236, 224, 0.84);
-}
-
-.rps-earliest-also {
-  margin: 0;
   font-size: 10.5px;
-  line-height: 1.35;
-  color: rgba(246, 200, 95, 0.85);
-}
-
-.rps-earliest-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 2px;
-}
-
-.rps-earliest-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(246, 200, 95, 0.58);
-  background: rgba(246, 200, 95, 0.18);
-  color: #ffe8a3;
-  font-family: var(--font-sans, sans-serif);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease;
-}
-
-.rps-earliest-btn:hover {
-  background: rgba(246, 200, 95, 0.28);
-  border-color: #f6c85f;
-}
-
-.rps-earliest-btn:active {
-  transform: scale(0.97);
-}
-
-.rps-earliest-banner.is-papyrus .rps-earliest-btn {
-  border-color: rgba(156, 225, 250, 0.55);
-  background: rgba(94, 194, 230, 0.16);
-  color: #d6f5ff;
-}
-
-.rps-earliest-no-photo-tag {
-  font-size: 10px;
-  color: rgba(244, 236, 224, 0.56);
-}
-
-/* ==========================================================================
-   Bookshelf Spine Gold Antiquity Badge (Dead Sea Scrolls & Early Papyri)
-   ========================================================================== */
-
-.rps-book-spine.is-ultra-ancient {
-  border-color: rgba(246, 200, 95, 0.78);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 195, 0.45),
-    0 0 14px rgba(246, 200, 95, 0.32);
-}
-
-.rps-spine-antiquity-badge {
-  position: absolute;
-  top: -7px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #f6c85f 0%, #ec944a 100%);
-  color: #0b0d14;
-  font-family: var(--font-mono, monospace);
-  font-size: 7px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.3;
+  color: rgba(246, 200, 95, 0.78);
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(246, 200, 95, 0.48);
-  pointer-events: none;
 }
 
-.rps-bookshelf-spines {
-  padding-top: 10px;
+.rps-lexicon-root {
+  margin: 2px 0 0;
+  padding-top: 0;
+  border-top: none;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(244, 236, 224, 0.68);
 }
 
-/* ==========================================================================
-   Wave 12: Authentic Qumran Scroll Photograph Card & Tap-to-Zoom Lightbox
-   ========================================================================== */
-
-.rps-earliest-banner.has-qumran-photo {
-  border-color: rgba(246, 200, 95, 0.62);
-  background: linear-gradient(
-    145deg,
-    rgba(246, 200, 95, 0.16) 0%,
-    rgba(236, 148, 74, 0.09) 42%,
-    rgba(11, 14, 24, 0.96) 100%
-  );
-  box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.52),
-    0 0 20px rgba(246, 200, 95, 0.12),
-    inset 0 1px 0 rgba(255, 232, 163, 0.24);
+.rps-lexicon-root span {
+  color: rgba(246, 200, 95, 0.85);
+  font-weight: 600;
 }
 
-.rps-qumran-meta-row {
+.rps-lexicon-actions {
+  margin-top: 4px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-top: -1px;
+  gap: 14px;
 }
 
-.rps-qumran-meta-pill {
+.rps-inline-link {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(244, 236, 224, 0.06);
-  border: 1px solid rgba(244, 236, 224, 0.16);
-  color: rgba(244, 236, 224, 0.86);
-  font-family: var(--font-mono, monospace);
-  font-size: 9.5px;
-  line-height: 1.25;
+  gap: 5px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: #f6c85f;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 140ms ease, opacity 140ms ease;
 }
 
-.rps-qumran-meta-pill.is-coverage {
-  background: rgba(246, 200, 95, 0.12);
-  border-color: rgba(246, 200, 95, 0.34);
+.rps-inline-link:hover {
   color: #ffe8a3;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.rps-qumran-photo-wrap {
+.rps-inline-link.is-muted {
+  color: rgba(244, 236, 224, 0.68);
+  font-weight: 500;
+}
+
+.rps-inline-link.is-muted:hover {
+  color: #f4ece0;
+}
+
+/* Calm 1-2 line callout for unphotographed Qumran / early witnesses */
+.rps-earliest-callout {
+  margin-bottom: 12px;
+  padding: 2px 0 2px 11px;
+  border-left: 2px solid rgba(246, 200, 95, 0.65);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 2px;
+  gap: 4px;
 }
 
+.rps-earliest-callout--below {
+  margin-top: 4px;
+  margin-bottom: 6px;
+}
+
+.rps-earliest-callout-line {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgba(244, 236, 224, 0.86);
+}
+
+.rps-earliest-callout-line strong {
+  color: #f8e4ad;
+  font-weight: 600;
+}
+
+/* Authentic Local Qumran Photo inside Carousel Slide */
 .rps-qumran-photo-btn {
   position: relative;
   display: block;
   width: 100%;
+  aspect-ratio: 1.45;
+  max-height: 225px;
   padding: 0;
-  border-radius: 11px;
+  border-radius: 10px;
   overflow: hidden;
-  border: 1px solid rgba(246, 200, 95, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   background: #040509;
   cursor: pointer;
-  box-shadow:
-    0 8px 20px rgba(0, 0, 0, 0.56),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-  transition: border-color 150ms ease, transform 120ms ease;
+  transition: border-color 150ms ease;
 }
 
 .rps-qumran-photo-btn:hover {
-  border-color: #f6c85f;
-}
-
-.rps-qumran-photo-btn:active {
-  transform: scale(0.99);
+  border-color: rgba(246, 200, 95, 0.55);
 }
 
 .rps-qumran-photo-img {
   display: block;
   width: 100%;
-  height: auto;
-  min-height: 112px;
-  max-height: 230px;
+  height: 100%;
   object-fit: contain;
   background: #040509;
 }
 
-.rps-qumran-photo-zoom-pill {
+.rps-qumran-subline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(244, 236, 224, 0.56);
+}
+
+/* Manuscript Viewport + Single Subtle Corner Toggle */
+.rps-pixel-viewport {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.rps-carousel-slide.is-active .rps-pixel-viewport,
+.rps-carousel-slide.is-active .rps-qumran-photo-btn,
+.rps-carousel-slide.is-active .rps-loupe-viewport {
+  border-color: rgba(246, 200, 95, 0.34);
+}
+
+.rps-folio-canvas,
+.rps-loupe-viewport {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+
+.rps-corner-toggle {
   position: absolute;
   right: 8px;
   bottom: 8px;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
-  background: rgba(8, 10, 18, 0.88);
-  border: 1px solid rgba(246, 200, 95, 0.52);
-  color: #ffe8a3;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(8, 10, 18, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(244, 236, 224, 0.9);
   font-family: var(--font-mono, monospace);
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  pointer-events: none;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
 }
 
-.rps-qumran-photo-caption {
-  margin: 0;
-  padding: 7px 9px;
-  border-radius: 9px;
-  background: rgba(5, 7, 13, 0.72);
-  border: 1px solid rgba(246, 200, 95, 0.2);
-  font-size: 11px;
-  line-height: 1.42;
-  color: rgba(244, 236, 224, 0.86);
+.rps-corner-toggle:hover {
+  border-color: rgba(246, 200, 95, 0.65);
+  color: #ffe394;
 }
 
-.rps-qumran-photo-caption strong {
+/* Clean Borderless Word Readout Below Image */
+.rps-pixel-readout {
+  padding-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rps-readout-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #f4ece0;
+}
+
+.rps-readout-ancient {
+  font-size: 17px;
+  font-weight: 600;
   color: #f6c85f;
 }
 
-.rps-qumran-photo-credit {
-  font-size: 9.5px;
-  line-height: 1.3;
+.rps-readout-ancient.is-hebrew,
+.rps-readout-orig.is-hebrew {
+  font-family: 'SBL Hebrew', 'Ezra SIL', 'Times New Roman', serif;
+}
+
+.rps-readout-ancient.is-greek,
+.rps-readout-orig.is-greek {
+  font-family: 'Gentium Plus', 'SBL Greek', 'Cormorant Garamond', Georgia, serif;
+}
+
+.rps-readout-orig {
+  font-size: 16px;
+  font-weight: 600;
+  color: rgba(244, 236, 224, 0.92);
+}
+
+.rps-readout-meta {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: rgba(244, 236, 224, 0.56);
+}
+
+.rps-readout-guide {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(244, 236, 224, 0.64);
+}
+
+.rps-secondary-lxx {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ==========================================================================
+   Section 3: Original Script, Contributing Sources & Collapsible Notes
+   ========================================================================== */
+
+.rps-ancient-script-line {
+  margin: 0;
+  padding: 2px 0;
+  line-height: 1.68;
+  color: #f6e7c6;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.rps-ancient-script-line.is-ancient-hebrew {
+  direction: rtl;
+  text-align: right;
+  font-family: 'SBL Hebrew', 'Ezra SIL', 'Times New Roman', serif;
+  font-size: 22px;
+  letter-spacing: 0.03em;
+}
+
+.rps-ancient-script-line.is-ancient-greek {
+  direction: ltr;
+  text-align: left;
+  font-family: 'Gentium Plus', 'SBL Greek', var(--font-mono, monospace);
+  font-size: 14.5px;
+  letter-spacing: 0.09em;
+  line-height: 1.75;
+  word-break: break-all;
+}
+
+.rps-keyword-section {
+  margin-top: 12px;
+}
+
+.rps-keyword-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rps-word-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.025);
+  color: rgba(244, 236, 224, 0.88);
+  cursor: pointer;
+}
+
+.rps-word-chip.is-active {
+  border-color: rgba(246, 200, 95, 0.72);
+  background: rgba(246, 200, 95, 0.14);
+  box-shadow: none;
+}
+
+.rps-chip-gloss-inline {
+  font-size: 11.5px;
+  color: rgba(244, 236, 224, 0.74);
+}
+
+/* Borderless Contributing Sources Bookshelf */
+.rps-bookshelf-clean {
+  margin-top: 18px;
+}
+
+.rps-bookshelf-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.rps-bookshelf-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(244, 236, 224, 0.64);
+}
+
+.rps-bookshelf-hint {
+  font-size: 11px;
+  color: rgba(244, 236, 224, 0.48);
+}
+
+.rps-bookshelf-spines {
+  padding-top: 4px;
+}
+
+/* Single Collapsed-by-Default Disclosure Row */
+.rps-notes-disclosure {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.rps-disclosure-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: rgba(244, 236, 224, 0.84);
+  font-family: var(--font-sans, sans-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: color 140ms ease;
+}
+
+.rps-disclosure-btn:hover {
+  color: #f6c85f;
+}
+
+.rps-disclosure-meta {
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  font-weight: 500;
   color: rgba(244, 236, 224, 0.5);
 }
 
-/* Fullscreen Qumran Photo Zoom Lightbox */
+.rps-notes-body {
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rps-critical-line {
+  margin: 0;
+  line-height: 1.65;
+  color: #f4ece0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.rps-critical-line.is-hebrew {
+  direction: rtl;
+  text-align: right;
+  font-family: 'SBL Hebrew', 'Ezra SIL', 'Times New Roman', serif;
+  font-size: 21px;
+}
+
+.rps-critical-line.is-greek {
+  direction: ltr;
+  text-align: left;
+  font-family: 'Gentium Plus', 'SBL Greek', 'Cormorant Garamond', Georgia, serif;
+  font-size: 17.5px;
+}
+
+/* ==========================================================================
+   Section 4: English Translation History (Hairline Linear List)
+   ========================================================================== */
+
+.rps-hist-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.rps-hist-row {
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rps-hist-row + .rps-hist-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rps-hist-row:first-child {
+  padding-top: 2px;
+}
+
+.rps-hist-row-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.rps-hist-year {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  color: #f6c85f;
+  padding: 0;
+  background: transparent;
+}
+
+.rps-hist-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f4ece0;
+}
+
+.rps-hist-row.is-modern .rps-hist-name {
+  color: #ffe394;
+}
+
+.rps-hist-quote {
+  margin: 0;
+  font-family: var(--font-serif, 'Cormorant Garamond', Georgia, serif);
+  font-size: 16px;
+  line-height: 1.48;
+  color: rgba(244, 236, 224, 0.92);
+}
+
+.rps-hist-era {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: rgba(244, 236, 224, 0.56);
+}
+
+/* ==========================================================================
+   Fullscreen Qumran Photo Zoom Lightbox
+   ========================================================================== */
+
 .rps-qumran-lightbox {
   position: fixed;
   inset: 0;
@@ -407,10 +784,10 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #101422 0%, #070910 100%);
-  border: 1px solid rgba(246, 200, 95, 0.45);
+  padding: 14px;
+  border-radius: 16px;
+  background: #0d111e;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 22px 64px rgba(0, 0, 0, 0.88);
   overflow: hidden;
 }
@@ -429,6 +806,18 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.rps-earliest-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #f6c85f;
 }
 
 .rps-qumran-lightbox-name {
@@ -472,8 +861,8 @@
   min-height: 200px;
   max-height: 62dvh;
   overflow: auto;
-  border-radius: 12px;
-  border: 1px solid rgba(246, 200, 95, 0.32);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   background: #040509;
   display: flex;
   align-items: center;
@@ -504,97 +893,23 @@
 .rps-qumran-lightbox-foot {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
-/* ==========================================================================
-   Wave 13: Official IAA Fragment Photo Link & Live ESV Attribution
-   ========================================================================== */
-
-.rps-earliest-actions-btns {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.rps-earliest-iaa-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(156, 225, 250, 0.46);
-  background: rgba(94, 194, 230, 0.14);
-  color: #d6f5ff;
-  font-family: var(--font-sans, sans-serif);
+.rps-qumran-photo-caption {
+  margin: 0;
   font-size: 11.5px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease;
+  line-height: 1.42;
+  color: rgba(244, 236, 224, 0.82);
 }
 
-.rps-earliest-iaa-link:hover {
-  background: rgba(94, 194, 230, 0.24);
-  border-color: #9ce1fa;
+.rps-qumran-photo-caption strong {
+  color: #f6c85f;
 }
 
-.rps-earliest-iaa-link:active {
-  transform: scale(0.97);
+.rps-qumran-photo-credit {
+  font-size: 10px;
+  line-height: 1.3;
+  color: rgba(244, 236, 224, 0.48);
 }
-
-.rps-esv-attribution {
-  margin: 6px 0 4px;
-  padding: 6px 9px;
-  border-radius: 9px;
-  border: 1px solid rgba(246, 200, 95, 0.22);
-  background: rgba(246, 200, 95, 0.06);
-  font-size: 10.5px;
-  line-height: 1.4;
-  color: rgba(244, 236, 224, 0.72);
-}
-
-.rps-esv-attribution-link {
-  color: #f8d57e;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.rps-esv-fallback-bar {
-  margin: 6px 0 4px;
-  padding: 5px 8px 5px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(246, 200, 95, 0.26);
-  background: rgba(246, 200, 95, 0.07);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 10.5px;
-  color: rgba(244, 236, 224, 0.76);
-}
-
-.rps-esv-fallback-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(246, 200, 95, 0.5);
-  background: rgba(246, 200, 95, 0.16);
-  color: #ffe8a3;
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.rps-esv-fallback-btn:hover {
-  background: rgba(246, 200, 95, 0.26);
-  border-color: #f6c85f;
-}
-
-

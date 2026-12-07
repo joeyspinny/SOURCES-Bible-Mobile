@@ -1,15 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowDown,
   ArrowRight,
-  BookOpen,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
-  KeyRound,
   Maximize2,
-  ScrollText,
   Search,
   Sparkles,
   X,
@@ -21,8 +17,6 @@ import type {
   VerseProvenance,
 } from '../types/bible';
 import type { TendrilSpec, WordSearchQuery } from '../types/mobile';
-import { formatAgeYears } from '../constants/traditions';
-import { getTendrilColorForAge } from '../types/mobile';
 import {
   getExactFolioHighlightsForVerse,
   type ExactFolioHighlight,
@@ -36,7 +30,6 @@ import {
 } from '../data/intermediarySources';
 import { useBibleManifest, useBookText, useOriginalBookText } from '../hooks/useBibleText';
 import { assetUrl } from '../utils/assetUrl';
-import { ESV_COPYRIGHT_URL } from '../utils/esvApi';
 import {
   resolveGreekFolioForVerse,
   resolveHebrewFolioForVerse,
@@ -54,14 +47,10 @@ import { useLexiconEntry, normalizeStrongs } from '../hooks/useLexicon';
 import { useHistoricalVerseExamples } from '../hooks/useHistoricalTranslations';
 import { hapticLight, hapticSelection } from '../utils/haptics';
 import {
-  computeYearGap,
   extractQumranCaveLabel,
-  formatApproxYears,
   formatManuscriptCoverageForBook,
   getEarliestAttestingManuscriptsForVerse,
   getManuscriptMidYear,
-  getSourcePriorityBadge,
-  isBookshelfSourceUltraAncient,
   isDeadSeaScrollSource,
   isGreekWitnessLanguage,
   isPreDssHebrewSource,
@@ -108,17 +97,10 @@ interface EnglishToken {
   isWord: boolean;
   cleanLower: string;
   linkedIndex: number | null;
+  wordOrdinal?: number;
 }
 
 type MatchMode = 'hebrew-ancient' | 'hebrew-pointed' | 'greek-ancient' | 'greek-accented';
-
-const TENDRIL_SPECTRUM_TIERS = [
-  { key: 'gold', color: '#F6C85F', label: '>2,200 yrs', min: 2200, max: Infinity },
-  { key: 'amber', color: '#EC944A', label: '1,950+', min: 1950, max: 2200 },
-  { key: 'rose', color: '#DC6E7C', label: '1,750+', min: 1750, max: 1950 },
-  { key: 'sapphire', color: '#5EC2E6', label: '1,600+', min: 1600, max: 1750 },
-  { key: 'silver', color: '#93A8D6', label: '<1,600', min: -Infinity, max: 1600 },
-] as const;
 
 const ENGLISH_STOP_WORDS = new Set([
   'the',
@@ -507,6 +489,44 @@ function renderHighlightedHistoricalVerse(
   return matchedAny ? nodes : text;
 }
 
+const EXTENDED_ENGLISH_ALIASES: Record<string, string[]> = {
+  ...ENGLISH_TOKEN_ALIASES,
+  never: ['not', 'no'],
+  betray: ['treacherous', 'treacherously', 'traitor', 'deal'],
+  betrayed: ['treacherous', 'treacherously', 'traitor', 'deal'],
+  betraying: ['treacherous', 'treacherously', 'traitor', 'deal'],
+  finish: ['finishing', 'complete', 'completing'],
+  finished: ['finishing', 'complete', 'completing'],
+  behold: ['lo', 'see', 'look', 'here'],
+  sorrow: ['woe', 'grief', 'affliction'],
+  unto: ['to', 'for', 'toward'],
+  shall: ['will'],
+  darling: ['friend', 'beloved', 'love'],
+  streaming: ['descended', 'descend', 'go', 'flow'],
+  lamp: ['lamp', 'light'],
+  path: ['pathway', 'path', 'way'],
+  feet: ['foot', 'feet'],
+};
+
+function extractAllEnglishTokens(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w.length >= 1);
+}
+
+function stemEnglishSimple(word: string): string {
+  let w = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (w.length <= 3) return w;
+  for (const suffix of ['ingly', 'edly', 'ing', 'ies', 'ied', 'ers', 'est', 'ed', 'es', 'ly', 'er', 's', 'e']) {
+    if (w.length > suffix.length + 2 && w.endsWith(suffix)) {
+      w = w.slice(0, -suffix.length);
+      break;
+    }
+  }
+  return w;
+}
+
 function doesTokenMatchItem(cleanLower: string, item: KeyWordBridgeItem): boolean {
   if (!cleanLower || cleanLower.length < 2 || ENGLISH_STOP_WORDS.has(cleanLower)) return false;
   const candidateTokens = new Set<string>([
@@ -514,16 +534,106 @@ function doesTokenMatchItem(cleanLower: string, item: KeyWordBridgeItem): boolea
     ...extractEnglishKeywordTokens(item.gloss),
   ]);
   if (candidateTokens.has(cleanLower)) return true;
-  const aliases = ENGLISH_TOKEN_ALIASES[cleanLower];
+  const aliases = EXTENDED_ENGLISH_ALIASES[cleanLower];
   if (aliases && aliases.some((a) => candidateTokens.has(a))) return true;
-  if (cleanLower.length >= 4) {
-    for (const c of candidateTokens) {
-      if (c.length >= 4 && (c.startsWith(cleanLower.slice(0, 4)) || cleanLower.startsWith(c.slice(0, 4)))) {
-        return true;
-      }
+  const stem = stemEnglishSimple(cleanLower);
+  for (const c of candidateTokens) {
+    if (stem.length >= 3 && stemEnglishSimple(c) === stem) return true;
+    if (
+      cleanLower.length >= 4 &&
+      c.length >= 4 &&
+      (c.startsWith(cleanLower.slice(0, 4)) || cleanLower.startsWith(c.slice(0, 4)))
+    ) {
+      return true;
     }
   }
   return false;
+}
+
+/**
+ * Maps EVERY alphabetical English word token to a valid index in `allKeyWordItems`
+ * (Priority 1: exact gloss / alias / stem match breaking ties by proportional word position;
+ *  Priority 2: fuzzy prefix / translit root / nearest proportional neighbor fallback).
+ */
+function resolveEnglishWordLinkIndex(
+  cleanLower: string,
+  engWordIdx: number,
+  totalEngWords: number,
+  items: KeyWordBridgeItem[],
+): number | null {
+  if (items.length === 0) return null;
+  if (items.length === 1) return 0;
+
+  const proportionalIdx = Math.max(
+    0,
+    Math.min(
+      items.length - 1,
+      Math.round((engWordIdx / Math.max(1, totalEngWords - 1)) * (items.length - 1)),
+    ),
+  );
+
+  if (!cleanLower) return proportionalIdx;
+
+  const isStopOrShort = cleanLower.length < 2 || ENGLISH_STOP_WORDS.has(cleanLower);
+  const aliases = EXTENDED_ENGLISH_ALIASES[cleanLower] ?? [];
+  const cleanStem = stemEnglishSimple(cleanLower);
+
+  let bestIdx = -1;
+  let bestScore = 0;
+
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    const allTokens = new Set<string>([
+      ...extractAllEnglishTokens(item.englishPhraseMatch ?? ''),
+      ...extractAllEnglishTokens(item.gloss),
+    ]);
+    const translitTokens = extractAllEnglishTokens(item.translit ?? '');
+
+    let baseScore = 0;
+
+    if (allTokens.has(cleanLower)) {
+      baseScore = isStopOrShort ? 78 : 100;
+    } else if (aliases.some((a) => allTokens.has(a))) {
+      baseScore = 92;
+    } else if (!isStopOrShort) {
+      for (const c of allTokens) {
+        if (c.length < 3) continue;
+        if (cleanStem.length >= 3 && stemEnglishSimple(c) === cleanStem) {
+          baseScore = Math.max(baseScore, 88);
+        } else if (
+          cleanLower.length >= 4 &&
+          c.length >= 4 &&
+          (c.startsWith(cleanLower.slice(0, 4)) || cleanLower.startsWith(c.slice(0, 4)))
+        ) {
+          baseScore = Math.max(baseScore, 80);
+        } else if (
+          cleanLower.length >= 3 &&
+          c.length >= 3 &&
+          c.slice(0, 3) === cleanLower.slice(0, 3)
+        ) {
+          baseScore = Math.max(baseScore, 56);
+        }
+      }
+      if (baseScore === 0 && cleanLower.length >= 3) {
+        for (const t of translitTokens) {
+          if (t.length >= 3 && t.slice(0, 3) === cleanLower.slice(0, 3)) {
+            baseScore = Math.max(baseScore, 54);
+          }
+        }
+      }
+    }
+
+    if (baseScore > 0) {
+      const distPenalty = Math.abs(i - proportionalIdx) * 1.75;
+      const effective = baseScore - distPenalty;
+      if (effective > bestScore) {
+        bestScore = effective;
+        bestIdx = i;
+      }
+    }
+  }
+
+  return bestIdx >= 0 ? bestIdx : proportionalIdx;
 }
 
 function normalizeStrongsKey(s?: string | null): string {
@@ -534,20 +644,145 @@ function normalizeStrongsKey(s?: string | null): string {
   return m ? `${m[1]}${Number(m[2])}` : '';
 }
 
-function getPixelWitnessTabLabel(
+function stripDatesFromText(text?: string | null): string {
+  if (!text) return '';
+  return text
+    .replace(/\(\s*(?:c\.\s*)?(?:\d+(?:st|nd|rd|th)?\s*(?:c\.|century)?|\d{1,4})(?:\s*[-–—]\s*(?:\d+(?:st|nd|rd|th)?\s*(?:c\.|century)?|\d{1,4}))?\s*(?:BCE|CE)\s*\)/gi, '')
+    .replace(/(?:^|[·•,;]\s*|\s+)(?:c\.\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?\s*(?:BCE|CE)\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s·—–-]+|[\s·—–-]+$/g, '')
+    .trim();
+}
+
+function formatSlideTitle(name: string, siglum?: string): string {
+  const cleaned = stripDatesFromText(name).trim();
+  if (!siglum) return cleaned;
+  const cleanSiglum = stripDatesFromText(siglum).split(/\s*\(/)[0].trim();
+  if (cleanSiglum && !cleaned.includes(cleanSiglum)) {
+    return `${cleaned} (${cleanSiglum})`;
+  }
+  return cleaned;
+}
+
+function formatConciseFolioLabel(
+  rawFolio?: string | null,
+  column?: number,
+  manuscriptName?: string,
+): string | null {
+  const raw = stripDatesFromText(rawFolio);
+  if (!raw || raw === '—' || raw === '-') return null;
+
+  const folMatch = raw.match(/\b(fol\.?\s*\d+[rv]?)\b/i);
+  if (folMatch) return folMatch[1];
+
+  if (/sense-line/i.test(raw)) return 'Sense-line Uncial';
+
+  let cleaned = raw;
+  if (manuscriptName) {
+    const baseName = stripDatesFromText(manuscriptName).replace(/\s*\([^)]*\)\s*/g, '').trim();
+    if (baseName && cleaned.toLowerCase().startsWith(baseName.toLowerCase())) {
+      cleaned = cleaned.slice(baseName.length).replace(/^[\s·—–-]+/, '').trim();
+    }
+  }
+
+  let label = cleaned;
+  if (/^\d+[rv]?$/i.test(cleaned)) {
+    label = `Folio ${cleaned}`;
+  } else if (/^p\.?\s*\d+$/i.test(cleaned)) {
+    label = cleaned.replace(/^p\.?\s*/i, 'p. ');
+  }
+
+  if (column && !/col\.?\s*\d+/i.test(label)) {
+    label = `${label} · Col. ${column}`;
+  }
+  return label;
+}
+
+type CarouselSlide =
+  | {
+      kind: 'qumran-photo';
+      key: string;
+      manuscriptId: string;
+      midYear: number;
+      title: string;
+      dateDisplay: string;
+      folioLabel: string | null;
+      imagePath: string;
+      manuscript: Manuscript;
+      caveLabel: string | null;
+      coverageLabel: string | null;
+      olderThanName: string | null;
+      targetSourceId: string;
+      imageCredit?: string;
+    }
+  | {
+      kind: 'pixel';
+      key: string;
+      manuscriptId: string;
+      midYear: number;
+      title: string;
+      dateDisplay: string;
+      folioLabel: string | null;
+      witness: PixelWitnessEntry;
+      isSecondaryLxx?: boolean;
+    }
+  | {
+      kind: 'curated-folio';
+      key: string;
+      manuscriptId: string;
+      midYear: number;
+      title: string;
+      dateDisplay: string;
+      folioLabel: string | null;
+      highlight: ExactFolioHighlight;
+    }
+  | {
+      kind: 'estimated-folio';
+      key: string;
+      manuscriptId: string;
+      midYear: number;
+      title: string;
+      dateDisplay: string;
+      folioLabel: string | null;
+      imagePath: string;
+      estimatedBox: { x: number; y: number; width: number; height: number };
+      guideText: string;
+      altText: string;
+      zoomAltText: string;
+      imageCredit?: string;
+    };
+
+function getSlideMatchedWordIndices(
   witness: PixelWitnessEntry,
-  allWitnesses: PixelWitnessEntry[],
-): string {
-  const sameIdCount = allWitnesses.filter((w) => w.manuscriptId === witness.manuscriptId).length;
-  const shortDate = witness.dateDisplay.replace(/^c\.\s*/i, '').trim();
-  const baseName = witness.manuscriptName.replace(/\s*\([^)]*\)\s*$/, '').trim();
-  if (sameIdCount > 1 && witness.precision === 'hand-verified-word') {
-    return `${baseName} · Curated`;
+  query: PixelLookupQuery | null,
+  activeWordIndex: number,
+  useCuratedRegionsForKeyWords: boolean,
+  clickedCropWord: { witnessKey: string; indices: number[]; word: PixelWordEntry } | null,
+): number[] {
+  const currentKey = `${witness.manuscriptId}:${witness.folio}:${witness.precision}`;
+  if (clickedCropWord && clickedCropWord.witnessKey === currentKey) {
+    return clickedCropWord.indices;
   }
-  if (witness.folio && !witness.folio.includes('—')) {
-    return `${baseName} (${shortDate} · ${witness.folio})`;
+
+  const direct = findBestMatchingWordIndices(witness, query);
+  if (direct.length > 0) {
+    if (!useCuratedRegionsForKeyWords && direct.length > 1 && activeWordIndex >= 0) {
+      const exactPos = direct.find((idx) => witness.words[idx]?.idx === activeWordIndex);
+      if (exactPos !== undefined) {
+        return resolveSplitWordIndices(witness, exactPos);
+      }
+    }
+    return direct;
   }
-  return `${baseName} (${shortDate})`;
+
+  if (!useCuratedRegionsForKeyWords && activeWordIndex >= 0) {
+    const posIdx = witness.words.findIndex((wd) => wd.idx === activeWordIndex);
+    if (posIdx >= 0) {
+      return resolveSplitWordIndices(witness, posIdx);
+    }
+  }
+
+  return [];
 }
 
 function unionPctBoxes(boxes: Array<{ x: number; y: number; w: number; h: number }>): {
@@ -774,12 +1009,12 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   manuscripts,
   manuscriptsById,
   verseProvenances,
-  tendrils,
+  tendrils: _tendrils,
   initialSelectedWord,
   onClose,
   onClickWord,
   onOpenIntermediarySource,
-  onOpenEsvKeyModal,
+  onOpenEsvKeyModal: _onOpenEsvKeyModal,
 }) => {
   const isOT = book.testament === 'OT';
   const verseRef = `${book.name} ${chapter}:${verse}`;
@@ -789,9 +1024,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const {
     chapters: bookChapters,
     loading: loadingEnglish,
-    isEsvLive,
-    isEsvFallback,
-  } = useBookText(isOpen ? book.id : null, translationId, chapter, book.name);
+  } = useBookText(isOpen ? book.id : null, translationId);
   const { chapters: originalChapters, loading: loadingOriginal } = useOriginalBookText(
     isOpen ? book.id : null,
     chapter,
@@ -817,11 +1050,12 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     active: false,
   });
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const ancientScrollLayerRef = useRef<HTMLElement | null>(null);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+  const programmaticScrollTargetRef = useRef<{ idx: number; until: number } | null>(null);
 
-  const [selectedFolioIdx, setSelectedFolioIdx] = useState(0);
-  const [selectedPixelWitnessIdx, setSelectedPixelWitnessIdx] = useState(0);
-  const [pixelViewMode, setPixelViewMode] = useState<'zoomed' | 'full'>('zoomed');
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [slideViewModes, setSlideViewModes] = useState<Record<string, 'zoomed' | 'full'>>({});
+  const [notesExpanded, setNotesExpanded] = useState(false);
   const [clickedCropWord, setClickedCropWord] = useState<{
     witnessKey: string;
     indices: number[];
@@ -833,7 +1067,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const [selectedEnglishWord, setSelectedEnglishWord] = useState<string | null>(null);
   const [selectedTokenIndex, setSelectedTokenIndex] = useState<number | null>(null);
   const [showAllWords, setShowAllWords] = useState(false);
-  const [useCuratedEsvWords, setUseCuratedEsvWords] = useState(false);
   const [expandedLexiconDef, setExpandedLexiconDef] = useState(false);
   const [imgAspectMap, setImgAspectMap] = useState<Record<string, number>>({});
   const [failedQumranPhotos, setFailedQumranPhotos] = useState<Record<string, boolean>>({});
@@ -856,15 +1089,21 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     if (!isOpen) return;
     setDragY(0);
     setIsDragging(false);
-    setSelectedFolioIdx(0);
-    setSelectedPixelWitnessIdx(0);
-    setPixelViewMode('zoomed');
+    setActiveSlideIndex(0);
+    setSlideViewModes({});
+    setNotesExpanded(false);
     setClickedCropWord(null);
     setSelectedTokenIndex(null);
-    setUseCuratedEsvWords(false);
     setExpandedLexiconDef(false);
     setQumranLightbox(null);
     setQumranLightboxZoomed(false);
+    programmaticScrollTargetRef.current = null;
+    if (carouselRef.current) {
+      carouselRef.current.scrollLeft = 0;
+    }
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
 
     if (initialSelectedWord) {
       setPinnedFocusWord(initialSelectedWord);
@@ -877,34 +1116,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       setSelectedWordIdx(0);
       setSelectedEnglishWord(null);
       setShowAllWords(false);
-      if (bodyRef.current) {
-        bodyRef.current.scrollTop = 0;
-      }
     }
   }, [isOpen, book.id, chapter, verse, initialSelectedWord]);
-
-  // Auto-scroll smoothly to Layer 2 zoomed ancient scroll pixels when opened via word tap
-  useEffect(() => {
-    if (!isOpen || !initialSelectedWord) return;
-    const timer = window.setTimeout(() => {
-      ancientScrollLayerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 220);
-    return () => window.clearTimeout(timer);
-  }, [isOpen, book.id, chapter, verse, initialSelectedWord]);
-
-  // Prioritize the oldest exact-match witness (and NEVER jump away from Qumran DSS to Leningrad Codex)
-  useEffect(() => {
-    if (!isOpen || !pinnedFocusWord || primaryPixelWitnesses.length === 0) return;
-    const query: PixelLookupQuery = {
-      strongs: pinnedFocusWord.strongs ?? null,
-      orig: pinnedFocusWord.originalWord ?? null,
-      englishWord: pinnedFocusWord.englishWord ?? null,
-      gloss: pinnedFocusWord.gloss ?? null,
-    };
-    setSelectedPixelWitnessIdx((prev) =>
-      pickPreferredPixelWitnessIndex(primaryPixelWitnesses, query, prev),
-    );
-  }, [isOpen, pinnedFocusWord, primaryPixelWitnesses]);
 
   // Escape key dismissal (closes Qumran lightbox first if open, otherwise closes sheet)
   useEffect(() => {
@@ -939,16 +1152,17 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const englishTextFromBook = bookChapters?.[String(chapter)]?.[String(verse)] ?? null;
   const originalVerse = originalChapters?.[String(chapter)]?.[String(verse)] ?? null;
 
-  const translationMeta = useMemo(() => {
-    const idLower = (translationId || 'esv').toLowerCase();
-    return manifest?.translations.find((t) => t.id.toLowerCase() === idLower) ?? null;
-  }, [manifest, translationId]);
+  const normalizedTranslationId = useMemo(() => {
+    const raw = (translationId || 'bsb').toLowerCase();
+    return raw === 'esv' ? 'bsb' : raw;
+  }, [translationId]);
 
-  const translationShortLabel = isEsvLive
-    ? 'ESV'
-    : isEsvFallback
-      ? 'BSB'
-      : translationMeta?.shortName || (translationId || 'ESV').toUpperCase();
+  const translationMeta = useMemo(() => {
+    return manifest?.translations.find((t) => t.id.toLowerCase() === normalizedTranslationId) ?? null;
+  }, [manifest, normalizedTranslationId]);
+
+  const translationShortLabel =
+    translationMeta?.shortName || normalizedTranslationId.toUpperCase();
 
   const allExactHighlights = useMemo(
     () => getExactFolioHighlightsForVerse(book.id, chapter, verse),
@@ -962,7 +1176,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   );
 
   const activeHighlight: ExactFolioHighlight | null =
-    primaryExactHighlights[selectedFolioIdx] ?? primaryExactHighlights[0] ?? null;
+    primaryExactHighlights[0] ?? null;
 
   // Resolve exact Hebrew Leningrad Codex B19A folio for every OT verse
   const resolvedHebrewFolio = useMemo(() => {
@@ -1128,44 +1342,34 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const activeAncientRange = sequentialRanges.ancient?.[activeWordIndex] ?? null;
   const activeCriticalRange = sequentialRanges.critical?.[activeWordIndex] ?? null;
 
-  // Layer 1 displayed clickable verse text (live ESV when connected, else curated ESV toggle or BSB/WEB fallback)
+  // Displayed clickable verse text (BSB / WEB)
   const primaryEnglishDisplay =
-    isEsvLive && englishTextFromBook
-      ? englishTextFromBook
-      : useCuratedEsvWords && curatedProvenance?.esvText
-        ? curatedProvenance.esvText
-        : englishTextFromBook ?? curatedProvenance?.esvText ?? null;
+    englishTextFromBook ?? curatedProvenance?.esvText ?? null;
 
   const englishTokens: EnglishToken[] = useMemo(() => {
     if (!primaryEnglishDisplay) return [];
     const parts = primaryEnglishDisplay.split(/([A-Za-z0-9'’-]+|[^A-Za-z0-9'’-]+)/g).filter(Boolean);
+    const totalEngWords = parts.reduce((acc, p) => (/[A-Za-z]/.test(p) ? acc + 1 : acc), 0);
+    let wordCounter = 0;
     return parts.map((part) => {
       const isWord = /[A-Za-z]/.test(part);
       const cleanLower = isWord
         ? part.toLowerCase().replace(/^['’-]+|['’-]+$/g, '')
         : '';
-      let linkedIndex: number | null = null;
-      if (isWord && cleanLower.length >= 2) {
-        const idx = allKeyWordItems.findIndex((item) => doesTokenMatchItem(cleanLower, item));
-        if (idx >= 0) linkedIndex = idx;
+      if (!isWord) {
+        return { text: part, isWord: false, cleanLower: '', linkedIndex: null };
       }
-      return { text: part, isWord, cleanLower, linkedIndex };
+      const wordOrdinal = wordCounter;
+      wordCounter += 1;
+      const linkedIndex = resolveEnglishWordLinkIndex(
+        cleanLower,
+        wordOrdinal,
+        totalEngWords,
+        allKeyWordItems,
+      );
+      return { text: part, isWord: true, cleanLower, linkedIndex, wordOrdinal };
     });
   }, [primaryEnglishDisplay, allKeyWordItems]);
-
-  // Determine which tendril age tiers are present on this verse
-  const activeTendrilTierKeys = useMemo(() => {
-    const keys = new Set<string>();
-    for (const t of tendrils) {
-      for (const tier of TENDRIL_SPECTRUM_TIERS) {
-        if (t.ageYears >= tier.min && t.ageYears < tier.max) {
-          keys.add(tier.key);
-          break;
-        }
-      }
-    }
-    return keys;
-  }, [tendrils]);
 
   // Compute exact-match manuscript IDs & oldest-first contributing sources bookshelf for this verse
   const { contributingBookshelf, exactIntermediaryIdSet } = useMemo(() => {
@@ -1205,7 +1409,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     [book.id, chapter, verse, manuscripts],
   );
 
-  // Oldest exact-match folio photograph metadata for this verse (for age-advantage & banner checks)
+  // Oldest exact-match folio photograph metadata for this verse
   const oldestExactPhotoMeta = useMemo(() => {
     if (primaryPixelWitnesses.length > 0) {
       const w0 = primaryPixelWitnesses[0];
@@ -1254,10 +1458,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     manuscriptsById,
   ]);
 
-  // Earliest Surviving Source Priority Banner / Qumran Scroll Photograph Card
-  // - Case 1: Exact-pixel Qumran witness (e.g. 1QIsa-a on all 66 chapters of Isaiah) already leads below -> no duplicate banner above it
-  // - Case 2: Attesting Qumran scroll with a verified authentic imagePath -> ALWAYS render its authentic Qumran scroll photograph at the top of Layer 2!
-  // - Case 3: Attesting Qumran scroll (or early NT papyrus) with NO scroll-specific Qumran photo -> sleek text-only attestation banner
+  // Earliest Surviving Source (authentic Qumran photo or minimal 1-line witness callout)
   const earliestSurvivingBanner = useMemo(() => {
     const ultraAncient = earliestAttestingManuscripts.filter((ms) =>
       isUltraAncientSource(getManuscriptMidYear(ms.id, ms.dateDisplay), ms.tradition),
@@ -1272,7 +1473,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       primaryPixelWitnesses.some((w) => isDeadSeaScrollSource(w.manuscriptId)) ||
       primaryExactHighlights.some((h) => isDeadSeaScrollSource(h.manuscriptId));
 
-    // Check for any attesting Qumran manuscript with an authentic verified imagePath not already shown as an exact-pixel witness
     const qumranCandidates = ultraAncient.filter((ms) => isQumranManuscript(ms));
     const hebrewQumranWithPhoto = qumranCandidates.filter(
       (ms) =>
@@ -1291,8 +1491,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       ? (hebrewQumranWithPhoto[0] ?? anyQumranWithPhoto[0] ?? null)
       : null;
 
-    // For OT verses, prefer photographed Qumran scroll when available (so photo, siglum, date & cave always match 100%),
-    // otherwise oldest Hebrew DSS / pre-DSS Hebrew; for NT verses, oldest ultra-ancient papyrus.
     const primaryMs =
       photoQumranMs ??
       (isOT
@@ -1314,10 +1512,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         return null;
       }
     }
-
-    const ageGap = oldestExactPhotoMeta
-      ? computeYearGap(primaryYear, oldestExactPhotoMeta.year)
-      : 0;
 
     let categoryLabel = 'Early Manuscript';
     let buttonLabel = 'Inspect Dead Sea Scrolls';
@@ -1349,20 +1543,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
           : 'na28';
       variant = 'papyrus';
     } else if (primaryMs.tradition === 'septuagint') {
-      categoryLabel = 'Septuagint (LXX) Papyrus';
+      categoryLabel = 'Septuagint (LXX)';
       buttonLabel = 'Inspect Septuagint (LXX)';
       targetSourceId = 'septuagint-lxx';
       variant = 'papyrus';
     }
-
-    const rawSnippet = primaryMs.significance || primaryMs.summary || '';
-    const snippet =
-      rawSnippet.length > 175 ? `${rawSnippet.slice(0, 168).trimEnd()}…` : rawSnippet;
-
-    const otherWitnesses = ultraAncient
-      .filter((ms) => ms.id !== primaryMs.id)
-      .slice(0, 2)
-      .map((ms) => `${ms.siglum || ms.name} (${ms.dateDisplay})`);
 
     const qumranPhotoPath =
       photoQumranMs && photoQumranMs.imagePath ? photoQumranMs.imagePath.trim() : null;
@@ -1377,10 +1562,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       buttonLabel,
       targetSourceId,
       variant,
-      ageGap,
       olderThanName: oldestExactPhotoMeta?.name ?? null,
-      snippet,
-      otherWitnesses,
       qumranPhotoPath,
       caveLabel,
       coverageLabel,
@@ -1465,6 +1647,280 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     }
   };
 
+  const carouselSlides: CarouselSlide[] = useMemo(() => {
+    const primarySlides: CarouselSlide[] = [];
+    const seenKeys = new Set<string>();
+
+    if (earliestSurvivingBanner && earliestSurvivingBanner.qumranPhotoPath) {
+      const ms = earliestSurvivingBanner.manuscript;
+      const key = `qumran:${ms.id}:${earliestSurvivingBanner.qumranPhotoPath}`;
+      seenKeys.add(key);
+      primarySlides.push({
+        kind: 'qumran-photo',
+        key,
+        manuscriptId: ms.id,
+        midYear: getManuscriptMidYear(ms.id, ms.dateDisplay),
+        title: formatSlideTitle(ms.name, ms.siglum),
+        dateDisplay: ms.dateDisplay,
+        folioLabel: earliestSurvivingBanner.caveLabel,
+        imagePath: earliestSurvivingBanner.qumranPhotoPath,
+        manuscript: ms,
+        caveLabel: earliestSurvivingBanner.caveLabel,
+        coverageLabel: earliestSurvivingBanner.coverageLabel,
+        olderThanName: earliestSurvivingBanner.olderThanName,
+        targetSourceId: earliestSurvivingBanner.targetSourceId,
+        imageCredit: stripDatesFromText(ms.imageCredit) || undefined,
+      });
+    }
+
+    for (const w of primaryPixelWitnesses) {
+      const folioSlug = (w.folio || '').trim().toLowerCase();
+      const key = `pixel:${w.manuscriptId.toLowerCase()}:${folioSlug}:${w.imagePath.toLowerCase()}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      primarySlides.push({
+        kind: 'pixel',
+        key,
+        manuscriptId: w.manuscriptId,
+        midYear: getManuscriptMidYear(w.manuscriptId, w.dateDisplay),
+        title: formatSlideTitle(w.manuscriptName),
+        dateDisplay: w.dateDisplay,
+        folioLabel: formatConciseFolioLabel(w.folio, w.column, w.manuscriptName),
+        witness: w,
+      });
+    }
+
+    if (primaryPixelWitnesses.length === 0) {
+      for (const h of primaryExactHighlights) {
+        const hMs = manuscriptsById.get(h.manuscriptId) ?? null;
+        const key = `curated:${h.manuscriptId.toLowerCase()}:${h.folioLabel.toLowerCase()}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        primarySlides.push({
+          kind: 'curated-folio',
+          key,
+          manuscriptId: h.manuscriptId,
+          midYear: getManuscriptMidYear(h.manuscriptId, hMs?.dateDisplay),
+          title: formatSlideTitle(hMs?.name || h.folioLabel, hMs?.siglum),
+          dateDisplay: hMs?.dateDisplay || '',
+          folioLabel: formatConciseFolioLabel(h.folioLabel, undefined, hMs?.name),
+          highlight: h,
+        });
+      }
+
+      if (isOT && resolvedHebrewFolio) {
+        const key = `est-he:${resolvedHebrewFolio.manuscriptId.toLowerCase()}:${resolvedHebrewFolio.folio}`;
+        const alreadyInCurated = primaryExactHighlights.some(
+          (h) => h.manuscriptId.toLowerCase() === resolvedHebrewFolio.manuscriptId.toLowerCase(),
+        );
+        if (!alreadyInCurated && !seenKeys.has(key)) {
+          seenKeys.add(key);
+          primarySlides.push({
+            kind: 'estimated-folio',
+            key,
+            manuscriptId: resolvedHebrewFolio.manuscriptId,
+            midYear: getManuscriptMidYear(
+              resolvedHebrewFolio.manuscriptId,
+              resolvedHebrewFolio.dateDisplay,
+            ),
+            title: formatSlideTitle(resolvedHebrewFolio.manuscriptName),
+            dateDisplay: resolvedHebrewFolio.dateDisplay,
+            folioLabel: formatConciseFolioLabel(
+              resolvedHebrewFolio.folio,
+              undefined,
+              resolvedHebrewFolio.manuscriptName,
+            ),
+            imagePath: resolvedHebrewFolio.imagePath,
+            estimatedBox: resolvedHebrewFolio.estimatedBox,
+            guideText: `${resolvedHebrewFolio.verseRangeLabel} in ${resolvedHebrewFolio.columns} right-to-left Hebrew columns.`,
+            altText: `${resolvedHebrewFolio.manuscriptName} Folio ${resolvedHebrewFolio.folio} (${verseRef} in Hebrew)`,
+            zoomAltText: `Zoomed Hebrew column for ${verseRef}`,
+            imageCredit: stripDatesFromText(resolvedHebrewFolio.imageCredit) || undefined,
+          });
+        }
+      }
+
+      if (!isOT && resolvedGreekFolio) {
+        const key = `est-gr:${resolvedGreekFolio.manuscriptId.toLowerCase()}:${resolvedGreekFolio.folio}`;
+        const alreadyInCurated = primaryExactHighlights.some(
+          (h) => h.manuscriptId.toLowerCase() === resolvedGreekFolio.manuscriptId.toLowerCase(),
+        );
+        if (!alreadyInCurated && !seenKeys.has(key)) {
+          seenKeys.add(key);
+          primarySlides.push({
+            kind: 'estimated-folio',
+            key,
+            manuscriptId: resolvedGreekFolio.manuscriptId,
+            midYear: getManuscriptMidYear(
+              resolvedGreekFolio.manuscriptId,
+              resolvedGreekFolio.dateDisplay,
+            ),
+            title: formatSlideTitle(resolvedGreekFolio.manuscriptName),
+            dateDisplay: resolvedGreekFolio.dateDisplay,
+            folioLabel: formatConciseFolioLabel(
+              resolvedGreekFolio.folio,
+              undefined,
+              resolvedGreekFolio.manuscriptName,
+            ),
+            imagePath: resolvedGreekFolio.imagePath,
+            estimatedBox: resolvedGreekFolio.estimatedBox,
+            guideText: `Unspaced Greek majuscule text of ${resolvedGreekFolio.verseRangeLabel}.`,
+            altText: `${resolvedGreekFolio.manuscriptName} Folio ${resolvedGreekFolio.folio} (${verseRef} in Greek)`,
+            zoomAltText: `Zoomed Greek column for ${verseRef}`,
+            imageCredit: stripDatesFromText(resolvedGreekFolio.imageCredit) || undefined,
+          });
+        }
+      }
+    }
+
+    primarySlides.sort((a, b) => a.midYear - b.midYear);
+
+    const secondarySlides: CarouselSlide[] = [];
+    for (const sw of secondaryPixelWitnesses) {
+      const folioSlug = (sw.folio || '').trim().toLowerCase();
+      const key = `sec-pixel:${sw.manuscriptId.toLowerCase()}:${folioSlug}:${sw.imagePath.toLowerCase()}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      secondarySlides.push({
+        kind: 'pixel',
+        key,
+        manuscriptId: sw.manuscriptId,
+        midYear: getManuscriptMidYear(sw.manuscriptId, sw.dateDisplay),
+        title: `Septuagint (LXX) · ${formatSlideTitle(sw.manuscriptName, sw.siglum)}`,
+        dateDisplay: sw.dateDisplay,
+        folioLabel: formatConciseFolioLabel(sw.folio, sw.column, sw.manuscriptName),
+        witness: sw,
+        isSecondaryLxx: true,
+      });
+    }
+
+    return [...primarySlides, ...secondarySlides];
+  }, [
+    earliestSurvivingBanner,
+    primaryPixelWitnesses,
+    secondaryPixelWitnesses,
+    primaryExactHighlights,
+    manuscriptsById,
+    isOT,
+    resolvedHebrewFolio,
+    resolvedGreekFolio,
+    verseRef,
+  ]);
+
+  const safeActiveSlideIndex =
+    carouselSlides.length > 0 ? Math.min(activeSlideIndex, carouselSlides.length - 1) : 0;
+  const activeSlide: CarouselSlide | null = carouselSlides[safeActiveSlideIndex] ?? null;
+
+  const scrollToSlide = (targetIdx: number, instant = false) => {
+    if (carouselSlides.length === 0) return;
+    const clamped = Math.max(0, Math.min(carouselSlides.length - 1, targetIdx));
+    setActiveSlideIndex(clamped);
+    const track = carouselRef.current;
+    if (!track) return;
+    const slideEl = track.querySelector<HTMLElement>(`[data-slide-idx="${clamped}"]`);
+    if (!slideEl) return;
+    const padLeft = parseFloat(getComputedStyle(track).paddingLeft) || 0;
+    const left = Math.max(0, slideEl.offsetLeft - track.offsetLeft - padLeft);
+    programmaticScrollTargetRef.current = {
+      idx: clamped,
+      until: instant ? 0 : performance.now() + 450,
+    };
+    track.scrollTo({ left, behavior: instant ? 'auto' : 'smooth' });
+  };
+
+  const handleCarouselScroll = () => {
+    const track = carouselRef.current;
+    if (!track || carouselSlides.length <= 1) return;
+
+    const prog = programmaticScrollTargetRef.current;
+    if (prog && performance.now() < prog.until) {
+      return;
+    }
+    programmaticScrollTargetRef.current = null;
+
+    if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 6) {
+      setActiveSlideIndex(carouselSlides.length - 1);
+      return;
+    }
+
+    const children = Array.from(track.querySelectorAll<HTMLElement>('[data-slide-idx]'));
+    if (children.length === 0) return;
+    const padLeft = parseFloat(getComputedStyle(track).paddingLeft) || 0;
+    const currentLeft = track.scrollLeft + track.offsetLeft + padLeft;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (const child of children) {
+      const idx = Number(child.dataset.slideIdx ?? '0');
+      const dist = Math.abs(child.offsetLeft - currentLeft);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = idx;
+      }
+    }
+    setActiveSlideIndex(bestIdx);
+  };
+
+  // Prioritize the oldest exact-match slide when opened via word search
+  useEffect(() => {
+    if (!isOpen || !pinnedFocusWord || carouselSlides.length <= 1) return;
+    const query: PixelLookupQuery = {
+      strongs: pinnedFocusWord.strongs ?? null,
+      orig: pinnedFocusWord.originalWord ?? null,
+      englishWord: pinnedFocusWord.englishWord ?? null,
+      gloss: pinnedFocusWord.gloss ?? null,
+    };
+    const pixelSlides = carouselSlides
+      .map((slide, slideIdx) => ({ slide, slideIdx }))
+      .filter(
+        (entry): entry is { slide: Extract<CarouselSlide, { kind: 'pixel' }>; slideIdx: number } =>
+          entry.slide.kind === 'pixel',
+      );
+    if (pixelSlides.length === 0) return;
+    const preferredPixelIdx = pickPreferredPixelWitnessIndex(
+      pixelSlides.map((p) => p.slide.witness),
+      query,
+      0,
+    );
+    const targetSlideIdx = pixelSlides[preferredPixelIdx]?.slideIdx ?? 0;
+    if (targetSlideIdx !== safeActiveSlideIndex) {
+      scrollToSlide(targetSlideIdx, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, pinnedFocusWord, carouselSlides.length]);
+
+  const syncCarouselToWord = (query: PixelLookupQuery, origWordIdx: number | null) => {
+    if (carouselSlides.length <= 1) return;
+    const currentSlide = carouselSlides[safeActiveSlideIndex];
+    if (!currentSlide || currentSlide.kind !== 'pixel') return;
+
+    const currentMatches = getSlideMatchedWordIndices(
+      currentSlide.witness,
+      query,
+      origWordIdx ?? -1,
+      useCuratedRegionsForKeyWords,
+      null,
+    );
+    if (currentMatches.length > 0) return;
+
+    const currentMsId = currentSlide.manuscriptId.toLowerCase();
+    const siblingIdx = carouselSlides.findIndex((slide, idx) => {
+      if (idx === safeActiveSlideIndex || slide.kind !== 'pixel') return false;
+      if (slide.manuscriptId.toLowerCase() !== currentMsId) return false;
+      return (
+        getSlideMatchedWordIndices(
+          slide.witness,
+          query,
+          origWordIdx ?? -1,
+          useCuratedRegionsForKeyWords,
+          null,
+        ).length > 0
+      );
+    });
+    if (siblingIdx >= 0) {
+      scrollToSlide(siblingIdx);
+    }
+  };
+
   const handleTapEnglishWord = (token: EnglishToken, idx: number) => {
     if (!token.isWord || !token.cleanLower) return;
     void hapticSelection();
@@ -1487,24 +1943,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       }
     }
 
-    // Keep Qumran witness selected first (NEVER jump from 1QIsa-a to Leningrad Codex on word tap!)
-    if (primaryPixelWitnesses.length > 0) {
-      const q: PixelLookupQuery = {
-        strongs: linkedItem?.strongs ?? null,
-        orig: linkedItem?.orig ?? null,
-        ancient: linkedItem?.ancient ?? null,
-        englishWord: token.cleanLower,
-        gloss: linkedItem?.gloss ?? null,
-      };
-      setSelectedPixelWitnessIdx((prev) =>
-        pickPreferredPixelWitnessIndex(
-          primaryPixelWitnesses,
-          q,
-          prev,
-          !useCuratedRegionsForKeyWords ? token.linkedIndex : null,
-        ),
-      );
-    }
+    const q: PixelLookupQuery = {
+      strongs: linkedItem?.strongs ?? null,
+      orig: linkedItem?.orig ?? null,
+      ancient: linkedItem?.ancient ?? null,
+      englishWord: token.cleanLower,
+      gloss: linkedItem?.gloss ?? null,
+    };
+    syncCarouselToWord(q, token.linkedIndex);
   };
 
   const handleSelectWordChip = (item: KeyWordBridgeItem, idx: number) => {
@@ -1518,24 +1964,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       setSelectedRegionId(item.region.id);
     }
 
-    // Keep Qumran witness selected first (NEVER jump from 1QIsa-a to Leningrad Codex on chip tap!)
-    if (primaryPixelWitnesses.length > 0) {
-      const q: PixelLookupQuery = {
-        strongs: item.strongs ?? null,
-        orig: item.orig ?? null,
-        ancient: item.ancient ?? null,
-        englishWord: null,
-        gloss: item.gloss ?? null,
-      };
-      setSelectedPixelWitnessIdx((prev) =>
-        pickPreferredPixelWitnessIndex(
-          primaryPixelWitnesses,
-          q,
-          prev,
-          !useCuratedRegionsForKeyWords ? idx : null,
-        ),
-      );
-    }
+    const q: PixelLookupQuery = {
+      strongs: item.strongs ?? null,
+      orig: item.orig ?? null,
+      ancient: item.ancient ?? null,
+      englishWord: null,
+      gloss: item.gloss ?? null,
+    };
+    syncCarouselToWord(q, idx);
   };
 
   const handleSelectCropWord = (witness: PixelWitnessEntry, wordIdx: number) => {
@@ -1549,7 +1985,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     setSelectedEnglishWord(null);
     setSelectedTokenIndex(null);
 
-    // Sync Layer 3 keyWordItems if we find a matching word
     const targetStrongs = normalizeStrongsKey(word.strongs);
     let matchedKeyIdx = -1;
     if (targetStrongs) {
@@ -1624,86 +2059,10 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     }
   };
 
-  const safePixelWitnessIdx =
-    selectedPixelWitnessIdx < primaryPixelWitnesses.length ? selectedPixelWitnessIdx : 0;
   const activePixelWitness: PixelWitnessEntry | null =
-    primaryPixelWitnesses[safePixelWitnessIdx] ?? null;
-
-  // Priority badge & age-advantage chip for the active exact-match witness
-  const activeWitnessPriorityMeta = useMemo(() => {
-    if (!activePixelWitness) return null;
-    const activeMs = manuscriptsById.get(activePixelWitness.manuscriptId.toLowerCase());
-    const badge = getSourcePriorityBadge(
-      activePixelWitness.manuscriptId,
-      activePixelWitness.dateDisplay,
-      activeMs?.tradition,
-      safePixelWitnessIdx === 0,
-    );
-
-    const activeYear = getManuscriptMidYear(
-      activePixelWitness.manuscriptId,
-      activePixelWitness.dateDisplay,
-    );
-
-    // Find a later complete codex to show age advantage (e.g. Leningrad Codex or Codex Vaticanus/Sinaiticus)
-    let laterCodexName: string | null = null;
-    let laterCodexYear = -Infinity;
-
-    const preferredCodices = ['leningrad-codex', 'codex-vaticanus', 'codex-sinaiticus', 'aleppo-codex'];
-    for (const cid of preferredCodices) {
-      const match = primaryPixelWitnesses.find(
-        (w) => w.manuscriptId.toLowerCase() === cid,
-      );
-      if (match) {
-        const y = getManuscriptMidYear(match.manuscriptId, match.dateDisplay);
-        if (y > activeYear + 20) {
-          laterCodexName = match.manuscriptName.replace(/\s*\([^)]*\)\s*$/, '').trim();
-          laterCodexYear = y;
-          break;
-        }
-      }
-    }
-
-    if (!laterCodexName && primaryPixelWitnesses.length > 1) {
-      const newest = primaryPixelWitnesses[primaryPixelWitnesses.length - 1];
-      const y = getManuscriptMidYear(newest.manuscriptId, newest.dateDisplay);
-      if (y > activeYear + 20) {
-        laterCodexName = newest.manuscriptName.replace(/\s*\([^)]*\)\s*$/, '').trim();
-        laterCodexYear = y;
-      }
-    }
-
-    if (!laterCodexName && isOT && resolvedHebrewFolio) {
-      const y = getManuscriptMidYear(
-        resolvedHebrewFolio.manuscriptId,
-        resolvedHebrewFolio.dateDisplay,
-      );
-      if (y > activeYear + 20) {
-        laterCodexName = resolvedHebrewFolio.manuscriptName;
-        laterCodexYear = y;
-      }
-    }
-
-    const ageGap =
-      laterCodexName && Number.isFinite(laterCodexYear)
-        ? computeYearGap(activeYear, laterCodexYear)
-        : 0;
-
-    return {
-      badge,
-      ageAdvantageText:
-        laterCodexName && ageGap >= 20
-          ? `~${formatApproxYears(ageGap)} yrs older than ${laterCodexName}`
-          : null,
-    };
-  }, [
-    activePixelWitness,
-    manuscriptsById,
-    safePixelWitnessIdx,
-    primaryPixelWitnesses,
-    isOT,
-    resolvedHebrewFolio,
-  ]);
+    activeSlide?.kind === 'pixel'
+      ? activeSlide.witness
+      : primaryPixelWitnesses[0] ?? null;
 
   const activePixelQuery: PixelLookupQuery | null = useMemo(() => {
     if (clickedCropWord) {
@@ -1724,8 +2083,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         gloss: pinnedFocusWord.gloss ?? activeWord?.gloss ?? null,
       };
     }
-    // If user tapped an unlinked English token (e.g. a function word), query by that word alone
-    // so we either match it on the Qumran scroll or cleanly frame the whole verseBoxPct.
     if (
       selectedTokenIndex !== null &&
       selectedEnglishWord &&
@@ -1753,46 +2110,25 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
   const activePixelMatchedIndices = useMemo(() => {
     if (!activePixelWitness) return [];
-    const currentKey = `${activePixelWitness.manuscriptId}:${activePixelWitness.folio}:${activePixelWitness.precision}`;
-    if (clickedCropWord && clickedCropWord.witnessKey === currentKey) {
-      return clickedCropWord.indices;
-    }
-    const direct = findBestMatchingWordIndices(activePixelWitness, activePixelQuery);
-    if (direct.length > 0) return direct;
-
-    // Canonical word-position fallback (handles Qumran orthography/gloss differences cleanly)
-    const isLinkedSelection =
-      selectedTokenIndex === null || englishTokens[selectedTokenIndex]?.linkedIndex !== null;
-    if (!useCuratedRegionsForKeyWords && isLinkedSelection && activeWordIndex >= 0) {
-      const posIdx = activePixelWitness.words.findIndex((wd) => wd.idx === activeWordIndex);
-      if (posIdx >= 0) return [posIdx];
-    }
-
-    return [];
+    return getSlideMatchedWordIndices(
+      activePixelWitness,
+      activePixelQuery,
+      activeWordIndex,
+      useCuratedRegionsForKeyWords,
+      clickedCropWord,
+    );
   }, [
     activePixelWitness,
     activePixelQuery,
-    clickedCropWord,
-    selectedTokenIndex,
-    englishTokens,
-    useCuratedRegionsForKeyWords,
     activeWordIndex,
+    useCuratedRegionsForKeyWords,
+    clickedCropWord,
   ]);
 
   const activePixelPrimaryWord: PixelWordEntry | null =
     activePixelWitness && activePixelMatchedIndices.length > 0
       ? activePixelWitness.words[activePixelMatchedIndices[0]] ?? null
       : null;
-
-  const activePixelCrop = useMemo(() => {
-    if (!activePixelWitness) return null;
-    return computePixelCropViewport(
-      activePixelWitness,
-      activePixelMatchedIndices,
-      pixelViewMode,
-      imgAspectMap[activePixelWitness.imagePath],
-    );
-  }, [activePixelWitness, activePixelMatchedIndices, pixelViewMode, imgAspectMap]);
 
   const activeStrongsCode =
     activePixelPrimaryWord?.strongs ||
@@ -1832,37 +2168,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
   if (!isOpen) return null;
 
-  const activeHighlightMs = activeHighlight
-    ? manuscriptsById.get(activeHighlight.manuscriptId) ?? null
-    : null;
-  const activeFolioImgUrl = activeHighlight ? resolveAssetUrl(activeHighlight.imagePath) : '';
-  const activeLoupe =
-    activeHighlight && activeRegion
-      ? computeLoupeGeometry(
-          activeRegion.box,
-          imgAspectMap[activeHighlight.imagePath] ?? 1.35,
-          16 / 9,
-        )
-      : null;
-
-  const hebrewFolioImgUrl = resolvedHebrewFolio ? resolveAssetUrl(resolvedHebrewFolio.imagePath) : '';
-  const hebrewFolioLoupe = resolvedHebrewFolio
-    ? computeLoupeGeometry(
-        resolvedHebrewFolio.estimatedBox,
-        imgAspectMap[resolvedHebrewFolio.imagePath] ?? 0.78,
-        16 / 9,
-      )
-    : null;
-
-  const greekFolioImgUrl = resolvedGreekFolio ? resolveAssetUrl(resolvedGreekFolio.imagePath) : '';
-  const greekFolioLoupe = resolvedGreekFolio
-    ? computeLoupeGeometry(
-        resolvedGreekFolio.estimatedBox,
-        imgAspectMap[resolvedGreekFolio.imagePath] ?? 0.78,
-        16 / 9,
-      )
-    : null;
-
   const searchDisplayWord =
     selectedEnglishWord ||
     (activePixelPrimaryWord
@@ -1890,7 +2195,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       className="rps-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={`Reverse Provenance Stack for ${verseRef}`}
+      aria-label={`Verse Provenance for ${verseRef}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           void hapticLight();
@@ -1902,7 +2207,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         className={`rps-sheet ${isDragging ? 'is-dragging' : 'is-settling'}`}
         style={dragY > 0 ? { transform: `translateY(${dragY}px)` } : undefined}
       >
-        {/* Sticky Top Drag Handle + Header + Tendril Spectrum Legend */}
+        {/* Clean Drag Handle + Minimal Verse Header */}
         <header
           className="rps-header-wrap"
           onPointerDown={handleHeaderPointerDown}
@@ -1916,23 +2221,15 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
           <div className="rps-header-top">
             <div className="rps-header-title-block">
-              <div className="rps-kicker">
-                <ScrollText size={11} />
-                <span>Reverse Provenance Stack · Today → Ancient Scrolls</span>
-              </div>
               <h2 className="rps-verse-title">{verseRef}</h2>
               <div className="rps-header-meta">
                 <span>{book.testament}</span>
-                <span className="rps-meta-dot">•</span>
+                <span className="rps-meta-dot">·</span>
                 <span>{book.category}</span>
-                <span className="rps-meta-dot">•</span>
+                <span className="rps-meta-dot">·</span>
                 <span>{scriptLanguage}</span>
-                {tendrils.length > 0 && (
-                  <>
-                    <span className="rps-meta-dot">•</span>
-                    <span>{tendrils.length} light tendrils</span>
-                  </>
-                )}
+                <span className="rps-meta-dot">·</span>
+                <span>{translationShortLabel}</span>
               </div>
             </div>
 
@@ -1943,99 +2240,29 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                 void hapticLight();
                 onClose();
               }}
-              aria-label="Close provenance stack"
+              aria-label="Close provenance view"
             >
               <X size={18} />
             </button>
           </div>
-
-          {/* Light Tendril Age Spectrum Legend */}
-          <div className="rps-spectrum-legend" aria-label="Light tendril age color spectrum">
-            <div className="rps-spectrum-caption">
-              <span>Tendril Light Age Spectrum</span>
-              <span>Oldest → Younger</span>
-            </div>
-            <div className="rps-spectrum-dots">
-              {TENDRIL_SPECTRUM_TIERS.map((tier) => {
-                const isPresent = activeTendrilTierKeys.has(tier.key);
-                return (
-                  <span
-                    key={tier.key}
-                    className={`rps-spectrum-item ${isPresent ? 'is-present' : ''}`}
-                  >
-                    <span
-                      className="rps-tendril-dot"
-                      style={{
-                        backgroundColor: tier.color,
-                        boxShadow: `0 0 8px ${tier.color}`,
-                      }}
-                    />
-                    <span>{tier.label}</span>
-                  </span>
-                );
-              })}
-            </div>
-          </div>
         </header>
 
-        {/* Scrollable Reverse Stack (Top = Today's English -> Bottom = Oldest Ancient Scrolls) */}
+        {/* Calm Linear Editorial Body */}
         <div className="rps-body no-scrollbar" ref={bodyRef}>
-          {initialSelectedWord && (
-            <button
-              type="button"
-              className="rps-spotlight-banner"
-              data-testid="rps-spotlight-banner"
-              onClick={() => {
-                void hapticLight();
-                ancientScrollLayerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }}
-            >
-              <span className="rps-spotlight-left">
-                <ZoomIn size={14} />
-                <span>
-                  Spotlighting{' '}
-                  <strong>
-                    &ldquo;{initialSelectedWord.englishWord || initialSelectedWord.originalWord}&rdquo;
-                  </strong>
-                  {activePixelPrimaryWord ? (
-                    <>
-                      {' '}· <span className="rps-spotlight-orig">{activePixelPrimaryWord.ancient || activePixelPrimaryWord.orig}</span>
-                      {activePixelWitness ? ` on ${activePixelWitness.manuscriptName}` : ''}
-                    </>
-                  ) : initialSelectedWord.originalWord ? (
-                    <> · {initialSelectedWord.originalWord}</>
-                  ) : null}
-                </span>
-              </span>
-              <ArrowDown size={14} />
-            </button>
-          )}
-          <div className="rps-timeline">
+          <div className="rps-linear-flow">
             {/* ================================================================
-                LAYER 1 (TOP): TRANSLATED ENGLISH TEXT & SELECTED WORD DEFINITION
+                SECTION 1 (PRIMARY HERO): ENGLISH VERSE → SWIPEABLE WORD-PICTURE CAROUSEL → LEXICON
                ================================================================ */}
-            <section className="rps-layer" aria-label="Layer 1: Translated English Text and Word Definition">
-              <span className="rps-layer-node">01</span>
-              <div className="rps-layer-header">
-                <div>
-                  <div className="rps-layer-eyebrow">Layer 1 · Today &amp; Selected Word</div>
-                  <h3 className="rps-layer-title">Translated English Text</h3>
-                </div>
-                <span className="rps-layer-badge">
-                  {isEsvLive
-                    ? 'ESV (Live)'
-                    : useCuratedEsvWords && curatedProvenance
-                      ? 'ESV (Curated)'
-                      : isEsvFallback
-                        ? 'BSB (ESV Fallback)'
-                        : translationShortLabel}
-                </span>
-              </div>
-
+            <section
+              className="rps-section rps-section--first"
+              aria-label="Verse Word Study and Ancient Manuscripts"
+              data-testid="rps-layer-2"
+            >
+              {/* 1A. Compact English Verse (100% of words tappable!) */}
               {loadingEnglish && !primaryEnglishDisplay ? (
-                <div className="rps-loading-pill">Loading {translationShortLabel} verse text…</div>
+                <p className="rps-muted-note">Loading {translationShortLabel} verse text…</p>
               ) : primaryEnglishDisplay ? (
-                <>
+                <div className="rps-verse-hero">
                   <p className="rps-english-verse">
                     {englishTokens.map((tok, idx) => {
                       if (!tok.isWord) {
@@ -2053,7 +2280,9 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                         <button
                           key={idx}
                           type="button"
-                          className={`rps-en-word ${isLinked ? 'is-linked' : ''} ${
+                          data-testid={`rps-eng-word-${tok.wordOrdinal ?? idx}`}
+                          data-linked-word-idx={tok.linkedIndex ?? undefined}
+                          className={`rps-verse-word ${isLinked ? 'is-linked' : ''} ${
                             isActive ? 'is-active' : ''
                           }`}
                           onClick={() => handleTapEnglishWord(tok, idx)}
@@ -2063,116 +2292,741 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                       );
                     })}
                   </p>
+                  <p className="rps-word-hint">
+                    Tap any word to zoom right onto it in the ancient manuscripts below.
+                  </p>
+                </div>
+              ) : (
+                <p className="rps-muted-note">
+                  English verse text unavailable for {verseRef}.
+                </p>
+              )}
 
-                  {isEsvLive && (
-                    <p className="rps-esv-attribution" data-testid="rps-esv-attribution">
-                      Scripture quotations are from the ESV® Bible, © 2001 by Crossway ·{' '}
-                      <a
-                        href={ESV_COPYRIGHT_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rps-esv-attribution-link"
-                      >
-                        esv.org
-                      </a>
-                    </p>
-                  )}
+              {omittedInWitnesses.length > 0 && (
+                <p className="rps-omitted-line" role="note">
+                  <AlertTriangle size={13} className="rps-omitted-icon" aria-hidden="true" />
+                  <span>
+                    {omittedInWitnesses
+                      .map((id) => manuscriptsById.get(id)?.name || id)
+                      .join(', ')}{' '}
+                    {omittedInWitnesses.length === 1 ? 'omits' : 'omit'} {verseRef} in the
+                    original firsthand text.
+                  </span>
+                </p>
+              )}
 
-                  {isEsvFallback && onOpenEsvKeyModal && (
-                    <div className="rps-esv-fallback-bar">
-                      <span>Showing BSB fallback for ESV</span>
-                      <button
-                        type="button"
-                        className="rps-esv-fallback-btn"
-                        onClick={() => {
-                          void hapticSelection();
-                          onOpenEsvKeyModal();
-                        }}
-                      >
-                        <KeyRound size={11} aria-hidden="true" />
-                        <span>Connect ESV Key</span>
-                      </button>
+              {/* 1B. Swipeable Ancient Manuscript Photo Carousel (Primary Visual Hero) */}
+              {loadingPixels && carouselSlides.length === 0 ? (
+                <p className="rps-muted-note">Loading ancient manuscript photographs…</p>
+              ) : carouselSlides.length > 0 ? (
+                <div className="rps-carousel-wrap" data-testid="rps-pixel-inspector">
+                  {carouselSlides.length > 1 && (
+                    <div className="rps-carousel-bar">
+                      <span className="rps-carousel-counter" data-testid="rps-carousel-counter">
+                        <strong>
+                          {safeActiveSlideIndex + 1} of {carouselSlides.length}
+                        </strong>{' '}
+                        ancient sources
+                        <span className="rps-carousel-swipe-cue">
+                          {safeActiveSlideIndex < carouselSlides.length - 1
+                            ? ' · Swipe →'
+                            : ' · ← Swipe'}
+                        </span>
+                      </span>
+
+                      <div className="rps-carousel-arrows">
+                        <button
+                          type="button"
+                          className="rps-carousel-arrow-btn"
+                          disabled={safeActiveSlideIndex === 0}
+                          onClick={() => {
+                            void hapticSelection();
+                            scrollToSlide(safeActiveSlideIndex - 1);
+                          }}
+                          aria-label="Previous ancient source"
+                        >
+                          <ChevronLeft size={14} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="rps-carousel-arrow-btn"
+                          disabled={safeActiveSlideIndex >= carouselSlides.length - 1}
+                          onClick={() => {
+                            void hapticSelection();
+                            scrollToSlide(safeActiveSlideIndex + 1);
+                          }}
+                          aria-label="Next ancient source"
+                        >
+                          <ChevronRight size={14} aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
                   )}
 
-                  <p className="rps-word-hint">
-                    Tap any word (golden-underlined words link straight to the ancient scroll letters below).
-                  </p>
+                  <div
+                    ref={carouselRef}
+                    className={`rps-carousel-track no-scrollbar ${
+                      carouselSlides.length === 1 ? 'is-single' : ''
+                    }`}
+                    data-testid="rps-manuscript-carousel"
+                    role="region"
+                    aria-roledescription="carousel"
+                    aria-label={`Ancient manuscript witnesses for ${verseRef}`}
+                    onScroll={handleCarouselScroll}
+                  >
+                    {carouselSlides.map((slide, sIdx) => {
+                      const isActiveSlide = sIdx === safeActiveSlideIndex;
+                      const slideViewMode = slideViewModes[slide.key] ?? 'zoomed';
+                      const toggleSlideViewMode = () => {
+                        void hapticSelection();
+                        setSlideViewModes((prev) => ({
+                          ...prev,
+                          [slide.key]: (prev[slide.key] ?? 'zoomed') === 'zoomed' ? 'full' : 'zoomed',
+                        }));
+                      };
 
-                  {selectedEnglishWord ? (
-                    <button
-                      type="button"
-                      className="rps-search-action-btn"
-                      onClick={handleEnglishSearchAction}
-                    >
-                      <span className="rps-search-action-left">
-                        <Search size={14} />
-                        <span className="rps-search-action-text">
-                          Search &ldquo;{selectedEnglishWord}&rdquo; across all 66 books
-                        </span>
-                      </span>
-                      <ArrowRight size={14} />
-                    </button>
-                  ) : searchDisplayWord ? (
-                    <button
-                      type="button"
-                      className="rps-search-action-btn"
-                      onClick={() =>
-                        activeWord
-                          ? triggerWordSearchFromItem(activeWord, searchDisplayWord)
-                          : onClickWord({ englishWord: searchDisplayWord, sourceVerseRef: verseRef })
+                      if (slide.kind === 'qumran-photo') {
+                        return (
+                          <article
+                            key={slide.key}
+                            data-slide-idx={sIdx}
+                            data-manuscript-id={slide.manuscriptId}
+                            className={`rps-carousel-slide ${isActiveSlide ? 'is-active' : ''}`}
+                          >
+                            <div className="rps-slide-head">
+                              <div className="rps-slide-title-row">
+                                <strong className="rps-slide-name">{slide.title}</strong>
+                                {slide.dateDisplay && (
+                                  <span className="rps-slide-date"> · {slide.dateDisplay}</span>
+                                )}
+                              </div>
+                              {slide.folioLabel && (
+                                <span className="rps-slide-folio">{slide.folioLabel}</span>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              className="rps-qumran-photo-btn"
+                              data-testid="rps-qumran-photo-preview"
+                              onClick={() => {
+                                void hapticSelection();
+                                setQumranLightboxZoomed(false);
+                                setQumranLightbox({
+                                  manuscript: slide.manuscript,
+                                  caveLabel: slide.caveLabel || 'Qumran · Judean Desert',
+                                  coverageLabel: slide.coverageLabel,
+                                  olderThanName: slide.olderThanName,
+                                });
+                              }}
+                              aria-label={`Zoom photograph of ${slide.manuscript.name}`}
+                            >
+                              <img
+                                src={resolveAssetUrl(slide.imagePath)}
+                                alt={`${slide.title} — Dead Sea Scroll witness for ${verseRef}`}
+                                className="rps-qumran-photo-img"
+                                data-testid="rps-qumran-scroll-img"
+                                loading="eager"
+                                decoding="async"
+                                onError={() =>
+                                  setFailedQumranPhotos((prev) => ({
+                                    ...prev,
+                                    [slide.manuscript.id]: true,
+                                  }))
+                                }
+                              />
+                              <span className="rps-corner-toggle" aria-hidden="true">
+                                <ZoomIn size={11} />
+                                <span>Zoom</span>
+                              </span>
+                            </button>
+
+                            <div className="rps-qumran-subline">
+                              <span>
+                                {slide.coverageLabel
+                                  ? `Covers ${book.abbreviation} ${slide.coverageLabel}`
+                                  : stripDatesFromText(slide.manuscript.name)}
+                                {slide.imageCredit ? ` · ${slide.imageCredit}` : ''}
+                              </span>
+                              {onOpenIntermediarySource && (
+                                <button
+                                  type="button"
+                                  className="rps-inline-link is-muted"
+                                  data-testid="rps-earliest-attestation-btn"
+                                  onClick={() => {
+                                    void hapticSelection();
+                                    onOpenIntermediarySource(slide.targetSourceId);
+                                  }}
+                                >
+                                  <span>Inspect Scroll</span>
+                                  <ArrowRight size={11} aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        );
                       }
+
+                      if (slide.kind === 'pixel') {
+                        const w = slide.witness;
+                        const slideMatchedIndices = getSlideMatchedWordIndices(
+                          w,
+                          activePixelQuery,
+                          activeWordIndex,
+                          useCuratedRegionsForKeyWords,
+                          clickedCropWord,
+                        );
+                        const slideCrop = computePixelCropViewport(
+                          w,
+                          slideMatchedIndices,
+                          slideViewMode,
+                          imgAspectMap[w.imagePath],
+                        );
+                        const slidePrimaryWord: PixelWordEntry | null =
+                          slideMatchedIndices.length > 0
+                            ? w.words[slideMatchedIndices[0]] ?? null
+                            : null;
+                        const cleanCredit = stripDatesFromText(w.imageCredit);
+
+                        return (
+                          <article
+                            key={slide.key}
+                            data-slide-idx={sIdx}
+                            data-manuscript-id={slide.manuscriptId}
+                            className={`rps-carousel-slide ${isActiveSlide ? 'is-active' : ''}`}
+                          >
+                            <div className="rps-slide-head">
+                              <div className="rps-slide-title-row">
+                                <strong className="rps-slide-name">{slide.title}</strong>
+                                {slide.dateDisplay && (
+                                  <span className="rps-slide-date"> · {slide.dateDisplay}</span>
+                                )}
+                              </div>
+                              {slide.folioLabel && (
+                                <span className="rps-slide-folio">{slide.folioLabel}</span>
+                              )}
+                            </div>
+
+                            <div
+                              className="rps-pixel-viewport"
+                              data-testid={
+                                isActiveSlide ? 'rps-pixel-viewport' : `rps-pixel-viewport-${sIdx}`
+                              }
+                              data-view-mode={slideViewMode}
+                              data-manuscript-id={w.manuscriptId}
+                              style={{ aspectRatio: String(slideCrop.viewportAspect) }}
+                              onClick={toggleSlideViewMode}
+                            >
+                              <div
+                                className="rps-pixel-stage"
+                                style={{
+                                  width: `${(100 / slideCrop.cropW) * 100}%`,
+                                  height: `${(100 / slideCrop.cropH) * 100}%`,
+                                  left: `${(-slideCrop.cropX / slideCrop.cropW) * 100}%`,
+                                  top: `${(-slideCrop.cropY / slideCrop.cropH) * 100}%`,
+                                }}
+                              >
+                                <img
+                                  src={resolveAssetUrl(w.imagePath)}
+                                  alt={`${slide.title} (${verseRef})`}
+                                  className="rps-pixel-img"
+                                  onLoad={(e) => handleImageLoad(w.imagePath, e)}
+                                />
+
+                                {(slideViewMode === 'full' || slideMatchedIndices.length === 0) &&
+                                  w.verseBoxPct && (
+                                    <div
+                                      className="rps-pixel-verse-frame"
+                                      style={{
+                                        left: `${w.verseBoxPct.x}%`,
+                                        top: `${w.verseBoxPct.y}%`,
+                                        width: `${w.verseBoxPct.w}%`,
+                                        height: `${w.verseBoxPct.h}%`,
+                                      }}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+
+                                <div className="rps-pixel-overlay">
+                                  {w.words.map((wd, wIdx) => {
+                                    const isMatched = slideMatchedIndices.includes(wIdx);
+                                    const boxStyle: React.CSSProperties = {
+                                      left: `${wd.pct.x}%`,
+                                      top: `${wd.pct.y}%`,
+                                      width: `${wd.pct.w}%`,
+                                      height: `${wd.pct.h}%`,
+                                    };
+                                    return (
+                                      <button
+                                        key={`${wd.idx}-${wIdx}-${wd.line ?? 0}`}
+                                        type="button"
+                                        className={`rps-pixel-word-box ${isMatched ? 'is-matched' : ''}`}
+                                        style={boxStyle}
+                                        data-word-idx={wIdx}
+                                        data-matched={isMatched ? 'true' : 'false'}
+                                        data-ancient={wd.ancient}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (!isActiveSlide) scrollToSlide(sIdx);
+                                          handleSelectCropWord(w, wIdx);
+                                        }}
+                                        aria-label={`${wd.ancient || wd.orig} — ${wd.gloss}${
+                                          wd.strongs ? ` (${wd.strongs})` : ''
+                                        }`}
+                                        title={`${wd.ancient || wd.orig} · "${wd.gloss}"`}
+                                      />
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                className="rps-corner-toggle"
+                                data-testid={
+                                  isActiveSlide
+                                    ? slideViewMode === 'zoomed'
+                                      ? 'toggle-full-folio'
+                                      : 'toggle-zoomed-scroll'
+                                    : undefined
+                                }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleSlideViewMode();
+                                }}
+                              >
+                                {slideViewMode === 'zoomed' ? (
+                                  <>
+                                    <Maximize2 size={11} aria-hidden="true" />
+                                    <span>Full Folio</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ZoomIn size={11} aria-hidden="true" />
+                                    <span>Zoom</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+
+                            {slidePrimaryWord ? (
+                              <div
+                                className="rps-pixel-readout"
+                                data-testid={isActiveSlide ? 'rps-pixel-word-card' : undefined}
+                              >
+                                <div className="rps-readout-line">
+                                  <span
+                                    className={`rps-readout-ancient ${
+                                      isHebrewOrAramaic && !isGreekWitnessLanguage(w)
+                                        ? 'is-hebrew'
+                                        : 'is-greek'
+                                    }`}
+                                  >
+                                    {slidePrimaryWord.fullAncient || slidePrimaryWord.ancient}
+                                  </span>
+                                  <span className="rps-meta-dot">·</span>
+                                  <span
+                                    className={`rps-readout-orig ${
+                                      isHebrewOrAramaic && !isGreekWitnessLanguage(w)
+                                        ? 'is-hebrew'
+                                        : 'is-greek'
+                                    }`}
+                                  >
+                                    {slidePrimaryWord.orig}
+                                  </span>
+                                  <span className="rps-meta-dot">·</span>
+                                  <span>&ldquo;{slidePrimaryWord.gloss}&rdquo;</span>
+                                  {slidePrimaryWord.strongs && (
+                                    <span className="rps-readout-meta">
+                                      · {slidePrimaryWord.strongs}
+                                    </span>
+                                  )}
+                                  {slidePrimaryWord.line !== undefined && (
+                                    <span className="rps-readout-meta">
+                                      · Line {slidePrimaryWord.line}
+                                    </span>
+                                  )}
+                                </div>
+                                {slidePrimaryWord.letterGuide && (
+                                  <p className="rps-readout-guide">{slidePrimaryWord.letterGuide}</p>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="rps-muted-note">
+                                {w.words.length > 0
+                                  ? 'Tap a highlighted word on this folio or swipe to compare sources.'
+                                  : 'Ancient manuscript witness for this passage.'}
+                              </p>
+                            )}
+
+                            {cleanCredit && <div className="rps-credit-line">{cleanCredit}</div>}
+                          </article>
+                        );
+                      }
+
+                      if (slide.kind === 'curated-folio') {
+                        const h = slide.highlight;
+                        const hImgUrl = resolveAssetUrl(h.imagePath);
+                        const region =
+                          h.regions.find((r) => r.id === selectedRegionId) ?? h.regions[0] ?? null;
+                        const loupe = region
+                          ? computeLoupeGeometry(
+                              region.box,
+                              imgAspectMap[h.imagePath] ?? 1.35,
+                              16 / 9,
+                            )
+                          : null;
+                        const isFull = slideViewMode === 'full';
+                        const cleanCredit = stripDatesFromText(h.imageCredit);
+
+                        return (
+                          <article
+                            key={slide.key}
+                            data-slide-idx={sIdx}
+                            data-manuscript-id={slide.manuscriptId}
+                            className={`rps-carousel-slide ${isActiveSlide ? 'is-active' : ''}`}
+                          >
+                            <div className="rps-slide-head">
+                              <div className="rps-slide-title-row">
+                                <strong className="rps-slide-name">{slide.title}</strong>
+                                {slide.dateDisplay && (
+                                  <span className="rps-slide-date"> · {slide.dateDisplay}</span>
+                                )}
+                              </div>
+                              {slide.folioLabel && (
+                                <span className="rps-slide-folio">{slide.folioLabel}</span>
+                              )}
+                            </div>
+
+                            {isFull || !loupe || !region ? (
+                              <div className="rps-folio-canvas" onClick={toggleSlideViewMode}>
+                                <img
+                                  src={hImgUrl}
+                                  alt={h.folioLabel}
+                                  className="rps-folio-canvas-img"
+                                  onLoad={(e) => handleImageLoad(h.imagePath, e)}
+                                />
+                                <div className="rps-folio-overlay">
+                                  {h.regions.map((reg, rIdx) => {
+                                    const isRegActive = region ? reg.id === region.id : false;
+                                    return (
+                                      <button
+                                        key={reg.id}
+                                        type="button"
+                                        className={`rps-region-box ${isRegActive ? 'is-active' : ''}`}
+                                        style={{
+                                          left: `${reg.box.x}%`,
+                                          top: `${reg.box.y}%`,
+                                          width: `${reg.box.width}%`,
+                                          height: `${reg.box.height}%`,
+                                        }}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void hapticSelection();
+                                          setSelectedRegionId(reg.id);
+                                          setSelectedWordIdx(rIdx);
+                                          setSelectedEnglishWord(null);
+                                          setSelectedTokenIndex(null);
+                                        }}
+                                        aria-label={`${reg.label}: ${reg.ancientLetters}`}
+                                      >
+                                        <span className="rps-region-tag">{rIdx + 1}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                <button
+                                  type="button"
+                                  className="rps-corner-toggle"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleSlideViewMode();
+                                  }}
+                                >
+                                  <ZoomIn size={11} aria-hidden="true" />
+                                  <span>Zoom</span>
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="rps-loupe-viewport" onClick={toggleSlideViewMode}>
+                                <img
+                                  src={hImgUrl}
+                                  alt={`Magnified detail: ${region.label}`}
+                                  className="rps-loupe-zoom-img"
+                                  style={{
+                                    width: `${loupe.scale * 100}%`,
+                                    transform: `translate(-${loupe.cx}%, -${loupe.cy}%)`,
+                                  }}
+                                />
+                                <div
+                                  className="rps-loupe-reticle"
+                                  style={{
+                                    width: `${loupe.reticleWidthPct}%`,
+                                    height: `${loupe.reticleHeightPct}%`,
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="rps-corner-toggle"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleSlideViewMode();
+                                  }}
+                                >
+                                  <Maximize2 size={11} aria-hidden="true" />
+                                  <span>Full Folio</span>
+                                </button>
+                              </div>
+                            )}
+
+                            {region && (
+                              <div className="rps-pixel-readout">
+                                <div className="rps-readout-line">
+                                  <span
+                                    className={`rps-readout-ancient ${
+                                      isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
+                                    }`}
+                                  >
+                                    {region.ancientLetters}
+                                  </span>
+                                  <span className="rps-meta-dot">·</span>
+                                  <span
+                                    className={`rps-readout-orig ${
+                                      isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
+                                    }`}
+                                  >
+                                    {region.originalWord}
+                                  </span>
+                                  <span className="rps-meta-dot">·</span>
+                                  <span>&ldquo;{region.englishGloss}&rdquo;</span>
+                                  {h.regions.length > 1 && (
+                                    <span className="rps-loupe-nav" style={{ marginLeft: 'auto' }}>
+                                      <button
+                                        type="button"
+                                        className="rps-loupe-nav-btn"
+                                        onClick={() => handleStepRegion(-1)}
+                                        aria-label="Previous highlighted region"
+                                      >
+                                        <ChevronLeft size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="rps-loupe-nav-btn"
+                                        onClick={() => handleStepRegion(1)}
+                                        aria-label="Next highlighted region"
+                                      >
+                                        <ChevronRight size={13} />
+                                      </button>
+                                    </span>
+                                  )}
+                                </div>
+                                {region.letterGuide && (
+                                  <p className="rps-readout-guide">{region.letterGuide}</p>
+                                )}
+                              </div>
+                            )}
+                            {cleanCredit && <div className="rps-credit-line">{cleanCredit}</div>}
+                          </article>
+                        );
+                      }
+
+                      // estimated-folio slide
+                      const estImgUrl = resolveAssetUrl(slide.imagePath);
+                      const estLoupe = computeLoupeGeometry(
+                        slide.estimatedBox,
+                        imgAspectMap[slide.imagePath] ?? 0.78,
+                        16 / 9,
+                      );
+                      const isFull = slideViewMode === 'full';
+
+                      return (
+                        <article
+                          key={slide.key}
+                          data-slide-idx={sIdx}
+                          data-manuscript-id={slide.manuscriptId}
+                          className={`rps-carousel-slide ${isActiveSlide ? 'is-active' : ''}`}
+                        >
+                          <div className="rps-slide-head">
+                            <div className="rps-slide-title-row">
+                              <strong className="rps-slide-name">{slide.title}</strong>
+                              {slide.dateDisplay && (
+                                <span className="rps-slide-date"> · {slide.dateDisplay}</span>
+                              )}
+                            </div>
+                            {slide.folioLabel && (
+                              <span className="rps-slide-folio">{slide.folioLabel}</span>
+                            )}
+                          </div>
+
+                          {isFull ? (
+                            <div className="rps-folio-canvas" onClick={toggleSlideViewMode}>
+                              <img
+                                src={estImgUrl}
+                                alt={slide.altText}
+                                className="rps-folio-canvas-img"
+                                onLoad={(e) => handleImageLoad(slide.imagePath, e)}
+                              />
+                              <div className="rps-folio-overlay">
+                                <div
+                                  className="rps-region-box is-active"
+                                  style={{
+                                    left: `${slide.estimatedBox.x}%`,
+                                    top: `${slide.estimatedBox.y}%`,
+                                    width: `${slide.estimatedBox.width}%`,
+                                    height: `${slide.estimatedBox.height}%`,
+                                  }}
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                className="rps-corner-toggle"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleSlideViewMode();
+                                }}
+                              >
+                                <ZoomIn size={11} aria-hidden="true" />
+                                <span>Zoom</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="rps-loupe-viewport" onClick={toggleSlideViewMode}>
+                              <img
+                                src={estImgUrl}
+                                alt={slide.zoomAltText}
+                                className="rps-loupe-zoom-img"
+                                onLoad={(e) => handleImageLoad(slide.imagePath, e)}
+                                style={{
+                                  width: `${estLoupe.scale * 100}%`,
+                                  transform: `translate(-${estLoupe.cx}%, -${estLoupe.cy}%)`,
+                                }}
+                              />
+                              <div
+                                className="rps-loupe-reticle"
+                                style={{
+                                  width: `${estLoupe.reticleWidthPct}%`,
+                                  height: `${estLoupe.reticleHeightPct}%`,
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="rps-corner-toggle"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleSlideViewMode();
+                                }}
+                              >
+                                <Maximize2 size={11} aria-hidden="true" />
+                                <span>Full Folio</span>
+                              </button>
+                            </div>
+                          )}
+
+                          <p className="rps-readout-guide">{slide.guideText}</p>
+                          {slide.imageCredit && (
+                            <div className="rps-credit-line">{slide.imageCredit}</div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  {carouselSlides.length > 1 && (
+                    <div
+                      className="rps-carousel-dots"
+                      role="tablist"
+                      aria-label="Ancient manuscript slides"
                     >
-                      <span className="rps-search-action-left">
-                        <Search size={14} />
-                        <span className="rps-search-action-text">
-                          Search &ldquo;{searchDisplayWord}&rdquo; across all 66 books
-                        </span>
-                      </span>
-                      <ArrowRight size={14} />
+                      {carouselSlides.map((slide, sIdx) => {
+                        const isSelected = sIdx === safeActiveSlideIndex;
+                        return (
+                          <button
+                            key={slide.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={isSelected}
+                            aria-label={`Source ${sIdx + 1} of ${carouselSlides.length}: ${slide.title}`}
+                            data-testid={`rps-carousel-dot-${sIdx}`}
+                            className={`rps-carousel-dot ${isSelected ? 'is-active' : ''}`}
+                            onClick={() => {
+                              void hapticSelection();
+                              scrollToSlide(sIdx);
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : isOT && loadingFolioIndex ? (
+                <p className="rps-muted-note">Loading Leningrad Codex Hebrew folio…</p>
+              ) : (
+                <p className="rps-muted-note" data-testid="rps-no-exact-photo-note">
+                  {omittedInWitnesses.length > 0
+                    ? `No 4th-century folio photograph exists for ${verseRef} because the earliest codices omit this passage in the firsthand text.`
+                    : `No exact-page folio photograph is cataloged for ${verseRef}—tap any contributing source below to inspect it in 3D space.`}
+                </p>
+              )}
+
+              {/* 1C. Calm 1-Line Unphotographed Qumran / Early Witness Note (tucked neatly below carousel!) */}
+              {earliestSurvivingBanner && !earliestSurvivingBanner.qumranPhotoPath && (
+                <div
+                  className="rps-earliest-callout rps-earliest-callout--below"
+                  data-testid="rps-earliest-attestation-banner"
+                  data-manuscript-id={earliestSurvivingBanner.manuscript.id}
+                  data-has-qumran-photo="false"
+                >
+                  <p className="rps-earliest-callout-line">
+                    Earliest known:{' '}
+                    <strong>
+                      {earliestSurvivingBanner.categoryLabel} ·{' '}
+                      {stripDatesFromText(
+                        earliestSurvivingBanner.manuscript.siglum ||
+                          earliestSurvivingBanner.manuscript.name,
+                      )}
+                    </strong>{' '}
+                    · {earliestSurvivingBanner.manuscript.dateDisplay}
+                  </p>
+                  {(isQumranManuscript(earliestSurvivingBanner.manuscript) ||
+                    isDeadSeaScrollSource(
+                      earliestSurvivingBanner.manuscript.id,
+                      earliestSurvivingBanner.manuscript.tradition,
+                    )) &&
+                  earliestSurvivingBanner.manuscript.sourceUrl ? (
+                    <a
+                      href={earliestSurvivingBanner.manuscript.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rps-inline-link"
+                      data-testid="rps-qumran-iaa-link"
+                      onClick={() => void hapticSelection()}
+                    >
+                      <span>View Official IAA Photo</span>
+                      <ExternalLink size={11} aria-hidden="true" />
+                    </a>
+                  ) : onOpenIntermediarySource ? (
+                    <button
+                      type="button"
+                      className="rps-inline-link"
+                      data-testid="rps-earliest-attestation-btn"
+                      onClick={() => {
+                        void hapticSelection();
+                        onOpenIntermediarySource(earliestSurvivingBanner.targetSourceId);
+                      }}
+                    >
+                      <span>{earliestSurvivingBanner.buttonLabel}</span>
+                      <ArrowRight size={11} aria-hidden="true" />
                     </button>
                   ) : null}
-                </>
-              ) : (
-                <div className="rps-loading-pill">
-                  English verse text unavailable for {verseRef}.
                 </div>
               )}
 
-              {/* Original Word Definition Card (Lexicon) */}
-              {(lexiconEntry || (loadingLexicon && canonicalActiveStrongs) || activePixelPrimaryWord || activeWord) && (
-                <div className="rps-lexicon-card" data-testid="rps-lexicon-card">
-                  <div className="rps-lexicon-eyebrow">
-                    <span className="rps-lexicon-eyebrow-left">
-                      <BookOpen size={12} />
-                      <span>
-                        Original {lexiconEntry?.language || scriptLanguage} Word Definition
-                      </span>
-                    </span>
-                    <div className="rps-lexicon-badges">
-                      {onOpenIntermediarySource && (
-                        <button
-                          type="button"
-                          className="rps-source-shortcut-badge"
-                          data-testid="rps-shortcut-lexicon"
-                          onClick={() => {
-                            void hapticSelection();
-                            onOpenIntermediarySource(
-                              lexiconIsHebrew ? 'hebrew-lexicon' : 'greek-lexicon',
-                            );
-                          }}
-                          title={`Inspect ${lexiconIsHebrew ? 'Hebrew' : 'Greek'} Lexicon in 3D space`}
-                        >
-                          <span>{lexiconIsHebrew ? 'Hebrew Lexicon' : 'Greek Lexicon'}</span>
-                          <ArrowRight size={10} />
-                        </button>
-                      )}
-                      {canonicalActiveStrongs && (
-                        <span className="rps-lexicon-strongs">{canonicalActiveStrongs}</span>
-                      )}
-                    </div>
-                  </div>
-
+              {/* 1D. Clean Inline Hebrew / Greek Lexicon Definition */}
+              {(lexiconEntry ||
+                (loadingLexicon && canonicalActiveStrongs) ||
+                activePixelPrimaryWord ||
+                activeWord) && (
+                <div className="rps-lexicon-inline" data-testid="rps-lexicon-card">
                   {lexiconEntry ? (
                     <>
                       <div className="rps-lexicon-head">
@@ -2191,11 +3045,10 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                             <span className="rps-lexicon-pron">/{lexiconEntry.pronunciation}/</span>
                           )}
                         </div>
-                        <div className="rps-lexicon-badges">
-                          {lexiconEntry.partOfSpeech && (
-                            <span className="rps-lexicon-pos">{lexiconEntry.partOfSpeech}</span>
-                          )}
-                        </div>
+                        <span className="rps-lexicon-meta-inline">
+                          {canonicalActiveStrongs}
+                          {lexiconEntry.partOfSpeech ? ` · ${lexiconEntry.partOfSpeech}` : ''}
+                        </span>
                       </div>
 
                       <p className="rps-lexicon-short">{lexiconEntry.shortDef}</p>
@@ -2209,23 +3062,23 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                               className="rps-lexicon-toggle"
                               onClick={() => setExpandedLexiconDef((prev) => !prev)}
                             >
-                              {expandedLexiconDef ? 'Show shorter summary' : 'Read full lexical definition'}
+                              {expandedLexiconDef ? 'Show less' : 'Read full definition'}
                             </button>
                           )}
                         </>
                       )}
 
                       {lexiconEntry.derivation && (
-                        <div className="rps-lexicon-root">
-                          <strong>Root / Derivation:</strong> {lexiconEntry.derivation}
-                        </div>
+                        <p className="rps-lexicon-root">
+                          <span>Root:</span> {lexiconEntry.derivation}
+                        </p>
                       )}
                     </>
                   ) : loadingLexicon ? (
-                    <div className="rps-loading-pill">
+                    <p className="rps-muted-note">
                       Loading lexical definition for {canonicalActiveStrongs}…
-                    </div>
-                  ) : (activePixelPrimaryWord || activeWord) ? (
+                    </p>
+                  ) : activePixelPrimaryWord || activeWord ? (
                     <>
                       <div className="rps-lexicon-head">
                         <div className="rps-lexicon-lemma-block">
@@ -2242,1226 +3095,144 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                             </span>
                           )}
                         </div>
+                        {canonicalActiveStrongs && (
+                          <span className="rps-lexicon-meta-inline">{canonicalActiveStrongs}</span>
+                        )}
                       </div>
                       <p className="rps-lexicon-short">
                         &ldquo;{activePixelPrimaryWord?.gloss || activeWord?.gloss}&rdquo;
                       </p>
                     </>
                   ) : null}
-                </div>
-              )}
 
-              {/* Curated ESV Wording & Footnotes (when present in verseProvenances) */}
-              {curatedProvenance && (
-                <div className="rps-esv-subcard">
-                  <div className="rps-esv-subcard-head">
-                    <span className="rps-esv-label">Curated ESV Wording &amp; Footnotes</span>
-                    <button
-                      type="button"
-                      className={`rps-mini-toggle-btn ${useCuratedEsvWords ? 'is-active' : ''}`}
-                      onClick={() => {
-                        void hapticSelection();
-                        setUseCuratedEsvWords((prev) => !prev);
-                        setSelectedEnglishWord(null);
-                        setSelectedTokenIndex(null);
-                      }}
-                    >
-                      {useCuratedEsvWords
-                        ? `Back to ${translationShortLabel}`
-                        : 'Inspect ESV Words'}
-                    </button>
+                  <div className="rps-lexicon-actions">
+                    {(selectedEnglishWord || searchDisplayWord) && (
+                      <button
+                        type="button"
+                        className="rps-inline-link"
+                        data-testid="rps-lexicon-search-link"
+                        onClick={() => {
+                          if (selectedEnglishWord) {
+                            handleEnglishSearchAction();
+                          } else if (searchDisplayWord) {
+                            void hapticLight();
+                            if (activeWord) {
+                              triggerWordSearchFromItem(activeWord, searchDisplayWord);
+                            } else {
+                              onClickWord({
+                                englishWord: searchDisplayWord,
+                                sourceVerseRef: verseRef,
+                              });
+                            }
+                          }
+                        }}
+                      >
+                        <Search size={12} aria-hidden="true" />
+                        <span>
+                          Search &ldquo;{selectedEnglishWord || searchDisplayWord}&rdquo; across all
+                          66 books
+                        </span>
+                      </button>
+                    )}
+
+                    {onOpenIntermediarySource && (
+                      <button
+                        type="button"
+                        className="rps-inline-link is-muted"
+                        data-testid="rps-shortcut-lexicon"
+                        onClick={() => {
+                          void hapticSelection();
+                          onOpenIntermediarySource(
+                            lexiconIsHebrew ? 'hebrew-lexicon' : 'greek-lexicon',
+                          );
+                        }}
+                      >
+                        <span>{lexiconIsHebrew ? 'Hebrew Lexicon' : 'Greek Lexicon'}</span>
+                        <ArrowRight size={11} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
-                  <p className="rps-esv-quote">&ldquo;{curatedProvenance.esvText}&rdquo;</p>
-                  {curatedProvenance.esvFootnotes.length > 0 && (
-                    <ul className="rps-footnotes-list">
-                      {curatedProvenance.esvFootnotes.map((fn, i) => (
-                        <li key={i}>{fn}</li>
-                      ))}
-                    </ul>
-                  )}
                 </div>
               )}
             </section>
 
-            <div className="rps-back-arrow-row" aria-hidden="true">
-              <span>↓ Direct ancient scroll pixel evidence</span>
-            </div>
-
             {/* ================================================================
-                LAYER 2: SURVIVING ANCIENT SOURCE COPIES (ZOOMED SCROLL PIXELS)
+                SECTION 3: ORIGINAL SCRIPT & CONTRIBUTING SOURCES
                ================================================================ */}
             <section
-              ref={ancientScrollLayerRef}
-              className="rps-layer is-oldest-layer"
-              aria-label="Layer 2: Surviving Ancient Source Copies"
-              data-testid="rps-layer-2"
+              className="rps-section"
+              aria-label="Original Script and Contributing Sources"
             >
-              <span className="rps-layer-node is-gold">02</span>
-              <div className="rps-layer-header">
-                <div>
-                  <div className="rps-layer-eyebrow">Layer 2 · Oldest Physical Evidence</div>
-                  <h3 className="rps-layer-title">Surviving Ancient Source Copies</h3>
-                </div>
-                <span className="rps-layer-badge is-gold">
-                  {primaryPixelWitnesses.length > 0
-                    ? activePixelWitness?.precision === 'hand-verified-word'
-                      ? 'Hand-Verified Pixels'
-                      : 'Exact Word Pixels'
-                    : primaryExactHighlights.length > 0
-                      ? 'Exact Word Boxes'
-                      : resolvedHebrewFolio
-                        ? 'Actual Hebrew Folio'
-                        : resolvedGreekFolio
-                          ? 'Actual Greek Folio'
-                          : `${contributingBookshelf.length} Sources`}
-                </span>
-              </div>
+              <h3 className="rps-section-heading">Original Script &amp; Contributing Sources</h3>
 
-              {/* Omitted in earliest codices note (e.g., Mark 16:9-20 / John 7:53-8:11 in Sinaiticus/Vaticanus) */}
-              {omittedInWitnesses.length > 0 && (
-                <div className="rps-omitted-note" role="note">
-                  <AlertTriangle size={14} className="rps-assumption-icon" />
-                  <span>
-                    <strong>Textual Witness Note:</strong>{' '}
-                    {omittedInWitnesses
-                      .map((id) => manuscriptsById.get(id)?.name || id)
-                      .join(', ')}{' '}
-                    {omittedInWitnesses.length === 1 ? 'omits' : 'omit'} {verseRef} in the
-                    original firsthand text.
-                  </span>
-                </div>
-              )}
-
-              {/* Qumran Source Photograph Card (Case 2) OR Text-Only Earliest Surviving Attestation Banner (Case 3 / NT Papyri) */}
-              {earliestSurvivingBanner && (
-                <aside
-                  className={`rps-earliest-banner ${
-                    earliestSurvivingBanner.variant === 'papyrus' ? 'is-papyrus' : 'is-dss'
-                  } ${earliestSurvivingBanner.qumranPhotoPath ? 'has-qumran-photo' : ''}`}
-                  data-testid="rps-earliest-attestation-banner"
-                  data-manuscript-id={earliestSurvivingBanner.manuscript.id}
-                  data-has-qumran-photo={earliestSurvivingBanner.qumranPhotoPath ? 'true' : 'false'}
-                  aria-label={
-                    earliestSurvivingBanner.qumranPhotoPath
-                      ? 'Qumran Dead Sea Scroll witness photograph'
-                      : 'Earliest surviving attestation'
-                  }
+              {loadingOriginal && !ancientScriptDisplay ? (
+                <p className="rps-muted-note">Loading ancient script…</p>
+              ) : ancientScriptDisplay ? (
+                <p
+                  className={`rps-ancient-script-line ${
+                    isHebrewOrAramaic ? 'is-ancient-hebrew' : 'is-ancient-greek'
+                  }`}
                 >
-                  <div className="rps-earliest-top">
-                    <span className="rps-earliest-kicker">
-                      <Sparkles size={11} />
-                      <span>
-                        {earliestSurvivingBanner.qumranPhotoPath
-                          ? '★ Qumran · Dead Sea Scroll'
-                          : 'Earliest Surviving Source'}
-                      </span>
-                    </span>
-                    {earliestSurvivingBanner.ageGap >= 20 &&
-                      earliestSurvivingBanner.olderThanName && (
-                        <span className="rps-age-advantage-chip">
-                          ~{formatApproxYears(earliestSurvivingBanner.ageGap)} yrs older than{' '}
-                          {earliestSurvivingBanner.olderThanName}
-                        </span>
-                      )}
-                  </div>
-
-                  <h4 className="rps-earliest-title">
-                    {earliestSurvivingBanner.categoryLabel} ·{' '}
-                    {earliestSurvivingBanner.manuscript.siglum ||
-                      earliestSurvivingBanner.manuscript.name}{' '}
-                    · {earliestSurvivingBanner.manuscript.dateDisplay}
-                    {earliestSurvivingBanner.caveLabel
-                      ? ` · ${earliestSurvivingBanner.caveLabel}`
-                      : ''}
-                  </h4>
-
-                  {(earliestSurvivingBanner.caveLabel || earliestSurvivingBanner.coverageLabel) && (
-                    <div className="rps-qumran-meta-row">
-                      {earliestSurvivingBanner.manuscript.name &&
-                        earliestSurvivingBanner.manuscript.siglum &&
-                        !earliestSurvivingBanner.manuscript.name.includes(
-                          earliestSurvivingBanner.manuscript.siglum,
-                        ) && (
-                          <span className="rps-qumran-meta-pill">
-                            {earliestSurvivingBanner.manuscript.name}
-                          </span>
-                        )}
-                      {earliestSurvivingBanner.coverageLabel && (
-                        <span className="rps-qumran-meta-pill is-coverage">
-                          Covers {book.abbreviation} {earliestSurvivingBanner.coverageLabel}
-                        </span>
-                      )}
-                    </div>
+                  {renderHighlightedScript(
+                    ancientScriptDisplay,
+                    activeWord?.ancient,
+                    isHebrewOrAramaic ? 'hebrew-ancient' : 'greek-ancient',
+                    activeAncientRange,
+                    [activeWord?.orig],
                   )}
+                </p>
+              ) : null}
 
-                  {earliestSurvivingBanner.qumranPhotoPath && (
-                    <div className="rps-qumran-photo-wrap">
-                      <button
-                        type="button"
-                        className="rps-qumran-photo-btn"
-                        data-testid="rps-qumran-photo-preview"
-                        onClick={() => {
-                          void hapticSelection();
-                          setQumranLightboxZoomed(false);
-                          setQumranLightbox({
-                            manuscript: earliestSurvivingBanner.manuscript,
-                            caveLabel:
-                              earliestSurvivingBanner.caveLabel || 'Qumran · Judean Desert',
-                            coverageLabel: earliestSurvivingBanner.coverageLabel,
-                            olderThanName: earliestSurvivingBanner.olderThanName,
-                          });
-                        }}
-                        aria-label={`Zoom photograph of ${earliestSurvivingBanner.manuscript.name} (${earliestSurvivingBanner.manuscript.siglum})`}
-                      >
-                        <img
-                          src={resolveAssetUrl(earliestSurvivingBanner.qumranPhotoPath)}
-                          alt={`${earliestSurvivingBanner.manuscript.name} (${earliestSurvivingBanner.manuscript.siglum}) — Qumran Dead Sea Scroll witness for ${verseRef}`}
-                          className="rps-qumran-photo-img"
-                          data-testid="rps-qumran-scroll-img"
-                          loading="eager"
-                          decoding="async"
-                          onError={() =>
-                            setFailedQumranPhotos((prev) => ({
-                              ...prev,
-                              [earliestSurvivingBanner.manuscript.id]: true,
-                            }))
-                          }
-                        />
-                        <span className="rps-qumran-photo-zoom-pill" aria-hidden="true">
-                          <ZoomIn size={11} />
-                          <span>Tap to zoom</span>
-                        </span>
-                      </button>
-
-                      <p className="rps-qumran-photo-caption">
-                        <strong>Authentic Qumran Manuscript Photograph:</strong> Surviving{' '}
-                        {earliestSurvivingBanner.manuscript.siglum ||
-                          earliestSurvivingBanner.manuscript.name}{' '}
-                        fragment/column ({earliestSurvivingBanner.manuscript.dateDisplay},{' '}
-                        {earliestSurvivingBanner.caveLabel || 'Qumran'}) attesting this passage.
-                        {earliestSurvivingBanner.olderThanName
-                          ? ` Complete exact-pixel ${earliestSurvivingBanner.olderThanName} folio follows below.`
-                          : ''}
-                      </p>
-
-                      {earliestSurvivingBanner.manuscript.imageCredit && (
-                        <div className="rps-qumran-photo-credit">
-                          {earliestSurvivingBanner.manuscript.imageCredit}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {earliestSurvivingBanner.snippet && (
-                    <p className="rps-earliest-snippet">{earliestSurvivingBanner.snippet}</p>
-                  )}
-
-                  {earliestSurvivingBanner.otherWitnesses.length > 0 && (
-                    <p className="rps-earliest-also">
-                      Also attested by: {earliestSurvivingBanner.otherWitnesses.join(' · ')}
-                    </p>
-                  )}
-
-                  <div className="rps-earliest-actions">
-                    <div className="rps-earliest-actions-btns">
-                      {onOpenIntermediarySource ? (
+              {/* Minimal Tappable Original Word Chips */}
+              {keyWordItems.length > 0 && (
+                <div className="rps-keyword-section">
+                  <div className="rps-keyword-chips" role="group" aria-label="Original key words">
+                    {keyWordItems.map((item, idx) => {
+                      const isActive = activeWord?.id === item.id;
+                      return (
                         <button
+                          key={item.id}
                           type="button"
-                          className="rps-earliest-btn"
-                          data-testid="rps-earliest-attestation-btn"
-                          onClick={() => {
-                            void hapticSelection();
-                            onOpenIntermediarySource(earliestSurvivingBanner.targetSourceId);
-                          }}
+                          className={`rps-word-chip ${isActive ? 'is-active' : ''}`}
+                          onClick={() => handleSelectWordChip(item, idx)}
+                          aria-pressed={isActive}
                         >
-                          <span>{earliestSurvivingBanner.buttonLabel}</span>
-                          <ArrowRight size={13} />
+                          <span
+                            className={`rps-chip-orig ${
+                              isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
+                            }`}
+                          >
+                            {item.orig}
+                          </span>
+                          <span className="rps-chip-gloss-inline">&ldquo;{item.gloss}&rdquo;</span>
                         </button>
-                      ) : null}
-                      {!earliestSurvivingBanner.qumranPhotoPath &&
-                        (isQumranManuscript(earliestSurvivingBanner.manuscript) ||
-                          isDeadSeaScrollSource(
-                            earliestSurvivingBanner.manuscript.id,
-                            earliestSurvivingBanner.manuscript.tradition,
-                          )) &&
-                        earliestSurvivingBanner.manuscript.sourceUrl && (
-                          <a
-                            href={earliestSurvivingBanner.manuscript.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="rps-earliest-iaa-link"
-                            data-testid="rps-qumran-iaa-link"
-                            onClick={() => void hapticSelection()}
-                          >
-                            <span>View Official IAA Photo ↗</span>
-                            <ExternalLink size={11} aria-hidden="true" />
-                          </a>
-                        )}
-                    </div>
-                    <span className="rps-earliest-no-photo-tag">
-                      {earliestSurvivingBanner.qumranPhotoPath
-                        ? 'Complete Masoretic folio below'
-                        : 'Exact-match folio below'}
-                    </span>
+                      );
+                    })}
                   </div>
-                </aside>
-              )}
-
-              {/* 5A-PIXELS: Wave 6 Exact Pixel Word Lookup Across All 66 Books */}
-              {loadingPixels && primaryPixelWitnesses.length === 0 ? (
-                <div className="rps-loading-pill">
-                  Loading exact manuscript pixel coordinates…
-                </div>
-              ) : primaryPixelWitnesses.length > 0 && activePixelWitness && activePixelCrop ? (
-                <div className="rps-pixel-inspector" data-testid="rps-pixel-inspector">
-                  {/* Witness Switcher (Oldest extant witness ALWAYS first!) */}
-                  {primaryPixelWitnesses.length > 1 && (
-                    <div
-                      className="rps-folio-tabs no-scrollbar"
-                      role="tablist"
-                      aria-label="Manuscript pixel witnesses"
+                  {!activeHighlight && (originalVerse?.words.length ?? 0) > 12 && (
+                    <button
+                      type="button"
+                      className="rps-inline-link is-muted"
+                      style={{ marginTop: 6 }}
+                      onClick={() => setShowAllWords((prev) => !prev)}
                     >
-                      {primaryPixelWitnesses.map((w, idx) => {
-                        const isSelected = idx === safePixelWitnessIdx;
-                        const wMs = manuscriptsById.get(w.manuscriptId.toLowerCase());
-                        const wBadge = getSourcePriorityBadge(
-                          w.manuscriptId,
-                          w.dateDisplay,
-                          wMs?.tradition,
-                          idx === 0,
-                        );
-                        const isFirstForMs =
-                          primaryPixelWitnesses.findIndex(
-                            (other) =>
-                              other.manuscriptId.toLowerCase() === w.manuscriptId.toLowerCase(),
-                          ) === idx;
-                        const folioSlug = (w.folio || String(idx))
-                          .toLowerCase()
-                          .replace(/[^a-z0-9]+/g, '-')
-                          .replace(/^-|-$/g, '');
-                        const tabTestId = isFirstForMs
-                          ? `witness-tab-${w.manuscriptId}`
-                          : `witness-tab-${w.manuscriptId}-${folioSlug}`;
-                        return (
-                          <button
-                            key={`${w.manuscriptId}-${w.folio}-${w.precision}-${idx}`}
-                            type="button"
-                            role="tab"
-                            aria-selected={isSelected}
-                            className={`rps-folio-tab ${isSelected ? 'is-active' : ''} ${
-                              wBadge?.isUltraAncient ? 'is-ultra-ancient' : ''
-                            }`}
-                            data-testid={tabTestId}
-                            data-manuscript-id={w.manuscriptId}
-                            data-ultra-ancient={wBadge?.isUltraAncient ? 'true' : undefined}
-                            onClick={() => {
-                              void hapticSelection();
-                              setSelectedPixelWitnessIdx(idx);
-                              setClickedCropWord(null);
-                            }}
-                          >
-                            <Sparkles size={12} />
-                            <span>{getPixelWitnessTabLabel(w, primaryPixelWitnesses)}</span>
-                            {wBadge?.isUltraAncient && (
-                              <span className="rps-tab-antiquity-tag">{wBadge.shortTag}</span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+                      {showAllWords
+                        ? 'Show fewer words'
+                        : `Show all ${originalVerse?.words.length} words`}
+                    </button>
                   )}
-
-                  {/* Active Witness Metadata + Oldest Extant Badge + Zoomed / Full Folio Toggle */}
-                  <div className="rps-pixel-witness-bar">
-                    <div className="rps-pixel-witness-info">
-                      {activeWitnessPriorityMeta?.badge && (
-                        <div className="rps-priority-row">
-                          <span
-                            className={`rps-oldest-badge is-${activeWitnessPriorityMeta.badge.kind}`}
-                            data-testid="rps-oldest-source-badge"
-                          >
-                            {activeWitnessPriorityMeta.badge.label}
-                          </span>
-                          {activeWitnessPriorityMeta.ageAdvantageText && (
-                            <span
-                              className="rps-age-advantage-chip"
-                              data-testid="rps-age-advantage-chip"
-                            >
-                              {activeWitnessPriorityMeta.ageAdvantageText}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      <div className="rps-witness-title-row">
-                        <span
-                          className="rps-tendril-dot"
-                          style={{
-                            backgroundColor: getTendrilColorForAge(
-                              manuscriptsById.get(activePixelWitness.manuscriptId)?.ageYears2026 ??
-                                (isOT ? 1018 : 1676),
-                            ),
-                            boxShadow: `0 0 8px ${getTendrilColorForAge(
-                              manuscriptsById.get(activePixelWitness.manuscriptId)?.ageYears2026 ??
-                                (isOT ? 1018 : 1676),
-                            )}`,
-                          }}
-                        />
-                        <strong className="rps-pixel-witness-name">
-                          {activePixelWitness.manuscriptName.includes('(') || !activePixelWitness.siglum
-                            ? activePixelWitness.manuscriptName
-                            : `${activePixelWitness.manuscriptName} · ${activePixelWitness.siglum}`}
-                        </strong>
-                      </div>
-                      <div className="rps-witness-age-line">
-                        {activePixelWitness.dateDisplay} ·{' '}
-                        {/^col\.?\s*\d+/i.test(activePixelWitness.folio)
-                          ? activePixelWitness.folio
-                          : `Folio ${activePixelWitness.folio}`}
-                        {activePixelWitness.column &&
-                        !/^col\.?\s*\d+/i.test(activePixelWitness.folio)
-                          ? ` · Col. ${activePixelWitness.column}`
-                          : ''}
-                        {activePixelWitness.lineStart
-                          ? ` · Lines ${activePixelWitness.lineStart}${
-                              activePixelWitness.lineEnd &&
-                              activePixelWitness.lineEnd !== activePixelWitness.lineStart
-                                ? `–${activePixelWitness.lineEnd}`
-                                : ''
-                            }`
-                          : ''}
-                      </div>
-                    </div>
-
-                    <div
-                      className="rps-view-toggle"
-                      role="group"
-                      aria-label="Manuscript zoom mode"
-                    >
-                      <button
-                        type="button"
-                        className={`rps-view-toggle-btn ${
-                          pixelViewMode === 'zoomed' ? 'is-active' : ''
-                        }`}
-                        data-testid="toggle-zoomed-scroll"
-                        onClick={() => {
-                          void hapticSelection();
-                          setPixelViewMode('zoomed');
-                        }}
-                      >
-                        <ZoomIn size={12} />
-                        <span>Zoomed Scroll Text</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`rps-view-toggle-btn ${
-                          pixelViewMode === 'full' ? 'is-active' : ''
-                        }`}
-                        data-testid="toggle-full-folio"
-                        onClick={() => {
-                          void hapticSelection();
-                          setPixelViewMode('full');
-                        }}
-                      >
-                        <Maximize2 size={12} />
-                        <span>Full Folio</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Zoomed-In High-Detail Crop OR Full Folio with Exact Pixel Bounding Boxes */}
-                  <div
-                    className="rps-pixel-viewport"
-                    data-testid="rps-pixel-viewport"
-                    data-view-mode={pixelViewMode}
-                    data-manuscript-id={activePixelWitness.manuscriptId}
-                    style={{
-                      aspectRatio: String(activePixelCrop.viewportAspect),
-                    }}
-                  >
-                    <div
-                      className="rps-pixel-stage"
-                      style={{
-                        width: `${(100 / activePixelCrop.cropW) * 100}%`,
-                        height: `${(100 / activePixelCrop.cropH) * 100}%`,
-                        left: `${(-activePixelCrop.cropX / activePixelCrop.cropW) * 100}%`,
-                        top: `${(-activePixelCrop.cropY / activePixelCrop.cropH) * 100}%`,
-                      }}
-                    >
-                      <img
-                        src={resolveAssetUrl(activePixelWitness.imagePath)}
-                        alt={`${activePixelWitness.manuscriptName} ${activePixelWitness.folio} (${verseRef})`}
-                        className="rps-pixel-img"
-                        onLoad={(e) => handleImageLoad(activePixelWitness.imagePath, e)}
-                      />
-
-                      {/* Subtle Non-Blocking Verse Boundary Outline in Full Folio Mode or Verse-Fallback Zoom */}
-                      {(pixelViewMode === 'full' || activePixelMatchedIndices.length === 0) &&
-                        activePixelWitness.verseBoxPct && (
-                          <div
-                            className="rps-pixel-verse-frame"
-                            style={{
-                              left: `${activePixelWitness.verseBoxPct.x}%`,
-                              top: `${activePixelWitness.verseBoxPct.y}%`,
-                              width: `${activePixelWitness.verseBoxPct.w}%`,
-                              height: `${activePixelWitness.verseBoxPct.h}%`,
-                            }}
-                            aria-hidden="true"
-                          />
-                        )}
-
-                      {/* Clickable Word Bounding Boxes */}
-                      <div className="rps-pixel-overlay">
-                        {activePixelWitness.words.map((wd, wIdx) => {
-                          const isMatched = activePixelMatchedIndices.includes(wIdx);
-                          const boxStyle: React.CSSProperties = {
-                            left: `${wd.pct.x}%`,
-                            top: `${wd.pct.y}%`,
-                            width: `${wd.pct.w}%`,
-                            height: `${wd.pct.h}%`,
-                          };
-                          return (
-                            <button
-                              key={`${wd.idx}-${wIdx}-${wd.line ?? 0}`}
-                              type="button"
-                              className={`rps-pixel-word-box ${isMatched ? 'is-matched' : ''}`}
-                              style={boxStyle}
-                              data-word-idx={wIdx}
-                              data-matched={isMatched ? 'true' : 'false'}
-                              data-ancient={wd.ancient}
-                              onClick={() => handleSelectCropWord(activePixelWitness, wIdx)}
-                              aria-label={`${wd.ancient || wd.orig} — ${wd.gloss}${
-                                wd.strongs ? ` (${wd.strongs})` : ''
-                              }`}
-                              title={`${wd.ancient || wd.orig} · "${wd.gloss}"`}
-                            />
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <span className="rps-loupe-zoom-badge">
-                      {pixelViewMode === 'zoomed'
-                        ? `${activePixelCrop.zoomFactor.toFixed(1)}× actual scroll zoom`
-                        : 'Full folio'}
-                    </span>
-                  </div>
-
-                  {/* Selected / Highlighted Word Exact Readout Card */}
-                  {activePixelPrimaryWord ? (
-                    <div className="rps-loupe-card" data-testid="rps-pixel-word-card">
-                      <div className="rps-loupe-header">
-                        <span className="rps-loupe-title">
-                          <Sparkles size={14} />
-                          <span>
-                            Exact Manuscript Word
-                            {activePixelMatchedIndices.length > 1
-                              ? ` (${activePixelMatchedIndices.length} highlighted parts)`
-                              : ''}
-                          </span>
-                        </span>
-                        {activePixelPrimaryWord.line !== undefined && (
-                          <span className="rps-pixel-line-pill">
-                            Line {activePixelPrimaryWord.line}
-                            {activePixelWitness.column ? ` · Col. ${activePixelWitness.column}` : ''}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="rps-loupe-metrics">
-                        <div className="rps-loupe-metric">
-                          <span className="rps-loupe-metric-label">Ancient Scroll Letters</span>
-                          <span
-                            className={`rps-loupe-ancient ${
-                              isHebrewOrAramaic && !isGreekWitnessLanguage(activePixelWitness)
-                                ? 'is-hebrew'
-                                : 'is-greek'
-                            }`}
-                          >
-                            {activePixelPrimaryWord.fullAncient || activePixelPrimaryWord.ancient}
-                          </span>
-                          <span className="rps-loupe-sub">
-                            px ({activePixelPrimaryWord.px.x}, {activePixelPrimaryWord.px.y},{' '}
-                            {activePixelPrimaryWord.px.w}×{activePixelPrimaryWord.px.h})
-                          </span>
-                        </div>
-
-                        <div className="rps-loupe-metric">
-                          <span className="rps-loupe-metric-label">Critical Form &amp; Gloss</span>
-                          <span
-                            className={`rps-loupe-critical ${
-                              isHebrewOrAramaic && !isGreekWitnessLanguage(activePixelWitness)
-                                ? 'is-hebrew'
-                                : 'is-greek'
-                            }`}
-                          >
-                            {activePixelPrimaryWord.orig}
-                          </span>
-                          <span className="rps-loupe-sub">
-                            &ldquo;{activePixelPrimaryWord.gloss}&rdquo;
-                            {activePixelPrimaryWord.strongs
-                              ? ` · ${activePixelPrimaryWord.strongs}`
-                              : ''}
-                          </span>
-                        </div>
-                      </div>
-
-                      {lexiconEntry && (
-                        <div className="rps-pixel-lexicon-box" data-testid="rps-pixel-lexicon">
-                          <div className="rps-pixel-lexicon-head">
-                            <span className="rps-pixel-lexicon-label">
-                              {lexiconEntry.language} Lexicon · {lexiconEntry.strongs}
-                              {lexiconEntry.partOfSpeech ? ` · ${lexiconEntry.partOfSpeech}` : ''}
-                            </span>
-                            {onOpenIntermediarySource && (
-                              <button
-                                type="button"
-                                className="rps-source-shortcut-badge"
-                                onClick={() => {
-                                  void hapticSelection();
-                                  onOpenIntermediarySource(
-                                    lexiconIsHebrew ? 'hebrew-lexicon' : 'greek-lexicon',
-                                  );
-                                }}
-                                title={`Inspect ${lexiconEntry.language} Lexicon in 3D space`}
-                              >
-                                <span>Inspect Lexicon</span>
-                                <ArrowRight size={10} />
-                              </button>
-                            )}
-                          </div>
-                          <div className="rps-pixel-lexicon-short">{lexiconEntry.shortDef}</div>
-                          {lexiconEntry.derivation && (
-                            <div className="rps-pixel-lexicon-detail">
-                              <strong>Root:</strong> {lexiconEntry.derivation}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {activePixelPrimaryWord.letterGuide && (
-                        <div className="rps-letter-guide">
-                          <strong>How to Spot These Letters:</strong>{' '}
-                          {activePixelPrimaryWord.letterGuide}
-                        </div>
-                      )}
-
-                      <p className="rps-pixel-tap-hint">
-                        Tap any glowing outline on the ancient scroll above to inspect neighboring words directly on the manuscript.
-                      </p>
-
-                      <button
-                        type="button"
-                        className="rps-find-uses-btn"
-                        style={{ marginTop: 8 }}
-                        data-testid="rps-pixel-search-btn"
-                        onClick={() => {
-                          void hapticLight();
-                          const eng =
-                            selectedEnglishWord ||
-                            pickSearchableEnglishFromGloss(
-                              activePixelPrimaryWord.gloss,
-                              activePixelPrimaryWord.englishPhraseMatch,
-                            );
-                          onClickWord({
-                            englishWord: eng,
-                            originalWord: activePixelPrimaryWord.orig,
-                            transliteration: activePixelPrimaryWord.translit || activeWord?.translit,
-                            gloss: activePixelPrimaryWord.gloss,
-                            strongs: activePixelPrimaryWord.strongs || activeWord?.strongs,
-                            sourceVerseRef: verseRef,
-                          });
-                        }}
-                      >
-                        <span className="rps-search-action-left">
-                          <Search size={13} />
-                          <span className="rps-search-action-text">
-                            Search &ldquo;{searchDisplayWord || activePixelPrimaryWord.orig}&rdquo; across all 66 books
-                          </span>
-                        </span>
-                        <ArrowRight size={13} />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="rps-letter-guide" style={{ marginTop: 8 }}>
-                      <strong>Verse Region Highlighted:</strong> Tap any word outline on the{' '}
-                      {activePixelWitness.manuscriptName} crop above to spotlight its exact pixels.
-                    </div>
-                  )}
-
-                  {activePixelWitness.imageCredit && (
-                    <div className="rps-credit-line">{activePixelWitness.imageCredit}</div>
-                  )}
-                </div>
-              ) : (
-                <>
-                  {/* Fallback 5A: Curated Exact Folio Highlight Match */}
-                  {activeHighlight && activeRegion && activeLoupe && (
-                    <div>
-                      {primaryExactHighlights.length > 1 && (
-                        <div
-                          className="rps-folio-tabs no-scrollbar"
-                          role="tablist"
-                          aria-label="Exact folio witnesses"
-                        >
-                          {primaryExactHighlights.map((folio, idx) => {
-                            const fMs = manuscriptsById.get(folio.manuscriptId);
-                            const fBadge = fMs
-                              ? getSourcePriorityBadge(
-                                  folio.manuscriptId,
-                                  fMs.dateDisplay,
-                                  fMs.tradition,
-                                  idx === 0,
-                                )
-                              : null;
-                            const isSelected = idx === selectedFolioIdx;
-                            return (
-                              <button
-                                key={`${folio.manuscriptId}-${folio.folioLabel}`}
-                                type="button"
-                                role="tab"
-                                aria-selected={isSelected}
-                                className={`rps-folio-tab ${isSelected ? 'is-active' : ''} ${
-                                  fBadge?.isUltraAncient ? 'is-ultra-ancient' : ''
-                                }`}
-                                onClick={() => {
-                                  void hapticSelection();
-                                  setSelectedFolioIdx(idx);
-                                }}
-                              >
-                                <Sparkles size={12} />
-                                <span>
-                                  {fMs ? `${fMs.siglum} (${fMs.dateDisplay})` : folio.folioLabel}
-                                </span>
-                                {fBadge?.isUltraAncient && (
-                                  <span className="rps-tab-antiquity-tag">{fBadge.shortTag}</span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      <div style={{ marginBottom: 8 }}>
-                        {activeHighlightMs && (() => {
-                          const hBadge = getSourcePriorityBadge(
-                            activeHighlightMs.id,
-                            activeHighlightMs.dateDisplay,
-                            activeHighlightMs.tradition,
-                            selectedFolioIdx === 0,
-                          );
-                          return hBadge ? (
-                            <div className="rps-priority-row">
-                              <span
-                                className={`rps-oldest-badge is-${hBadge.kind}`}
-                                data-testid="rps-oldest-source-badge"
-                              >
-                                {hBadge.label}
-                              </span>
-                            </div>
-                          ) : null;
-                        })()}
-                        <div className="rps-witness-title-row">
-                          {activeHighlightMs && (
-                            <span
-                              className="rps-tendril-dot"
-                              style={{
-                                backgroundColor: getTendrilColorForAge(
-                                  activeHighlightMs.ageYears2026,
-                                ),
-                                boxShadow: `0 0 8px ${getTendrilColorForAge(
-                                  activeHighlightMs.ageYears2026,
-                                )}`,
-                              }}
-                            />
-                          )}
-                          <strong style={{ fontSize: 13.5, color: '#f4ece0' }}>
-                            {activeHighlightMs
-                              ? `${activeHighlightMs.name} (${activeHighlightMs.siglum})`
-                              : activeHighlight.folioLabel}
-                          </strong>
-                        </div>
-                        {activeHighlightMs && (
-                          <div className="rps-witness-age-line">
-                            {activeHighlightMs.dateDisplay} ·{' '}
-                            {formatAgeYears(activeHighlightMs.ageYears2026)} ·{' '}
-                            {activeHighlightMs.repository}
-                          </div>
-                        )}
-                        <p className="rps-stage-note" style={{ marginTop: 4 }}>
-                          {activeHighlight.scriptDescription}
-                        </p>
-                      </div>
-
-                      <div className="rps-folio-canvas">
-                        <img
-                          src={activeFolioImgUrl}
-                          alt={activeHighlight.folioLabel}
-                          className="rps-folio-canvas-img"
-                          onLoad={(e) => handleImageLoad(activeHighlight.imagePath, e)}
-                        />
-                        <div className="rps-folio-overlay">
-                          {activeHighlight.regions.map((region, idx) => {
-                            const isActive = region.id === activeRegion.id;
-                            return (
-                              <button
-                                key={region.id}
-                                type="button"
-                                className={`rps-region-box ${isActive ? 'is-active' : ''}`}
-                                style={{
-                                  left: `${region.box.x}%`,
-                                  top: `${region.box.y}%`,
-                                  width: `${region.box.width}%`,
-                                  height: `${region.box.height}%`,
-                                }}
-                                onClick={() => {
-                                  void hapticSelection();
-                                  setSelectedRegionId(region.id);
-                                  setSelectedWordIdx(idx);
-                                  setSelectedEnglishWord(null);
-                                  setSelectedTokenIndex(null);
-                                }}
-                                aria-label={`${region.label}: ${region.ancientLetters}`}
-                              >
-                                <span className="rps-region-tag">{idx + 1}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="rps-loupe-card">
-                        <div className="rps-loupe-header">
-                          <span className="rps-loupe-title">
-                            <ZoomIn size={14} />
-                            <span>
-                              Magnified Letter Loupe · #{activeRegionIndex + 1} of{' '}
-                              {activeHighlight.regions.length}
-                            </span>
-                          </span>
-
-                          {activeHighlight.regions.length > 1 && (
-                            <div className="rps-loupe-nav">
-                              <button
-                                type="button"
-                                className="rps-loupe-nav-btn"
-                                onClick={() => handleStepRegion(-1)}
-                                aria-label="Previous highlighted region"
-                              >
-                                <ChevronLeft size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="rps-loupe-nav-btn"
-                                onClick={() => handleStepRegion(1)}
-                                aria-label="Next highlighted region"
-                              >
-                                <ChevronRight size={14} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="rps-loupe-viewport">
-                          <img
-                            src={activeFolioImgUrl}
-                            alt={`Magnified detail: ${activeRegion.label}`}
-                            className="rps-loupe-zoom-img"
-                            style={{
-                              width: `${activeLoupe.scale * 100}%`,
-                              transform: `translate(-${activeLoupe.cx}%, -${activeLoupe.cy}%)`,
-                            }}
-                          />
-                          <div
-                            className="rps-loupe-reticle"
-                            style={{
-                              width: `${activeLoupe.reticleWidthPct}%`,
-                              height: `${activeLoupe.reticleHeightPct}%`,
-                            }}
-                          />
-                          <span className="rps-loupe-zoom-badge">
-                            {activeLoupe.scale.toFixed(1)}× zoom
-                          </span>
-                        </div>
-
-                        <div className="rps-loupe-metrics">
-                          <div className="rps-loupe-metric">
-                            <span className="rps-loupe-metric-label">Ancient Letters</span>
-                            <span
-                              className={`rps-loupe-ancient ${
-                                isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
-                              }`}
-                            >
-                              {activeRegion.ancientLetters}
-                            </span>
-                            <span className="rps-loupe-sub">{activeRegion.label}</span>
-                          </div>
-
-                          <div className="rps-loupe-metric">
-                            <span className="rps-loupe-metric-label">Critical &amp; Gloss</span>
-                            <span
-                              className={`rps-loupe-critical ${
-                                isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
-                              }`}
-                            >
-                              {activeRegion.originalWord}
-                            </span>
-                            <span className="rps-loupe-sub">
-                              {activeRegion.transliteration} · &ldquo;{activeRegion.englishGloss}&rdquo;
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="rps-letter-guide">
-                          <strong>How to Spot These Letters:</strong> {activeRegion.letterGuide}
-                        </div>
-
-                        <button
-                          type="button"
-                          className="rps-find-uses-btn"
-                          style={{ marginTop: 9 }}
-                          onClick={() =>
-                            activeWord
-                              ? triggerWordSearchFromItem(activeWord)
-                              : onClickWord({
-                                  englishWord: pickSearchableEnglishFromGloss(
-                                    activeRegion.englishGloss,
-                                    activeRegion.englishPhraseMatch,
-                                  ),
-                                  originalWord: activeRegion.originalWord,
-                                  transliteration: activeRegion.transliteration,
-                                  gloss: activeRegion.englishGloss,
-                                  sourceVerseRef: verseRef,
-                                })
-                          }
-                        >
-                          <span className="rps-search-action-left">
-                            <Search size={13} />
-                            <span>Search this word across the Bible</span>
-                          </span>
-                          <ArrowRight size={13} />
-                        </button>
-                      </div>
-
-                      <div className="rps-credit-line">{activeHighlight.imageCredit}</div>
-                    </div>
-                  )}
-
-                  {/* Fallback 5B: Actual Hebrew Folio (Leningrad Codex B19A) */}
-                  {isOT && resolvedHebrewFolio && hebrewFolioLoupe && (
-                    <div
-                      className="rps-witness-card"
-                      style={{
-                        marginTop: activeHighlight ? 14 : 0,
-                        borderColor: 'rgba(246, 200, 95, 0.32)',
-                      }}
-                    >
-                      <div className="rps-witness-top">
-                        <div>
-                          <div className="rps-witness-title-row">
-                            <span
-                              className="rps-tendril-dot"
-                              style={{
-                                backgroundColor: getTendrilColorForAge(1018),
-                                boxShadow: `0 0 8px ${getTendrilColorForAge(1018)}`,
-                              }}
-                            />
-                            <h4 className="rps-witness-name">
-                              Actual Hebrew Folio — {resolvedHebrewFolio.manuscriptName}
-                            </h4>
-                          </div>
-                          <div className="rps-witness-age-line">
-                            Folio {resolvedHebrewFolio.folio} ·{' '}
-                            {resolvedHebrewFolio.verseRangeLabel} ·{' '}
-                            {resolvedHebrewFolio.dateDisplay}
-                          </div>
-                        </div>
-                        <span className="rps-witness-siglum">Hebrew</span>
-                      </div>
-
-                      <div className="rps-folio-canvas">
-                        <img
-                          src={hebrewFolioImgUrl}
-                          alt={`${resolvedHebrewFolio.manuscriptName} Folio ${resolvedHebrewFolio.folio} (${verseRef} in Hebrew)`}
-                          className="rps-folio-canvas-img"
-                          onLoad={(e) => handleImageLoad(resolvedHebrewFolio.imagePath, e)}
-                        />
-                        <div className="rps-folio-overlay">
-                          <div
-                            className="rps-region-box is-active"
-                            style={{
-                              left: `${resolvedHebrewFolio.estimatedBox.x}%`,
-                              top: `${resolvedHebrewFolio.estimatedBox.y}%`,
-                              width: `${resolvedHebrewFolio.estimatedBox.width}%`,
-                              height: `${resolvedHebrewFolio.estimatedBox.height}%`,
-                            }}
-                          >
-                            <span className="rps-region-tag">עב</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="rps-loupe-card" style={{ marginTop: 4 }}>
-                        <div className="rps-loupe-header">
-                          <span className="rps-loupe-title">
-                            <ZoomIn size={14} />
-                            <span>
-                              Hebrew Column Loupe · {resolvedHebrewFolio.columnLabel}
-                            </span>
-                          </span>
-                        </div>
-
-                        <div className="rps-loupe-viewport">
-                          <img
-                            src={hebrewFolioImgUrl}
-                            alt={`Zoomed Hebrew column for ${verseRef}`}
-                            className="rps-loupe-zoom-img"
-                            style={{
-                              width: `${hebrewFolioLoupe.scale * 100}%`,
-                              transform: `translate(-${hebrewFolioLoupe.cx}%, -${hebrewFolioLoupe.cy}%)`,
-                            }}
-                          />
-                          <div
-                            className="rps-loupe-reticle"
-                            style={{
-                              width: `${hebrewFolioLoupe.reticleWidthPct}%`,
-                              height: `${hebrewFolioLoupe.reticleHeightPct}%`,
-                            }}
-                          />
-                          <span className="rps-loupe-zoom-badge">
-                            {hebrewFolioLoupe.scale.toFixed(1)}× Hebrew zoom
-                          </span>
-                        </div>
-
-                        <div className="rps-letter-guide">
-                          <strong>Actual Hebrew Scroll Page:</strong> Folio{' '}
-                          {resolvedHebrewFolio.folio} (
-                          {resolvedHebrewFolio.columnLabel.toLowerCase()}) preserves the Hebrew
-                          text of {resolvedHebrewFolio.verseRangeLabel} in{' '}
-                          {resolvedHebrewFolio.columns} right-to-left columns with Tiberian vowel
-                          marks.
-                          {resolvedHebrewFolio.note ? ` ${resolvedHebrewFolio.note}.` : ''}
-                        </div>
-                      </div>
-
-                      <div className="rps-credit-line">{resolvedHebrewFolio.imageCredit}</div>
-                    </div>
-                  )}
-
-                  {isOT && !resolvedHebrewFolio && loadingFolioIndex && !activeHighlight && (
-                    <div className="rps-loading-pill">Loading Leningrad Codex Hebrew folio…</div>
-                  )}
-
-                  {/* Fallback 5B-NT: Actual Greek Folio */}
-                  {!isOT && resolvedGreekFolio && greekFolioLoupe && (
-                    <div
-                      className="rps-witness-card"
-                      style={{
-                        marginTop: activeHighlight ? 14 : 0,
-                        borderColor: 'rgba(94, 194, 230, 0.34)',
-                      }}
-                    >
-                      <div className="rps-witness-top">
-                        <div>
-                          <div className="rps-witness-title-row">
-                            <span
-                              className="rps-tendril-dot"
-                              style={{
-                                backgroundColor: getTendrilColorForAge(
-                                  resolvedGreekFolio.ageYears2026 ?? 1676,
-                                ),
-                                boxShadow: `0 0 8px ${getTendrilColorForAge(
-                                  resolvedGreekFolio.ageYears2026 ?? 1676,
-                                )}`,
-                              }}
-                            />
-                            <h4 className="rps-witness-name">
-                              Actual Greek Folio — {resolvedGreekFolio.manuscriptName}
-                            </h4>
-                          </div>
-                          <div className="rps-witness-age-line">
-                            Folio {resolvedGreekFolio.folio} · {resolvedGreekFolio.verseRangeLabel}{' '}
-                            · {resolvedGreekFolio.dateDisplay}
-                          </div>
-                        </div>
-                        <span className="rps-witness-siglum">Greek</span>
-                      </div>
-
-                      <div className="rps-folio-canvas">
-                        <img
-                          src={greekFolioImgUrl}
-                          alt={`${resolvedGreekFolio.manuscriptName} Folio ${resolvedGreekFolio.folio} (${verseRef} in Greek)`}
-                          className="rps-folio-canvas-img"
-                          onLoad={(e) => handleImageLoad(resolvedGreekFolio.imagePath, e)}
-                        />
-                        <div className="rps-folio-overlay">
-                          <div
-                            className="rps-region-box is-active"
-                            style={{
-                              left: `${resolvedGreekFolio.estimatedBox.x}%`,
-                              top: `${resolvedGreekFolio.estimatedBox.y}%`,
-                              width: `${resolvedGreekFolio.estimatedBox.width}%`,
-                              height: `${resolvedGreekFolio.estimatedBox.height}%`,
-                            }}
-                          >
-                            <span className="rps-region-tag">ΕΛ</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="rps-loupe-card" style={{ marginTop: 4 }}>
-                        <div className="rps-loupe-header">
-                          <span className="rps-loupe-title">
-                            <ZoomIn size={14} />
-                            <span>Greek Column Loupe · {resolvedGreekFolio.columnLabel}</span>
-                          </span>
-                        </div>
-
-                        <div className="rps-loupe-viewport">
-                          <img
-                            src={greekFolioImgUrl}
-                            alt={`Zoomed Greek column for ${verseRef}`}
-                            className="rps-loupe-zoom-img"
-                            style={{
-                              width: `${greekFolioLoupe.scale * 100}%`,
-                              transform: `translate(-${greekFolioLoupe.cx}%, -${greekFolioLoupe.cy}%)`,
-                            }}
-                          />
-                          <div
-                            className="rps-loupe-reticle"
-                            style={{
-                              width: `${greekFolioLoupe.reticleWidthPct}%`,
-                              height: `${greekFolioLoupe.reticleHeightPct}%`,
-                            }}
-                          />
-                          <span className="rps-loupe-zoom-badge">
-                            {greekFolioLoupe.scale.toFixed(1)}× Greek zoom
-                          </span>
-                        </div>
-
-                        <div className="rps-letter-guide">
-                          <strong>Actual Greek Codex Page:</strong> Folio{' '}
-                          {resolvedGreekFolio.folio} (
-                          {resolvedGreekFolio.columnLabel.toLowerCase()}) preserves the unspaced
-                          Greek majuscule text of {resolvedGreekFolio.verseRangeLabel}.
-                        </div>
-                      </div>
-
-                      <div className="rps-credit-line">{resolvedGreekFolio.imageCredit}</div>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {/* Concise 1-line note when NO exact page/verse photograph exists for this verse */}
-              {!loadingPixels &&
-                primaryPixelWitnesses.length === 0 &&
-                !activeHighlight &&
-                !(isOT && resolvedHebrewFolio) &&
-                !(isOT && loadingFolioIndex) &&
-                !(!isOT && resolvedGreekFolio) && (
-                  <p className="rps-no-exact-photo-note" data-testid="rps-no-exact-photo-note">
-                    {omittedInWitnesses.length > 0
-                      ? `No 4th-century folio photograph exists for ${verseRef} because the earliest codices omit this passage in the firsthand text.`
-                      : `No exact-page folio photograph is cataloged for ${verseRef}—tap any contributing source on the bookshelf below to inspect it in 3D space.`}
-                  </p>
-                )}
-
-              {/* Exact-match Secondary Translation Pixel Witnesses (when pixel-aligned for this exact verse) */}
-              {secondaryPixelWitnesses.length > 0 && (
-                <div className="rps-witness-list" style={{ marginTop: 12 }}>
-                  <div className="rps-witness-subheading">
-                    Exact-Verse Greek Septuagint Witness (LXX)
-                  </div>
-
-                  {secondaryPixelWitnesses.map((sw, sIdx) => {
-                    const secCrop = computePixelCropViewport(
-                      sw,
-                      [],
-                      'zoomed',
-                      imgAspectMap[sw.imagePath],
-                    );
-                    return (
-                      <article
-                        key={`sec-pix-${sw.manuscriptId}-${sIdx}`}
-                        className="rps-witness-card"
-                        style={{ borderColor: 'rgba(94, 194, 230, 0.28)' }}
-                      >
-                        <div className="rps-witness-top">
-                          <div>
-                            <div className="rps-witness-title-row">
-                              <span
-                                className="rps-tendril-dot"
-                                style={{
-                                  backgroundColor: '#5ec2e6',
-                                  boxShadow: '0 0 8px #5ec2e6',
-                                }}
-                              />
-                              <h4 className="rps-witness-name">
-                                {sw.manuscriptName} ({sw.siglum})
-                              </h4>
-                            </div>
-                            <div className="rps-witness-age-line">
-                              {sw.dateDisplay} · {sw.language} Translation Witness · {sw.folio}
-                            </div>
-                          </div>
-                          <span className="rps-witness-siglum">LXX</span>
-                        </div>
-
-                        <div
-                          className="rps-pixel-viewport"
-                          style={{ aspectRatio: String(secCrop.viewportAspect) }}
-                        >
-                          <div
-                            className="rps-pixel-stage"
-                            style={{
-                              width: `${(100 / secCrop.cropW) * 100}%`,
-                              height: `${(100 / secCrop.cropH) * 100}%`,
-                              left: `${(-secCrop.cropX / secCrop.cropW) * 100}%`,
-                              top: `${(-secCrop.cropY / secCrop.cropH) * 100}%`,
-                            }}
-                          >
-                            <img
-                              src={resolveAssetUrl(sw.imagePath)}
-                              alt={`${sw.manuscriptName} ${sw.folio}`}
-                              className="rps-pixel-img"
-                              onLoad={(e) => handleImageLoad(sw.imagePath, e)}
-                            />
-                            <div className="rps-pixel-overlay">
-                              {sw.words.map((wd, wIdx) => (
-                                <div
-                                  key={wIdx}
-                                  className="rps-pixel-word-box is-matched"
-                                  style={{
-                                    left: `${wd.pct.x}%`,
-                                    top: `${wd.pct.y}%`,
-                                    width: `${wd.pct.w}%`,
-                                    height: `${wd.pct.h}%`,
-                                  }}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
                 </div>
               )}
 
               {/* Compact Contributing Sources Bookshelf */}
               <div
-                className="rps-bookshelf-wrap"
+                className="rps-bookshelf-clean"
                 data-testid="rps-sources-bookshelf"
                 aria-label="Contributing Sources Bookshelf"
               >
                 <div className="rps-bookshelf-header">
-                  <span className="rps-bookshelf-title">
-                    <BookOpen size={12} />
-                    <span>Contributing Sources Bookshelf</span>
-                  </span>
-                  <span className="rps-bookshelf-hint">
-                    Tap a book to inspect in 3D space →
-                  </span>
+                  <span className="rps-bookshelf-label">Contributing Sources</span>
+                  <span className="rps-bookshelf-hint">Tap a book to inspect in 3D</span>
                 </div>
 
                 <div className="rps-bookshelf-stage">
@@ -3470,30 +3241,16 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                     role="list"
                     aria-label="Source books contributing to this verse"
                   >
-                    {contributingBookshelf.map((src, idx) => {
+                    {contributingBookshelf.map((src) => {
                       const isExactWitness = exactIntermediaryIdSet.has(src.id);
-                      const isUltraAncient = isBookshelfSourceUltraAncient(src);
-                      const spineAntiquityLabel =
-                        src.id === 'dead-sea-scrolls'
-                          ? '★ DSS'
-                          : src.id === 'early-papyri' || src.id === 'nt-papyri'
-                            ? '★ PAPYRI'
-                            : isUltraAncient
-                              ? '★ BCE'
-                              : idx === 0 && (src.category === 'codex' || src.category === 'corpus')
-                                ? '★ OLDEST'
-                                : null;
                       return (
                         <button
                           key={src.id}
                           type="button"
                           role="listitem"
-                          className={`rps-book-spine${isExactWitness ? ' is-exact-witness' : ''}${
-                            isUltraAncient ? ' is-ultra-ancient' : ''
-                          }`}
+                          className={`rps-book-spine${isExactWitness ? ' is-exact-witness' : ''}`}
                           data-testid={`rps-bookshelf-spine-${src.id}`}
                           data-source-id={src.id}
-                          data-ultra-ancient={isUltraAncient ? 'true' : undefined}
                           style={
                             {
                               '--spine-color': src.spineColor,
@@ -3508,15 +3265,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                           aria-label={`Inspect ${src.title} (${src.dateDisplay}) in 3D space`}
                           title={`${src.title} · ${src.dateDisplay}`}
                         >
-                          {spineAntiquityLabel && (
-                            <span
-                              className="rps-spine-antiquity-badge"
-                              data-testid={`rps-spine-antiquity-${src.id}`}
-                              aria-hidden="true"
-                            >
-                              {spineAntiquityLabel}
-                            </span>
-                          )}
                           <span className="rps-spine-band is-top" aria-hidden="true" />
                           <span className="rps-spine-date">{src.dateDisplay}</span>
                           <span className="rps-spine-title">{src.shortTitle}</span>
@@ -3528,304 +3276,97 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                   <div className="rps-bookshelf-ledge" aria-hidden="true" />
                 </div>
               </div>
-            </section>
-            <div className="rps-back-arrow-row" aria-hidden="true">
-              <span>↓ Raw unspaced scroll script</span>
-            </div>
 
-            {/* ================================================================
-                LAYER 3: ANCIENT UNSPACED SCROLL SCRIPT
-               ================================================================ */}
-            <section className="rps-layer" aria-label="Layer 3: Ancient Unspaced Scroll Script">
-              <span className="rps-layer-node is-amber">03</span>
-              <div className="rps-layer-header">
-                <div>
-                  <div className="rps-layer-eyebrow">Layer 3 · Raw Scribal Script</div>
-                  <h3 className="rps-layer-title">Ancient Unspaced Scroll Script</h3>
-                </div>
-                <span className="rps-layer-badge">
-                  {isHebrewOrAramaic ? 'Unpointed Consonants' : 'SCRIPTIO CONTINUA'}
-                </span>
-              </div>
-
-              {loadingOriginal && !ancientScriptDisplay ? (
-                <div className="rps-loading-pill">Loading ancient script…</div>
-              ) : ancientScriptDisplay ? (
-                <div
-                  className={`rps-script-box ${
-                    isHebrewOrAramaic ? 'is-ancient-hebrew' : 'is-ancient-greek'
-                  }`}
+              {/* ONE Collapsed-by-Default Disclosure Row for Critical Text & Assumptions */}
+              <div className="rps-notes-disclosure">
+                <button
+                  type="button"
+                  className="rps-disclosure-btn"
+                  data-testid="rps-notes-toggle"
+                  aria-expanded={notesExpanded}
+                  onClick={() => {
+                    void hapticSelection();
+                    setNotesExpanded((prev) => !prev);
+                  }}
                 >
-                  {renderHighlightedScript(
-                    ancientScriptDisplay,
-                    activeWord?.ancient,
-                    isHebrewOrAramaic ? 'hebrew-ancient' : 'greek-ancient',
-                    activeAncientRange,
-                    [activeWord?.orig],
-                  )}
-                </div>
-              ) : (
-                <div className="rps-loading-pill">Ancient unspaced script unavailable.</div>
-              )}
-
-              <p className="rps-stage-note">
-                {isHebrewOrAramaic
-                  ? 'Ancient Hebrew scrolls preserved consonants only—without vowel dots or accents—read right to left.'
-                  : 'Early Greek scrolls wrote continuous capital letters with zero spaces between words (scriptio continua).'}
-              </p>
-            </section>
-
-
-            <div className="rps-back-arrow-row" aria-hidden="true">
-              <span>↓ Pointed &amp; critical edition</span>
-            </div>
-
-            {/* ================================================================
-                LAYER 4: CONSOLIDATED CRITICAL TEXT & ASSUMPTIONS (BHS / NA28)
-               ================================================================ */}
-            <section className="rps-layer" aria-label="Layer 4: Critical Text and Key Words">
-              <span className="rps-layer-node is-sapphire">04</span>
-              <div className="rps-layer-header">
-                <div>
-                  <div className="rps-layer-eyebrow">Layer 4 · Critical Edition</div>
-                  <h3 className="rps-layer-title">Consolidated Text &amp; Assumptions</h3>
-                </div>
-                {onOpenIntermediarySource ? (
-                  <button
-                    type="button"
-                    className="rps-layer-badge rps-layer-badge-btn"
-                    data-testid="rps-shortcut-critical-edition"
-                    onClick={() => {
-                      void hapticSelection();
-                      onOpenIntermediarySource(isOT ? 'bhs' : 'na28');
-                    }}
-                    title={`Inspect ${isOT ? 'Biblia Hebraica Stuttgartensia (BHS)' : 'Nestle-Aland 28 (NA28)'} in 3D space`}
-                  >
-                    <span>{isOT ? `BHS (${scriptLanguage})` : 'NA28 / UBS5'}</span>
-                    <ArrowRight size={10} />
-                  </button>
-                ) : (
-                  <span className="rps-layer-badge">
+                  <span>
+                    {notesExpanded ? '▾' : '▸'} Textual &amp; Translation Notes
+                  </span>
+                  <span className="rps-disclosure-meta">
                     {isOT ? `BHS (${scriptLanguage})` : 'NA28 / UBS5'}
                   </span>
-                )}
-              </div>
+                </button>
 
-              {loadingOriginal && !criticalTextDisplay ? (
-                <div className="rps-loading-pill">Loading critical {scriptLanguage} text…</div>
-              ) : criticalTextDisplay ? (
-                <div className={`rps-script-box ${isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'}`}>
-                  {renderHighlightedScript(
-                    criticalTextDisplay,
-                    activeWord?.orig,
-                    isHebrewOrAramaic ? 'hebrew-pointed' : 'greek-accented',
-                    activeCriticalRange,
-                    [activeWord?.ancient],
-                  )}
-                </div>
-              ) : (
-                <div className="rps-loading-pill">Critical text unavailable for this verse.</div>
-              )}
+                {notesExpanded && (
+                  <div className="rps-notes-body">
+                    {loadingOriginal && !criticalTextDisplay ? (
+                      <p className="rps-muted-note">Loading critical {scriptLanguage} text…</p>
+                    ) : criticalTextDisplay ? (
+                      <p
+                        className={`rps-critical-line ${
+                          isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
+                        }`}
+                      >
+                        {renderHighlightedScript(
+                          criticalTextDisplay,
+                          activeWord?.orig,
+                          isHebrewOrAramaic ? 'hebrew-pointed' : 'greek-accented',
+                          activeCriticalRange,
+                          [activeWord?.ancient],
+                        )}
+                      </p>
+                    ) : null}
 
-              {hasAssumption && assumptionSummary && (
-                <div className="rps-assumption-callout" role="note">
-                  <AlertTriangle size={15} className="rps-assumption-icon" />
-                  <div>
-                    <strong>Textual Choice / Scholarly Assumption:</strong> {assumptionSummary}
-                    {curatedProvenance &&
-                      curatedProvenance.consolidatedSolution.assumptionsRequired.length > 1 && (
-                        <ul className="rps-assumption-list">
-                          {curatedProvenance.consolidatedSolution.assumptionsRequired
-                            .slice(0, 2)
-                            .map((a, idx) => (
-                              <li key={idx}>{a}</li>
-                            ))}
-                        </ul>
-                      )}
-                  </div>
-                </div>
-              )}
+                    {hasAssumption && assumptionSummary && (
+                      <p className="rps-omitted-line" role="note">
+                        <AlertTriangle size={13} className="rps-omitted-icon" aria-hidden="true" />
+                        <span>
+                          <strong>Textual Choice:</strong> {assumptionSummary}
+                        </span>
+                      </p>
+                    )}
 
-              {!hasAssumption && chapterMeta?.hasTextualVariantNote && chapterMeta.note && (
-                <p className="rps-stage-note">{chapterMeta.note}</p>
-              )}
+                    {!hasAssumption && chapterMeta?.hasTextualVariantNote && chapterMeta.note && (
+                      <p className="rps-muted-note">{chapterMeta.note}</p>
+                    )}
 
-              {/* Interactive Original Key Word Chips */}
-              {keyWordItems.length > 0 && (
-                <div className="rps-keyword-section">
-                  <div className="rps-keyword-label-row">
-                    <span>
-                      {activeHighlight
-                        ? 'Scroll-Identified Key Words'
-                        : `Original ${scriptLanguage} Key Words`}
-                    </span>
-                    {!activeHighlight && (originalVerse?.words.length ?? 0) > 12 && (
+                    {onOpenIntermediarySource && (
                       <button
                         type="button"
-                        className="rps-mini-toggle-btn"
-                        onClick={() => setShowAllWords((prev) => !prev)}
+                        className="rps-inline-link is-muted"
+                        data-testid="rps-shortcut-critical-edition"
+                        onClick={() => {
+                          void hapticSelection();
+                          onOpenIntermediarySource(isOT ? 'bhs' : 'na28');
+                        }}
                       >
-                        {showAllWords
-                          ? 'Show fewer'
-                          : `All ${originalVerse?.words.length} words`}
+                        <span>
+                          Inspect {isOT ? 'BHS Critical Text' : 'NA28 Critical Text'} in 3D
+                        </span>
+                        <ArrowRight size={11} aria-hidden="true" />
                       </button>
                     )}
                   </div>
-
-                  <div className="rps-keyword-chips" role="group" aria-label="Original key words">
-                    {keyWordItems.map((item, idx) => {
-                      const isActive = activeWord?.id === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={`rps-word-chip ${isActive ? 'is-active' : ''}`}
-                          onClick={() => handleSelectWordChip(item, idx)}
-                          aria-pressed={isActive}
-                        >
-                          {item.regionNumber !== undefined && (
-                            <span className="rps-chip-num">{item.regionNumber}</span>
-                          )}
-                          <span
-                            className={`rps-chip-orig ${
-                              isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
-                            }`}
-                          >
-                            {item.orig}
-                          </span>
-                          <span className="rps-chip-meta">
-                            <span className="rps-chip-translit">{item.translit}</span>
-                            <span className="rps-chip-gloss">&ldquo;{item.gloss}&rdquo;</span>
-                          </span>
-                          {item.strongs && (
-                            <span className="rps-chip-strongs">{item.strongs}</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {activeWord && (
-                    <div className="rps-active-word-panel">
-                      <div className="rps-active-word-row">
-                        <div className="rps-active-word-main">
-                          <span
-                            className={`rps-active-orig-lg ${
-                              isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
-                            }`}
-                          >
-                            {activeWord.orig}
-                          </span>
-                          <span className="rps-active-translit">
-                            {activeWord.translit} · &ldquo;{activeWord.gloss}&rdquo;
-                          </span>
-                        </div>
-                        {activeWord.strongs && (
-                          <span className="rps-chip-strongs">{activeWord.strongs}</span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        className="rps-find-uses-btn"
-                        onClick={() => triggerWordSearchFromItem(activeWord)}
-                      >
-                        <span className="rps-search-action-left">
-                          <Search size={13} />
-                          <span>Find all uses in Bible</span>
-                        </span>
-                        <ArrowRight size={13} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
             </section>
 
-
-            <div className="rps-back-arrow-row" aria-hidden="true">
-              <span>↓ 500-year English translation propagation</span>
-            </div>
-
             {/* ================================================================
-                LAYER 5 (BOTTOM): ENGLISH BIBLE TRANSLATION PROPAGATION
+                SECTION 4: ENGLISH TRANSLATION HISTORY
                ================================================================ */}
             <section
-              className="rps-layer"
-              aria-label="Layer 5: English Bible Translation Propagation"
+              className="rps-section"
+              aria-label="English Translation History"
               data-testid="rps-layer-5"
             >
-              <span className="rps-layer-node">05</span>
-              <div className="rps-layer-header">
-                <div>
-                  <div className="rps-layer-eyebrow">Layer 5 · 1526 → Today</div>
-                  <h3 className="rps-layer-title">English Bible Translation Propagation</h3>
-                </div>
-                <span className="rps-layer-badge">
-                  {historicalExamples.length > 0
-                    ? `${historicalExamples.length + (primaryEnglishDisplay ? 1 : 0)} Editions`
-                    : '500-Year Chain'}
-                </span>
-              </div>
-
-              <div
-                className="rps-hist-chain-pills no-scrollbar"
-                role="list"
-                aria-label="Chronological English Bible chain"
-              >
-                {historicalExamples.map((ex, idx) => (
-                  <React.Fragment key={ex.id}>
-                    {idx > 0 && (
-                      <span className="rps-lineage-arrow" aria-hidden="true">
-                        →
-                      </span>
-                    )}
-                    <span className="rps-hist-pill" role="listitem">
-                      <span className="rps-hist-pill-year">{ex.year}</span>
-                      <span>{ex.shortName}</span>
-                    </span>
-                  </React.Fragment>
-                ))}
-                {curatedProvenance?.esvText && !isEsvLive && (
-                  <>
-                    {historicalExamples.length > 0 && (
-                      <span className="rps-lineage-arrow" aria-hidden="true">
-                        →
-                      </span>
-                    )}
-                    <span className="rps-hist-pill" role="listitem">
-                      <span className="rps-hist-pill-year">2001</span>
-                      <span>ESV</span>
-                    </span>
-                  </>
-                )}
-                {primaryEnglishDisplay && (
-                  <>
-                    {(historicalExamples.length > 0 || (curatedProvenance?.esvText && !isEsvLive)) && (
-                      <span className="rps-lineage-arrow" aria-hidden="true">
-                        →
-                      </span>
-                    )}
-                    <span className="rps-hist-pill is-modern" role="listitem">
-                      <span className="rps-hist-pill-year">
-                        {isEsvLive
-                          ? '2001'
-                          : translationId.toLowerCase() === 'web'
-                            ? '2000'
-                            : '2023'}
-                      </span>
-                      <span>{translationShortLabel}</span>
-                    </span>
-                  </>
-                )}
-              </div>
+              <h3 className="rps-section-heading">English Translation History</h3>
 
               {loadingHistorical && historicalExamples.length === 0 ? (
-                <div className="rps-loading-pill">
+                <p className="rps-muted-note">
                   Loading earlier English translations for {verseRef}…
-                </div>
+                </p>
               ) : (
-                <div className="rps-hist-cascade" data-testid="rps-historical-propagation">
+                <div className="rps-hist-list" data-testid="rps-historical-propagation">
                   {historicalExamples.map((ex) => {
                     const curatedMatch = curatedEffortsChronological.find(
                       (eff) =>
@@ -3835,15 +3376,12 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                     return (
                       <article
                         key={ex.id}
-                        className="rps-hist-card"
+                        className="rps-hist-row"
                         data-testid={`rps-hist-card-${ex.id}`}
                       >
-                        <div className="rps-hist-card-head">
-                          <div className="rps-hist-name-group">
-                            <span className="rps-hist-year">{ex.year}</span>
-                            <span className="rps-hist-name">{ex.name}</span>
-                          </div>
-                          <span className="rps-hist-badge">{ex.license}</span>
+                        <div className="rps-hist-row-head">
+                          <span className="rps-hist-year">{ex.year}</span>
+                          <span className="rps-hist-name">{ex.name}</span>
                         </div>
                         <p className="rps-hist-quote">
                           &ldquo;{renderHighlightedHistoricalVerse(ex.text, historicalHighlightTerms)}&rdquo;
@@ -3855,14 +3393,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                     );
                   })}
 
-                  {curatedProvenance?.esvText && !isEsvLive && (
-                    <article className="rps-hist-card" data-testid="rps-hist-card-esv">
-                      <div className="rps-hist-card-head">
-                        <div className="rps-hist-name-group">
-                          <span className="rps-hist-year">2001</span>
-                          <span className="rps-hist-name">English Standard Version (ESV)</span>
-                        </div>
-                        <span className="rps-hist-badge">Curated Note</span>
+                  {curatedProvenance?.esvText && (
+                    <article className="rps-hist-row" data-testid="rps-hist-card-esv">
+                      <div className="rps-hist-row-head">
+                        <span className="rps-hist-year">2001</span>
+                        <span className="rps-hist-name">English Standard Version (ESV)</span>
                       </div>
                       <p className="rps-hist-quote">
                         &ldquo;
@@ -3879,25 +3414,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                   )}
 
                   {primaryEnglishDisplay && (
-                    <article className="rps-hist-card is-modern" data-testid="rps-hist-card-modern">
-                      <div className="rps-hist-card-head">
-                        <div className="rps-hist-name-group">
-                          <span className="rps-hist-year">
-                            {isEsvLive
-                              ? '2001'
-                              : translationId.toLowerCase() === 'web'
-                                ? '2000'
-                                : '2023'}
-                          </span>
-                          <span className="rps-hist-name">
-                            {isEsvLive
-                              ? 'English Standard Version (ESV) (Live)'
-                              : isEsvFallback
-                                ? 'Berean Standard Bible (BSB) (ESV Fallback)'
-                                : `${translationMeta?.name || translationShortLabel} (Current)`}
-                          </span>
-                        </div>
-                        <span className="rps-hist-badge">{translationShortLabel}</span>
+                    <article className="rps-hist-row is-modern" data-testid="rps-hist-card-modern">
+                      <div className="rps-hist-row-head">
+                        <span className="rps-hist-year">
+                          {normalizedTranslationId === 'web' ? '2000' : '2023'}
+                        </span>
+                        <span className="rps-hist-name">
+                          {translationMeta?.name || translationShortLabel} (Active)
+                        </span>
                       </div>
                       <p className="rps-hist-quote">
                         &ldquo;
@@ -3943,7 +3467,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                 <span className="rps-earliest-kicker">
                   <Sparkles size={11} />
                   <span>
-                    ★ Qumran · {qumranLightbox.caveLabel} · {qumranLightbox.manuscript.dateDisplay}
+                    Qumran · {qumranLightbox.caveLabel} · {qumranLightbox.manuscript.dateDisplay}
                   </span>
                 </span>
                 <h4 className="rps-qumran-lightbox-name">

@@ -3,15 +3,9 @@ import type { PointerEvent } from 'react';
 import {
   ArrowLeft,
   BookOpen,
-  Calendar,
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  History,
-  Languages,
-  Layers,
-  MapPin,
-  Sparkles,
 } from 'lucide-react';
 import {
   INTERMEDIARY_SOURCES,
@@ -215,10 +209,10 @@ export function IntermediarySourceView({
         )}
       </div>
 
-      {/* Expandable Museum Placard Panel (Starts at ~58% split view, glides up to ~90% on scroll/tap/swipe) */}
+      {/* Expandable Editorial Panel (Starts at split view, glides up to full screen on scroll/tap/swipe) */}
       <div className="isv-bottom-cluster">
         <div className="isv-orbit-hint" aria-hidden="true">
-          Drag 3D book in space to inspect
+          Drag 3D book to inspect
         </div>
 
         <section
@@ -259,7 +253,7 @@ export function IntermediarySourceView({
                 ) : (
                   <>
                     <ChevronUp size={13} aria-hidden="true" />
-                    <span>Hide 3D Book · Full Screen</span>
+                    <span>Full Screen</span>
                   </>
                 )}
               </button>
@@ -286,20 +280,13 @@ export function IntermediarySourceView({
               </h2>
               <p className="isv-subtitle">{source.subtitle}</p>
 
-              <div className="isv-badges">
-                <span className="isv-badge isv-badge--gold">
-                  <Calendar size={12} className="isv-badge-icon" aria-hidden="true" />
-                  <span className="mono-meta">{source.dateDisplay}</span>
-                </span>
-                <span className="isv-badge">
-                  <Languages size={12} className="isv-badge-icon" aria-hidden="true" />
-                  <span>{source.language}</span>
-                </span>
-                <span className="isv-badge">
-                  <MapPin size={12} className="isv-badge-icon" aria-hidden="true" />
-                  <span>{source.location}</span>
-                </span>
-              </div>
+              <p className="isv-inline-meta">
+                <span className="isv-meta-date">{source.dateDisplay}</span>
+                <span className="isv-meta-sep" aria-hidden="true">·</span>
+                <span>{source.language}</span>
+                <span className="isv-meta-sep" aria-hidden="true">·</span>
+                <span>{source.location}</span>
+              </p>
             </header>
           </div>
 
@@ -309,29 +296,20 @@ export function IntermediarySourceView({
             onScroll={handleBodyScroll}
           >
             {/* Overview */}
-            <article className="isv-card">
-              <h3 className="isv-section-heading">
-                <BookOpen size={13} aria-hidden="true" />
-                <span>Overview</span>
-              </h3>
+            <section className="isv-section">
+              <h3 className="isv-section-heading">Overview</h3>
               <p className="isv-body-text">{source.summary}</p>
-            </article>
+            </section>
 
             {/* History & Preservation */}
-            <article className="isv-card">
-              <h3 className="isv-section-heading">
-                <History size={13} aria-hidden="true" />
-                <span>History &amp; Preservation</span>
-              </h3>
+            <section className="isv-section">
+              <h3 className="isv-section-heading">History &amp; Preservation</h3>
               <p className="isv-body-text">{source.history}</p>
-            </article>
+            </section>
 
-            {/* Unique Things We Can Learn */}
-            <article className="isv-card isv-card--insights">
-              <h3 className="isv-section-heading">
-                <Sparkles size={13} aria-hidden="true" />
-                <span>Unique Things We Can Learn</span>
-              </h3>
+            {/* Unique Insights */}
+            <section className="isv-section">
+              <h3 className="isv-section-heading">Unique Insights</h3>
               <ul className="isv-insights-list">
                 {source.uniqueInsights.map((insight, index) => (
                   <li key={index} className="isv-insight-item">
@@ -340,20 +318,16 @@ export function IntermediarySourceView({
                   </li>
                 ))}
               </ul>
-            </article>
+            </section>
 
-            {/* How It Helps Translate Your Bible */}
-            <article className="isv-card isv-card--translation">
-              <h3 className="isv-section-heading">
-                <Layers size={13} aria-hidden="true" />
-                <span>How It Helps Translate Your Bible</span>
-              </h3>
+            {/* Role in Translation */}
+            <section className="isv-section isv-section--translation">
+              <h3 className="isv-section-heading">Role in Translation</h3>
               <p className="isv-body-text">{source.roleInTranslation}</p>
-            </article>
+            </section>
 
             {source.archiveUrl && (
               <div className="isv-archive-row">
-                <span className="isv-location-caption">{source.location}</span>
                 <a
                   href={source.archiveUrl}
                   target="_blank"
