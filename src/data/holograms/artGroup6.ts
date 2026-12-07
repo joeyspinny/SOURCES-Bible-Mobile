@@ -106,7 +106,7 @@ export const ART_GROUP_6: BookHologramArt[] = [
   {
     bookId: 'james',
     title: 'Rudder & Bridle',
-    motif: "Ornate wooden ship's helm wheel paired with a horse's curved bridle bit and a bright single flame above a mirror",
+    motif: "Ornate wooden ship's helm wheel paired with a noble horse head in a detailed bridle with bit ring and reins, beneath a bright single flame and mirror",
     palette: ['#42F5C5', '#FFD87A', '#5ED8FF'],
     svgInner: `
       <path d="M30,70 Q84,22 132,36 T210,58 L210,148 Q144,126 88,148 T30,136 Z" fill="url(#auroraSoft)" opacity="0.35" />
@@ -117,18 +117,35 @@ export const ART_GROUP_6: BookHologramArt[] = [
       <ellipse cx="120" cy="66" rx="13.5" ry="11" fill="none" stroke="#E8FFFF" stroke-width="1.4" />
       <path d="M120,81 L120,104" fill="none" stroke="url(#auroraStroke)" stroke-width="3.2" stroke-linecap="round" />
       <path d="M113,62 L119,57 M117,71 L128,60" fill="none" stroke="#E8FFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
-      <circle cx="68" cy="124" r="24" fill="none" stroke="url(#auroraFill)" stroke-width="5.5" opacity="0.68" />
-      <circle cx="68" cy="124" r="7" fill="url(#auroraFill)" opacity="0.75" />
-      <path d="M68,90 L68,158 M34,124 L102,124 M44,100 L92,148 M44,148 L92,100" fill="none" stroke="url(#auroraStroke)" stroke-width="2" stroke-linecap="round" />
-      <circle cx="68" cy="124" r="24" fill="none" stroke="url(#auroraStroke)" stroke-width="1.8" />
-      <circle cx="68" cy="124" r="19" fill="none" stroke="url(#auroraStroke)" stroke-width="1.1" />
-      <circle cx="68" cy="124" r="3.8" fill="#E8FFFF" />
-      <path d="M148,118 C154,96 172,88 188,92 C202,96 208,110 202,124 L194,142 C188,152 174,154 166,144 L158,132 Z" fill="url(#auroraFill)" opacity="0.55" />
-      <path d="M150,118 C156,98 172,90 188,94 C200,98 206,110 200,124 L192,142 C186,150 174,152 166,142" fill="none" stroke="url(#auroraStroke)" stroke-width="1.6" stroke-linecap="round" />
-      <path d="M168,96 L158,124 M156,124 Q172,128 186,122" fill="none" stroke="#E8FFFF" stroke-width="1.6" stroke-linecap="round" />
-      <circle cx="155" cy="124" r="5.5" fill="none" stroke="#E8FFFF" stroke-width="1.8" />
-      <circle cx="187" cy="122" r="5" fill="none" stroke="url(#auroraStroke)" stroke-width="1.6" />
-      <path d="M155,130 Q168,158 198,158" fill="none" stroke="url(#auroraStroke)" stroke-width="1.6" stroke-linecap="round" />
+      <circle cx="66" cy="124" r="24" fill="none" stroke="url(#auroraFill)" stroke-width="5.5" opacity="0.68" />
+      <circle cx="66" cy="124" r="7" fill="url(#auroraFill)" opacity="0.75" />
+      <path d="M66,90 L66,158 M32,124 L100,124 M42,100 L90,148 M42,148 L90,100" fill="none" stroke="url(#auroraStroke)" stroke-width="2" stroke-linecap="round" />
+      <circle cx="66" cy="124" r="24" fill="none" stroke="url(#auroraStroke)" stroke-width="1.8" />
+      <circle cx="66" cy="124" r="19" fill="none" stroke="url(#auroraStroke)" stroke-width="1.1" />
+      <circle cx="66" cy="124" r="3.8" fill="#E8FFFF" />
+      <!-- Noble Horse Head in Profile wearing Detailed Bridle, Bit Ring & Reins (James 3:3) -->
+      <path d="M174,158 C176,144 176,136 168,132 C161,134 154,132 148,128 L138,124 C133,121 133,115 138,111 L155,98 C161,93 168,89 175,86 L178,74 L185,84 L191,76 L193,88 C203,95 208,112 206,132 L203,158 Z" fill="url(#auroraFill)" opacity="0.52" />
+      <!-- Flowing mane ridges along arched crest -->
+      <path d="M193,89 C202,94 209,104 209,117 M197,102 C205,108 210,120 209,134 M199,118 C205,126 208,138 206,152" fill="none" stroke="url(#auroraStroke)" stroke-width="1.4" stroke-linecap="round" opacity="0.82" />
+      <!-- Crisp horse head, ears, muzzle & neck silhouette -->
+      <path d="M174,157 C176,144 175,136 168,132 C161,134 154,132 147,128 L138,124 C133,121 133,115 138,111 L155,98 C161,93 168,89 175,86 L178,74 L185,84 L191,76 L193,88 C202,96 206,112 204,132 L201,157" fill="none" stroke="url(#auroraStroke)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      <!-- Jawline & cheek contour -->
+      <path d="M168,132 C176,129 182,123 183,114" fill="none" stroke="url(#auroraStroke)" stroke-width="1.2" stroke-linecap="round" opacity="0.78" />
+      <!-- Eye glint & nostril -->
+      <circle cx="168" cy="102" r="2.2" fill="#E8FFFF" />
+      <path d="M140,117 Q143,115 145,118" fill="none" stroke="#E8FFFF" stroke-width="1.2" stroke-linecap="round" />
+      <!-- Bridle crownpiece, browband, throatlatch, cheekpiece & noseband -->
+      <path d="M176,87 Q183,91 189,93" fill="none" stroke="#E8FFFF" stroke-width="1.6" stroke-linecap="round" />
+      <path d="M167,92 Q177,94 186,100" fill="none" stroke="#E8FFFF" stroke-width="1.5" stroke-linecap="round" />
+      <path d="M185,93 Q188,112 175,127" fill="none" stroke="#E8FFFF" stroke-width="1.3" stroke-linecap="round" opacity="0.88" />
+      <path d="M180,96 L154,121" fill="none" stroke="#E8FFFF" stroke-width="1.8" stroke-linecap="round" />
+      <path d="M145,107 Q151,115 157,122" fill="none" stroke="#E8FFFF" stroke-width="1.65" stroke-linecap="round" />
+      <!-- Gleaming metal snaffle bit ring & mouthpiece bar -->
+      <circle cx="149" cy="124" r="5.2" fill="#09131c" fill-opacity="0.65" stroke="#E8FFFF" stroke-width="2" />
+      <circle cx="149" cy="124" r="1.6" fill="#FFD87A" />
+      <!-- Double leather reins sweeping back from bit ring -->
+      <path d="M153,127 Q172,142 199,144" fill="none" stroke="#FFD87A" stroke-width="1.7" stroke-linecap="round" />
+      <path d="M151,129 Q170,150 202,152" fill="none" stroke="url(#auroraStroke)" stroke-width="1.45" stroke-linecap="round" opacity="0.9" />
       <path d="M34,164 Q80,156 120,164 T206,164" fill="none" stroke="url(#auroraStroke)" stroke-width="1.3" stroke-linecap="round" opacity="0.75" />
       <circle cx="94" cy="30" r="1.5" fill="#E8FFFF" />
       <circle cx="146" cy="30" r="1.5" fill="#E8FFFF" />

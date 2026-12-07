@@ -917,71 +917,123 @@ function buildPapyrusScrollBundleArtifact(
     bundle.add(sGroup);
   }
 
-  // Partially unfurled Greek uncial papyrus leaf peeling from front scroll
-  const flapGeo = createCurvedScrollFlapGeometry(0.18, 0.28, 0.1, 1.08);
+  // Greek uncial papyrus leaf wrapped smoothly along the curved front scroll surface
+  const flapGeo = new THREE.CylinderGeometry(
+    scrollRad + 0.0045,
+    scrollRad + 0.0045,
+    0.3,
+    24,
+    1,
+    true,
+    -0.82,
+    1.64
+  );
   const flapMesh = new THREE.Mesh(flapGeo, greekFlapMat);
-  flapMesh.position.set(0.02, 0.06, 0.168);
-  flapMesh.rotation.set(0.02, 0.24, 0.0);
+  flapMesh.position.set(0.0, 0.075, 0.092);
   flapMesh.userData = { intermediarySourceId: source.id };
   bundle.add(flapMesh);
 
-  // Crimson woven linen band wrapping snugly around the 3-scroll cluster
-  const bandPts = [
-    new THREE.Vector2(-0.18, -0.095),
-    new THREE.Vector2(-0.08, 0.175),
-    new THREE.Vector2(0.08, 0.175),
-    new THREE.Vector2(0.18, -0.095),
-    new THREE.Vector2(0.08, -0.14),
-    new THREE.Vector2(-0.08, -0.14),
+  // Crimson woven linen tie band wrapping snugly along the exact convex hull of the 3 cylinders
+  // Scroll centers in XZ: back-left (-0.086, -0.046), back-right (+0.086, -0.046), front (0, +0.092)
+  const hullR = scrollRad + 0.0065;
+  const hullCenters: Array<[number, number]> = [
+    [0.0, 0.092],
+    [0.086, -0.046],
+    [-0.086, -0.046],
   ];
-  const bandShape = new THREE.Shape();
-  bandShape.moveTo(bandPts[0].x, bandPts[0].y);
-  for (let i = 1; i < bandPts.length; i++) {
-    const p0 = bandPts[i - 1];
-    const p1 = bandPts[i];
-    bandShape.quadraticCurveTo(p0.x, p0.y, (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
-  }
-  bandShape.closePath();
+  const sampleHull = (radius: number): THREE.Vector3[] => {
+    const pts: THREE.Vector3[] = [];
+    // Compute outward arc intervals around each of the 3 circle centers in XZ (angle = atan2(z, x))
+    const arcs: Array<[number, number, number, number]> = [
+      // Front scroll (0, +0.092): outward arc spans from +32 deg to +148 deg
+      [hullCenters[0][0], hullCenters[0][1], 0.56, Math.PI - 0.56],
+      // Back-left (-0.086, -0.046): outward arc spans from +148 deg to +270 deg
+      [hullCenters[2][0], hullCenters[2][1], Math.PI - 0.56, Math.PI * 1.5],
+      // Back-right (+0.086, -0.046): outward arc spans from -90 deg to +32 deg
+      [hullCenters[1][0], hullCenters[1][1], -Math.PI * 0.5, 0.56],
+    ];
+    for (const [cx, cz, a0, a1] of arcs) {
+      const steps = 10;
+      for (let i = 0; i <= steps; i++) {
+        const a = a0 + ((a1 - a0) * i) / steps;
+        pts.push(new THREE.Vector3(cx + Math.cos(a) * radius, 0, cz + Math.sin(a) * radius));
+      }
+    }
+    return pts;
+  };
 
-  const bandHole = new THREE.Path();
-  bandHole.moveTo(-0.155, -0.075);
-  bandHole.lineTo(0.0, 0.15);
-  bandHole.lineTo(0.155, -0.075);
-  bandHole.closePath();
-  bandShape.holes.push(bandHole);
+  // Build closed woven crimson ribbon band directly in XZ around the bundle perimeter
+  const buildSnugRibbon = (yCenter: number, bandH: number, thickness: number): THREE.Mesh => {
+    const outerPts = sampleHull(hullR + thickness);
+    const innerPts = sampleHull(hullR - 0.002);
+    const n = outerPts.length;
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const halfH = bandH * 0.5;
 
-  const strapGeo = new THREE.ExtrudeGeometry(bandShape, {
-    depth: 0.056,
-    bevelEnabled: true,
-    bevelSegments: 2,
-    bevelSize: 0.004,
-    bevelThickness: 0.004,
-  });
-  strapGeo.center();
-  strapGeo.rotateX(Math.PI / 2);
-  // Flip Z so the triangle apex points toward +Z front scroll
-  strapGeo.rotateY(Math.PI);
+    for (let i = 0; i < n; i++) {
+      const o = outerPts[i];
+      const inn = innerPts[i];
+      const u = i / n;
+      // 4 vertices per ring station: outer-bot, outer-top, inner-top, inner-bot
+      positions.push(
+        o.x, yCenter - halfH, o.z,
+        o.x, yCenter + halfH, o.z,
+        inn.x, yCenter + halfH, inn.z,
+        inn.x, yCenter - halfH, inn.z
+      );
+      uvs.push(u, 0, u, 1, u, 1, u, 0);
+    }
+    for (let i = 0; i < n; i++) {
+      const a = i * 4;
+      const b = ((i + 1) % n) * 4;
+      // Outer face (+outward normal)
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+      // Top rim (+Y normal)
+      indices.push(a + 1, a + 2, b + 1, a + 2, b + 2, b + 1);
+      // Bottom rim (-Y normal)
+      indices.push(a + 3, a, b + 3, a, b, b + 3);
+      // Inner face (-outward normal)
+      indices.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, crimsonLinenMat);
+    mesh.userData = { intermediarySourceId: source.id };
+    return mesh;
+  };
 
-  const strapMesh = new THREE.Mesh(strapGeo, crimsonLinenMat);
-  strapMesh.position.set(0, -0.05, 0.008);
-  strapMesh.userData = { intermediarySourceId: source.id };
-  bundle.add(strapMesh);
+  // Two crisp, tightly wrapped crimson linen bands tying the 3 scrolls together
+  const strapMain = buildSnugRibbon(-0.115, 0.044, 0.008);
+  const strapAccent = buildSnugRibbon(-0.155, 0.014, 0.006);
+  bundle.add(strapMain, strapAccent);
 
-  // Dangling Crimson Wax Seal Medallion on the front strap
+  // Embossed Crimson Wax Seal seated flush against the front linen band + draped ribbon tails
   const sealGroup = new THREE.Group();
-  sealGroup.position.set(0, -0.135, 0.178);
-  sealGroup.rotation.x = 0.12;
+  sealGroup.position.set(0.0, -0.118, 0.092 + hullR + 0.011);
 
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.08, 8), crimsonLinenMat);
-  cord.position.y = 0.04;
-  const sealDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.052, 0.018, 22), waxSealMat);
+  const sealDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.041, 0.012, 24), waxSealMat);
   sealDisc.rotation.x = Math.PI / 2;
-  const sealRim = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.008, 8, 22), waxSealMat);
-  sealRim.position.z = 0.007;
-  const sealBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.012, 8), waxSealMat);
+  const sealRim = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0055, 8, 24), waxSealMat);
+  sealRim.position.z = 0.005;
+  const sealBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.008, 12), waxSealMat);
   sealBoss.rotation.x = Math.PI / 2;
-  sealBoss.position.z = 0.01;
-  sealGroup.add(cord, sealDisc, sealRim, sealBoss);
+  sealBoss.position.z = 0.006;
+
+  // Two soft flat ribbon tails tucked cleanly beneath the wax seal hugging the scroll
+  const tailGeo = new THREE.BoxGeometry(0.014, 0.075, 0.003);
+  const tailL = new THREE.Mesh(tailGeo, crimsonLinenMat);
+  tailL.position.set(-0.012, -0.052, -0.004);
+  tailL.rotation.z = -0.18;
+  const tailR = new THREE.Mesh(tailGeo, crimsonLinenMat);
+  tailR.position.set(0.013, -0.056, -0.004);
+  tailR.rotation.z = 0.2;
+
+  sealGroup.add(tailL, tailR, sealDisc, sealRim, sealBoss);
   bundle.add(sealGroup);
 
   group.add(bundle);
