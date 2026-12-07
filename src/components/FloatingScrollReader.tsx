@@ -1054,42 +1054,6 @@ export function FloatingScrollReader({
     notifyTendrilsMove,
   ]);
 
-  // Keyboard ArrowLeft / ArrowRight navigation between chapters, and Escape from expanded mode
-  useEffect(() => {
-    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (e.key === 'Escape' && !chapterPickerOpen && zoomStateRef.current.mode === 'expanded') {
-        e.preventDefault();
-        void hapticLight();
-        setIsVerseFocus(false);
-        setFocusVerseNum(null);
-        zoomStateRef.current.verseFocus = false;
-        zoomStateRef.current.focusVerse = null;
-        applyZoomMode('framed');
-        return;
-      }
-      if (e.key === 'ArrowLeft' && chapter > 1) {
-        e.preventDefault();
-        animateSlideTo(-1, 250);
-      } else if (e.key === 'ArrowRight' && chapter < totalChapters) {
-        e.preventDefault();
-        animateSlideTo(1, 250);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [animateSlideTo, applyZoomMode, chapter, chapterPickerOpen, totalChapters]);
-
   const cancelHorizontalSwipe = useCallback(() => {
     const s = swipeRef.current;
     if (!s.active && s.dragPx === 0) return;
@@ -1143,6 +1107,45 @@ export function FloatingScrollReader({
     runUnrollRollerSpin,
     stopRollerAnimation,
   ]);
+
+  // Keyboard ArrowLeft / ArrowRight navigation between chapters, and Escape to roll up & close the active scroll
+  useEffect(() => {
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (e.defaultPrevented || chapterPickerOpen) return;
+        const hasHigherOverlay = Boolean(
+          document.querySelector(
+            '.rps-sheet, .fb-backdrop, .ws-backdrop, .ij-overlay, .htu-overlay, .isv-overlay, .iss-backdrop'
+          )
+        );
+        if (hasHigherOverlay) return;
+        e.preventDefault();
+        void hapticLight();
+        triggerRollUpExit();
+        return;
+      }
+      if (e.key === 'ArrowLeft' && chapter > 1) {
+        e.preventDefault();
+        animateSlideTo(-1, 250);
+      } else if (e.key === 'ArrowRight' && chapter < totalChapters) {
+        e.preventDefault();
+        animateSlideTo(1, 250);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [animateSlideTo, chapter, chapterPickerOpen, totalChapters, triggerRollUpExit]);
 
   const findClosestVerseToY = useCallback(
     (focalY: number): number | null => {
