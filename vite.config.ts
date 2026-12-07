@@ -1,9 +1,37 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+
+const BUILD_ID = process.env.GITHUB_SHA
+  ? `${process.env.GITHUB_SHA.slice(0, 10)}-${Date.now()}`
+  : String(Date.now());
+
+function writeVersionManifest(): Plugin {
+  return {
+    name: 'write-version-manifest',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify(
+          {
+            buildId: BUILD_ID,
+            builtAt: new Date().toISOString(),
+          },
+          null,
+          2,
+        ),
+      });
+    },
+  };
+}
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [react()],
+  plugins: [react(), writeVersionManifest()],
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(BUILD_ID),
+  },
   server: {
     port: 5174,
     host: true,

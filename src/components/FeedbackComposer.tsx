@@ -169,6 +169,297 @@ function hasOpaqueRgba(color: string): boolean {
   return true;
 }
 
+function extractOpaqueSurfaceColor(bg: string, bgImage: string): string | null {
+  if (hasOpaqueRgba(bg)) return bg;
+  if (bgImage && bgImage !== 'none' && bgImage.includes('gradient')) {
+    const m = bgImage.match(/rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*[0-9.]+)?\s*\)/i);
+    if (m && hasOpaqueRgba(m[0])) return m[0];
+    const hex = bgImage.match(/#[0-9a-f]{3,8}\b/i);
+    if (hex) return hex[0];
+  }
+  return null;
+}
+
+function isOpaqueOverlayBg(color: string, bgImage: string): boolean {
+  if (bgImage && bgImage !== 'none' && bgImage.includes('gradient')) {
+    return (
+      !bgImage.includes('rgba(') ||
+      /rgba\([^)]+,\s*0?\.[89]\d*\)/i.test(bgImage) ||
+      /rgba\([^)]+,\s*1(?:\.0+)?\)/i.test(bgImage)
+    );
+  }
+  if (!color || color === 'transparent' || color === 'rgba(0, 0, 0, 0)') return false;
+  const match = color.match(/rgba?\([^)]+,\s*([0-9.]+)\)/i);
+  if (match) return Number.parseFloat(match[1]) >= 0.85;
+  return true;
+}
+
+interface ClipBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function intersectClip(a: ClipBox, b: ClipBox): ClipBox {
+  return {
+    left: Math.max(a.left, b.left),
+    top: Math.max(a.top, b.top),
+    right: Math.min(a.right, b.right),
+    bottom: Math.min(a.bottom, b.bottom),
+  };
+}
+
+function isRectInsideBox(rect: DOMRect, box: ClipBox): boolean {
+  return (
+    rect.left >= box.left - 1 &&
+    rect.top >= box.top - 1 &&
+    rect.right <= box.right + 1 &&
+    rect.bottom <= box.bottom + 1
+  );
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number,
+  maxHeight: number,
+  textAlign: CanvasTextAlign = 'left',
+): void {
+  const safeMaxWidth = Math.max(16, maxWidth);
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return;
+
+  const lines: string[] = [];
+  let currentLine = '';
+
+  for (const word of words) {
+    const candidate = currentLine ? `${currentLine} ${word}` : word;
+    if (ctx.measureText(candidate).width <= safeMaxWidth) {
+      currentLine = candidate;
+    } else {
+      if (currentLine) {
+        lines.push(currentLine);
+        currentLine = '';
+      }
+      if (ctx.measureText(word).width > safeMaxWidth) {
+        let chunk = '';
+        for (const ch of Array.from(word)) {
+          if (chunk && ctx.measureText(chunk + ch).width > safeMaxWidth) {
+            lines.push(chunk);
+            chunk = ch;
+          } else {
+            chunk += ch;
+          }
+        }
+        currentLine = chunk;
+      } else {
+        currentLine = word;
+      }
+    }
+  }
+  if (currentLine) lines.push(currentLine);
+
+  ctx.textBaseline = 'top';
+  ctx.textAlign = textAlign;
+  const drawX =
+    textAlign === 'center'
+      ? x + safeMaxWidth / 2
+      : textAlign === 'right'
+        ? x + safeMaxWidth
+        : x;
+
+  const maxLines = Math.max(1, Math.floor((maxHeight + lineHeight * 0.4) / Math.max(1, lineHeight)));
+  for (let i = 0; i < Math.min(lines.length, maxLines); i++) {
+    ctx.fillText(lines[i], drawX, y + i * lineHeight);
+  }
+}
+
+function paintBrowserTextNode(
+  ctx: CanvasRenderingContext2D,
+  textNode: Text,
+  fullRect: DOMRect,
+  rootRect: DOMRect,
+  scale: number,
+  fontSizePx: number,
+  lineHeightPx: number,
+  style: CSSStyleDeclaration,
+): void {
+  const raw = textNode.textContent || '';
+  const align: CanvasTextAlign =
+    style.direction === 'rtl' || style.textAlign === 'right'
+      ? 'right'
+      : style.textAlign === 'center'
+        ? 'center'
+        : 'left';
+
+  if ('direction' in ctx) {
+    (ctx as CanvasRenderingContext2D & { direction: CanvasDirection }).direction =
+      style.direction === 'rtl' ? 'rtl' : 'ltr';
+  }
+
+  const wordMatches = Array.from(raw.matchAll(/\S+/g));
+  if (wordMatches.length === 0) return;
+
+  const clientRects = (() => {
+    try {
+      const r = document.createRange();
+      r.selectNodeContents(textNode);
+      return r.getClientRects();
+    } catch {
+      return null;
+    }
+  })();
+
+  const isSingleLine =
+    Boolean(clientRects && clientRects.length <= 1) &&
+    fullRect.height * scale <= lineHeightPx * 1.45;
+
+  if (isSingleLine) {
+    const clean = raw.replace(/\s+/g, ' ').trim();
+    const tx = (fullRect.left - rootRect.left) * scale;
+    const ty = (fullRect.top - rootRect.top) * scale;
+    const tw = fullRect.width * scale;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = align === 'right' ? 'right' : align === 'center' ? 'center' : 'left';
+    const drawX =
+      ctx.textAlign === 'right'
+        ? tx + tw
+        : ctx.textAlign === 'center'
+          ? tx + tw / 2
+          : tx;
+    ctx.fillText(clean, drawX, ty);
+    return;
+  }
+
+  // Group words into exact visual lines laid out by the browser (handles inline siblings & RTL/LTR)
+  interface VisualLine {
+    top: number;
+    minLeft: number;
+    maxRight: number;
+    words: string[];
+  }
+  const lines: VisualLine[] = [];
+  const wordRange = document.createRange();
+
+  for (const m of wordMatches) {
+    const word = m[0];
+    const start = m.index ?? 0;
+    const end = start + word.length;
+    try {
+      wordRange.setStart(textNode, start);
+      wordRange.setEnd(textNode, end);
+      const wr = wordRange.getBoundingClientRect();
+      if (wr.width <= 0.5 && wr.height <= 0.5) continue;
+
+      const last = lines[lines.length - 1];
+      if (last && Math.abs(wr.top - last.top) <= Math.max(3, wr.height * 0.48)) {
+        last.minLeft = Math.min(last.minLeft, wr.left);
+        last.maxRight = Math.max(last.maxRight, wr.right);
+        last.words.push(word);
+      } else {
+        lines.push({
+          top: wr.top,
+          minLeft: wr.left,
+          maxRight: wr.right,
+          words: [word],
+        });
+      }
+    } catch {
+      // Fallback if range fails on edge node
+      const clean = raw.replace(/\s+/g, ' ').trim();
+      wrapCanvasText(
+        ctx,
+        clean,
+        (fullRect.left - rootRect.left) * scale,
+        (fullRect.top - rootRect.top) * scale,
+        fullRect.width * scale + 6,
+        lineHeightPx,
+        fullRect.height * scale + lineHeightPx * 0.5,
+        align,
+      );
+      return;
+    }
+  }
+
+  if (lines.length === 0) return;
+
+  ctx.textBaseline = 'top';
+  for (const line of lines) {
+    const lineStr = line.words.join(' ');
+    const lx = (line.minLeft - rootRect.left) * scale;
+    const rx = (line.maxRight - rootRect.left) * scale;
+    const ly = (line.top - rootRect.top) * scale;
+    if (style.direction === 'rtl') {
+      ctx.textAlign = 'right';
+      ctx.fillText(lineStr, rx, ly);
+    } else if (align === 'center') {
+      ctx.textAlign = 'center';
+      ctx.fillText(lineStr, (lx + rx) / 2, ly);
+    } else if (align === 'right') {
+      ctx.textAlign = 'right';
+      ctx.fillText(lineStr, rx, ly);
+    } else {
+      ctx.textAlign = 'left';
+      ctx.fillText(lineStr, lx, ly);
+    }
+  }
+  void fontSizePx;
+}
+
+const FOREGROUND_OVERLAY_SELECTORS = [
+  '.esv-modal-backdrop',
+  '.ws-sheet',
+  '.iss-sheet',
+  '.rps-sheet',
+  '.isv-overlay',
+  '.htu-overlay',
+  '.ij-overlay',
+  '.vsf-qumran-lightbox-backdrop',
+  '.vsf-source-modal-backdrop',
+  '.modal-backdrop',
+  '.tgd-backdrop',
+  '.wo-backdrop',
+  '.cbs-reader-overlay',
+];
+
+function findActiveForegroundRoot(baseRoot: HTMLElement): HTMLElement | null {
+  const viewW = window.innerWidth || 1280;
+  const viewH = window.innerHeight || 860;
+  for (const sel of FOREGROUND_OVERLAY_SELECTORS) {
+    const matches = document.querySelectorAll<HTMLElement>(sel);
+    for (let i = matches.length - 1; i >= 0; i--) {
+      const el = matches[i];
+      if (el.closest('[data-feedback-ignore="true"]')) continue;
+      const style = window.getComputedStyle(el);
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        Number.parseFloat(style.opacity || '1') <= 0.05
+      ) {
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      if (
+        rect.width >= 40 &&
+        rect.height >= 40 &&
+        rect.bottom > 0 &&
+        rect.right > 0 &&
+        rect.top < viewH &&
+        rect.left < viewW
+      ) {
+        if (baseRoot === document.body || baseRoot.contains(el) || style.position === 'fixed') {
+          return el;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function canvasLooksNonBlank(canvas: HTMLCanvasElement): boolean {
   try {
     if (canvas.width <= 0 || canvas.height <= 0) return false;
@@ -291,8 +582,12 @@ async function captureLiveScreen(
   app: 'mobile' | 'web' = 'mobile',
 ): Promise<CapturedScreenshot> {
   const tStart = performance.now();
-  const rootEl =
+  const baseRoot =
     (rootSelector ? document.querySelector<HTMLElement>(rootSelector) : null) ?? document.body;
+  const foregroundRoot = findActiveForegroundRoot(baseRoot);
+  const rootEl = foregroundRoot ?? baseRoot;
+  const isForegroundOverlay = Boolean(foregroundRoot);
+
   const rootRect = rootEl.getBoundingClientRect();
   const rawW = Math.max(240, Math.round(rootRect.width || window.innerWidth || 390));
   const rawH = Math.max(240, Math.round(rootRect.height || window.innerHeight || 844));
@@ -302,7 +597,8 @@ async function captureLiveScreen(
 
   // Skip WebGL readback & rAF wait when an opaque/full-screen sheet covers the 3D scene on mobile
   const activeScreen = context.screen || context.stage;
-  const skipWebglCapture = app === 'mobile' && OVERLAY_SCREENS_WITHOUT_WEBGL.has(activeScreen);
+  const skipWebglCapture =
+    isForegroundOverlay || (app === 'mobile' && OVERLAY_SCREENS_WITHOUT_WEBGL.has(activeScreen));
 
   const canvasSnapshots: Array<{
     el: HTMLCanvasElement;
@@ -319,8 +615,8 @@ async function captureLiveScreen(
         (c) => !c.closest('[data-feedback-ignore="true"]'),
       );
 
-  // Skip html2canvas on non-trivial DOMs so synchronous cloning/CSS parsing never stalls the main thread
-  const shouldUseHtml2Canvas = rootEl.getElementsByTagName('*').length <= 150;
+  const domCount = rootEl.getElementsByTagName('*').length;
+  const shouldUseHtml2Canvas = isForegroundOverlay ? domCount <= 2200 : domCount <= 1200;
   const MAX_DIRECT_CANVAS_PIXELS = 600_000;
 
   const hasSnapshotableCanvas = candidateCanvases.some((c) => {
@@ -337,7 +633,6 @@ async function captureLiveScreen(
   });
 
   if (hasSnapshotableCanvas) {
-    // Wait up to 1 animation frame (bounded at 220ms) so WebGLRenderer draws into its active buffer
     await new Promise<void>((resolve) => {
       let settled = false;
       const done = () => {
@@ -346,7 +641,7 @@ async function captureLiveScreen(
         window.clearTimeout(rafTimer);
         resolve();
       };
-      const rafTimer = window.setTimeout(done, 220);
+      const rafTimer = window.setTimeout(done, 200);
       window.requestAnimationFrame(done);
     });
   }
@@ -363,14 +658,12 @@ async function captureLiveScreen(
         if (sctx) {
           sctx.drawImage(c, 0, 0, snap.width, snap.height);
           const nonBlank = canvasLooksNonBlank(snap);
-          const dataUrl = nonBlank ? snap.toDataURL('image/png') : '';
-          c.setAttribute('data-fb-canvas-idx', String(idx));
           canvasSnapshots.push({
             el: c,
             idx,
             rect,
             bitmap: snap,
-            dataUrl,
+            dataUrl: '',
             nonBlank,
           });
         }
@@ -380,46 +673,135 @@ async function captureLiveScreen(
     });
   }
 
+  const hasWebglOverlayCanvas = canvasSnapshots.some((s) => s.nonBlank);
+
   if (shouldUseHtml2Canvas) {
     let html2canvasTimer: number | null = null;
+    const scrolledEls: Array<{ el: HTMLElement; idx: number; top: number; left: number }> = [];
+    const recordScrolled = (el: HTMLElement) => {
+      if (el.scrollTop > 0 || el.scrollLeft > 0) {
+        const idx = scrolledEls.length;
+        el.setAttribute('data-fb-scroll-idx', String(idx));
+        scrolledEls.push({ el, idx, top: el.scrollTop, left: el.scrollLeft });
+      }
+    };
+    recordScrolled(rootEl);
+    rootEl.querySelectorAll<HTMLElement>('*').forEach(recordScrolled);
+
     try {
       const html2canvasPromise = html2canvas(rootEl, {
-        backgroundColor: backdropColor,
+        backgroundColor: hasWebglOverlayCanvas ? null : backdropColor,
         scale,
         width: rawW,
         height: rawH,
-        useCORS: true,
+        x: rootEl === document.body ? window.scrollX : 0,
+        y: rootEl === document.body ? window.scrollY : 0,
+        scrollX: rootEl === document.body ? -window.scrollX : 0,
+        scrollY: rootEl === document.body ? -window.scrollY : 0,
+        useCORS: false,
         allowTaint: false,
         logging: false,
-        ignoreElements: (el) => el.hasAttribute('data-feedback-ignore'),
+        ignoreElements: (el) => {
+          if (el.hasAttribute('data-feedback-ignore')) return true;
+          if (el.tagName === 'CANVAS') return true;
+          if (
+            isForegroundOverlay &&
+            el !== rootEl &&
+            !el.contains(rootEl) &&
+            !rootEl.contains(el)
+          ) {
+            return true;
+          }
+          if (el instanceof HTMLElement && el.style.display === 'none') {
+            return true;
+          }
+          if (rootEl.contains(el) && el !== rootEl) {
+            const er = el.getBoundingClientRect();
+            if (
+              er.width > 0 &&
+              er.height > 0 &&
+              (er.bottom < rootRect.top - 60 ||
+                er.top > rootRect.bottom + 60 ||
+                er.right < rootRect.left - 60 ||
+                er.left > rootRect.right + 60)
+            ) {
+              return true;
+            }
+          }
+          return false;
+        },
         onclone: (clonedDoc) => {
-          for (const snap of canvasSnapshots) {
-            if (!snap.nonBlank || !snap.dataUrl) continue;
-            const clonedCanvas = clonedDoc.querySelector<HTMLCanvasElement>(
-              `[data-fb-canvas-idx="${snap.idx}"]`,
+          const freezeStyle = clonedDoc.createElement('style');
+          freezeStyle.textContent =
+            '*, *::before, *::after { animation: none !important; transition: none !important; }';
+          clonedDoc.head.appendChild(freezeStyle);
+
+          if (hasWebglOverlayCanvas) {
+            const clonedRoot =
+              (isForegroundOverlay
+                ? null
+                : rootSelector
+                  ? clonedDoc.querySelector<HTMLElement>(rootSelector)
+                  : clonedDoc.body) ?? clonedDoc.body;
+            if (clonedRoot) {
+              clonedRoot.style.background = 'transparent';
+              clonedRoot.style.backgroundColor = 'transparent';
+            }
+          }
+
+          for (const s of scrolledEls) {
+            const clonedScrolled = clonedDoc.querySelector<HTMLElement>(
+              `[data-fb-scroll-idx="${s.idx}"]`,
             );
-            if (!clonedCanvas || !clonedCanvas.parentNode) continue;
-            const img = clonedDoc.createElement('img');
-            img.src = snap.dataUrl;
-            img.style.cssText = clonedCanvas.style.cssText;
-            img.className = clonedCanvas.className;
-            img.style.width = `${snap.rect.width}px`;
-            img.style.height = `${snap.rect.height}px`;
-            img.style.display = 'block';
-            clonedCanvas.parentNode.replaceChild(img, clonedCanvas);
+            if (clonedScrolled) {
+              clonedScrolled.scrollTop = s.top;
+              clonedScrolled.scrollLeft = s.left;
+            }
           }
         },
       }).catch(() => null);
       const timeoutPromise = new Promise<null>((resolve) => {
-        html2canvasTimer = window.setTimeout(() => resolve(null), 900);
+        html2canvasTimer = window.setTimeout(() => resolve(null), 950);
       });
       const rendered = await Promise.race([html2canvasPromise, timeoutPromise]);
       if (rendered && rendered.width > 0 && rendered.height > 0) {
-        return {
-          dataUrl: rendered.toDataURL('image/png'),
-          width: rendered.width,
-          height: rendered.height,
-        };
+        let finalCanvas = rendered;
+        if (hasWebglOverlayCanvas) {
+          const comp = document.createElement('canvas');
+          comp.width = outW;
+          comp.height = outH;
+          const cctx = comp.getContext('2d', { willReadFrequently: true });
+          if (cctx) {
+            cctx.fillStyle = backdropColor;
+            cctx.fillRect(0, 0, outW, outH);
+            for (const snap of canvasSnapshots) {
+              if (!snap.nonBlank) continue;
+              cctx.drawImage(
+                snap.bitmap,
+                (snap.rect.left - rootRect.left) * scale,
+                (snap.rect.top - rootRect.top) * scale,
+                snap.rect.width * scale,
+                snap.rect.height * scale,
+              );
+            }
+            cctx.drawImage(rendered, 0, 0, outW, outH);
+            finalCanvas = comp;
+          }
+        }
+        let outUrl = '';
+        try {
+          outUrl = finalCanvas.toDataURL('image/jpeg', 0.9);
+          if (!outUrl || outUrl === 'data:,') outUrl = finalCanvas.toDataURL('image/png');
+        } catch {
+          outUrl = '';
+        }
+        if (outUrl) {
+          return {
+            dataUrl: outUrl,
+            width: finalCanvas.width,
+            height: finalCanvas.height,
+          };
+        }
       }
     } catch {
       // Fall back gracefully to zero-dependency DOM+WebGL compositor below
@@ -428,12 +810,14 @@ async function captureLiveScreen(
         window.clearTimeout(html2canvasTimer);
         html2canvasTimer = null;
       }
-      for (const snap of canvasSnapshots) {
-        snap.el.removeAttribute('data-fb-canvas-idx');
+      for (const s of scrolledEls) {
+        s.el.removeAttribute('data-fb-scroll-idx');
       }
     }
   }
 
+  // Fallback lightweight DOM + WebGL canvas painter (with word wrapping, overflow clipping, and overlay occlusion)
+  const tFallbackStart = performance.now();
   const outCanvas = document.createElement('canvas');
   outCanvas.width = outW;
   outCanvas.height = outH;
@@ -445,9 +829,9 @@ async function captureLiveScreen(
   ctx.fillStyle = backdropColor;
   ctx.fillRect(0, 0, outW, outH);
 
-  // Layer 1: Paint WebGL / Canvas elements directly (avoiding expensive getImageData readback)
+  // Layer 1: Paint WebGL / Canvas elements directly
   let paintedWebgl = false;
-  if (shouldUseHtml2Canvas) {
+  if (canvasSnapshots.length > 0) {
     for (const snap of canvasSnapshots) {
       if (!snap.nonBlank) continue;
       const x = (snap.rect.left - rootRect.left) * scale;
@@ -508,14 +892,99 @@ async function captureLiveScreen(
     }
   }
 
+  // Precompute opaque overlay occlusion boxes inside rootEl
+  const opaqueOverlays: Array<{ el: HTMLElement; box: ClipBox }> = [];
+  if (!isForegroundOverlay) {
+    rootEl.querySelectorAll<HTMLElement>('*').forEach((candidate) => {
+      if (candidate.closest('[data-feedback-ignore="true"]')) return;
+      const st = window.getComputedStyle(candidate);
+      if (st.display === 'none' || st.visibility === 'hidden' || Number.parseFloat(st.opacity || '1') <= 0.05) {
+        return;
+      }
+      if (
+        (st.position === 'fixed' || st.position === 'absolute') &&
+        isOpaqueOverlayBg(st.backgroundColor, st.backgroundImage)
+      ) {
+        const r = candidate.getBoundingClientRect();
+        if (r.width >= rawW * 0.55 && r.height >= rawH * 0.45) {
+          opaqueOverlays.push({
+            el: candidate,
+            box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+          });
+        }
+      }
+    });
+  }
+
+  const rootClip: ClipBox = {
+    left: rootRect.left,
+    top: rootRect.top,
+    right: rootRect.right,
+    bottom: rootRect.bottom,
+  };
+  const clipCache = new WeakMap<Element, ClipBox>();
+  clipCache.set(rootEl, rootClip);
+
+  const getClipForElement = (el: Element | null): ClipBox => {
+    if (!el || el === rootEl) return rootClip;
+    const cached = clipCache.get(el);
+    if (cached) return cached;
+
+    const style = window.getComputedStyle(el);
+    const parentClip =
+      style.position === 'fixed' ? rootClip : getClipForElement(el.parentElement);
+
+    const ov = style.overflow;
+    const ovx = style.overflowX;
+    const ovy = style.overflowY;
+    const clipsSelf =
+      ov === 'hidden' ||
+      ov === 'auto' ||
+      ov === 'scroll' ||
+      ov === 'clip' ||
+      ovx === 'hidden' ||
+      ovx === 'auto' ||
+      ovx === 'scroll' ||
+      ovx === 'clip' ||
+      ovy === 'hidden' ||
+      ovy === 'auto' ||
+      ovy === 'scroll' ||
+      ovy === 'clip';
+
+    let nextClip = parentClip;
+    if (clipsSelf) {
+      const r = el.getBoundingClientRect();
+      nextClip = intersectClip(parentClip, {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      });
+    }
+    clipCache.set(el, nextClip);
+    return nextClip;
+  };
+
+  const applyClipBox = (clip: ClipBox): boolean => {
+    const cx = (clip.left - rootRect.left) * scale;
+    const cy = (clip.top - rootRect.top) * scale;
+    const cw = (clip.right - clip.left) * scale;
+    const ch = (clip.bottom - clip.top) * scale;
+    if (cw <= 0.5 || ch <= 0.5) return false;
+    ctx.beginPath();
+    ctx.rect(cx, cy, cw, ch);
+    ctx.clip();
+    return true;
+  };
+
   // Layer 2: Paint visible DOM surfaces, images, SVGs, and text nodes in DOM order
-  const svgTasks: Array<{ x: number; y: number; w: number; h: number; svg: SVGSVGElement }> = [];
+  const svgTasks: Array<{ x: number; y: number; w: number; h: number; clip: ClipBox; svg: SVGSVGElement }> = [];
   const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   let node: Node | null = walker.nextNode();
   let walkedCount = 0;
 
   while (node) {
-    if ((++walkedCount & 15) === 0 && performance.now() - tStart > 900) {
+    if ((++walkedCount & 15) === 0 && performance.now() - tFallbackStart > 750) {
       break;
     }
 
@@ -537,40 +1006,67 @@ async function captureLiveScreen(
           continue;
         }
 
+        const clip = getClipForElement(el);
+        if (clip.right <= clip.left + 0.5 || clip.bottom <= clip.top + 0.5) {
+          node = nextNodeSkippingSubtree(walker, rootEl, el);
+          continue;
+        }
+
         const rect = el.getBoundingClientRect();
+        // Skip elements completely occluded by a later opaque overlay
+        const isOccluded =
+          opaqueOverlays.length > 0 &&
+          opaqueOverlays.some(
+            (ov) =>
+              ov.el !== el &&
+              !ov.el.contains(el) &&
+              !el.contains(ov.el) &&
+              (el.compareDocumentPosition(ov.el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+              isRectInsideBox(rect, ov.box),
+          );
+        if (isOccluded) {
+          node = nextNodeSkippingSubtree(walker, rootEl, el);
+          continue;
+        }
+
         if (
           rect.width > 1 &&
           rect.height > 1 &&
-          rect.bottom >= rootRect.top &&
-          rect.top <= rootRect.bottom &&
-          rect.right >= rootRect.left &&
-          rect.left <= rootRect.right
+          rect.bottom >= clip.top &&
+          rect.top <= clip.bottom &&
+          rect.right >= clip.left &&
+          rect.left <= clip.right
         ) {
           const x = (rect.left - rootRect.left) * scale;
           const y = (rect.top - rootRect.top) * scale;
           const w = rect.width * scale;
           const h = rect.height * scale;
 
-          // Avoid painting full-screen opaque root background over already-painted WebGL canvas
-          const isRootShell = el === rootEl || el.classList.contains('cosmic-scene-root');
-          const bg = style.backgroundColor;
+          const isRootShell =
+            (el === rootEl && !isForegroundOverlay) ||
+            el.classList.contains('cosmic-scene-root');
+          const surfaceBg = extractOpaqueSurfaceColor(style.backgroundColor, style.backgroundImage);
           const borderW = Number.parseFloat(style.borderTopWidth || '0');
           const radius = parseBorderRadius(style.borderTopLeftRadius) * scale;
 
-          if (!isRootShell && hasOpaqueRgba(bg)) {
+          if (!isRootShell && surfaceBg) {
             ctx.save();
-            drawRoundedRectPath(ctx, x, y, w, h, radius);
-            ctx.fillStyle = bg;
-            ctx.fill();
+            if (applyClipBox(clip)) {
+              drawRoundedRectPath(ctx, x, y, w, h, radius);
+              ctx.fillStyle = surfaceBg;
+              ctx.fill();
+            }
             ctx.restore();
           }
 
           if (!isRootShell && borderW > 0 && hasOpaqueRgba(style.borderTopColor)) {
             ctx.save();
-            drawRoundedRectPath(ctx, x, y, w, h, radius);
-            ctx.strokeStyle = style.borderTopColor;
-            ctx.lineWidth = Math.max(1, borderW * scale);
-            ctx.stroke();
+            if (applyClipBox(clip)) {
+              drawRoundedRectPath(ctx, x, y, w, h, radius);
+              ctx.strokeStyle = style.borderTopColor;
+              ctx.lineWidth = Math.max(1, borderW * scale);
+              ctx.stroke();
+            }
             ctx.restore();
           }
 
@@ -582,11 +1078,13 @@ async function captureLiveScreen(
           ) {
             try {
               ctx.save();
-              if (radius > 0) {
-                drawRoundedRectPath(ctx, x, y, w, h, radius);
-                ctx.clip();
+              if (applyClipBox(clip)) {
+                if (radius > 0) {
+                  drawRoundedRectPath(ctx, x, y, w, h, radius);
+                  ctx.clip();
+                }
+                ctx.drawImage(el, x, y, w, h);
               }
-              ctx.drawImage(el, x, y, w, h);
               ctx.restore();
             } catch {
               // Skip cross-origin tainted image
@@ -594,19 +1092,21 @@ async function captureLiveScreen(
           }
         }
       } else if (el instanceof SVGSVGElement && svgTasks.length < 4) {
+        const clip = getClipForElement(el.parentElement);
         const rect = el.getBoundingClientRect();
         if (
           (rect.width > 32 || rect.height > 32) &&
-          rect.bottom >= rootRect.top &&
-          rect.top <= rootRect.bottom &&
-          rect.right >= rootRect.left &&
-          rect.left <= rootRect.right
+          rect.bottom >= clip.top &&
+          rect.top <= clip.bottom &&
+          rect.right >= clip.left &&
+          rect.left <= clip.right
         ) {
           svgTasks.push({
             x: (rect.left - rootRect.left) * scale,
             y: (rect.top - rootRect.top) * scale,
             w: rect.width * scale,
             h: rect.height * scale,
+            clip,
             svg: el,
           });
         }
@@ -616,10 +1116,13 @@ async function captureLiveScreen(
       const parentEl = node.parentElement;
       if (textContent && textContent.trim() && parentEl) {
         const style = window.getComputedStyle(parentEl);
+        const clip = getClipForElement(parentEl);
         if (
           style.display !== 'none' &&
           style.visibility !== 'hidden' &&
-          Number.parseFloat(style.opacity || '1') > 0.05
+          Number.parseFloat(style.opacity || '1') > 0.05 &&
+          clip.right > clip.left + 0.5 &&
+          clip.bottom > clip.top + 0.5
         ) {
           try {
             const range = document.createRange();
@@ -628,20 +1131,32 @@ async function captureLiveScreen(
             if (
               fullRect.width > 1 &&
               fullRect.height > 1 &&
-              fullRect.bottom >= rootRect.top &&
-              fullRect.top <= rootRect.bottom &&
-              fullRect.right >= rootRect.left &&
-              fullRect.left <= rootRect.right
+              fullRect.bottom >= clip.top &&
+              fullRect.top <= clip.bottom &&
+              fullRect.right >= clip.left &&
+              fullRect.left <= clip.right
             ) {
               const fontSizePx = Math.max(8, Number.parseFloat(style.fontSize || '14') * scale);
+              const parsedLineH = Number.parseFloat(style.lineHeight || '');
+              const lineHeightPx = Number.isFinite(parsedLineH)
+                ? Math.max(fontSizePx * 1.1, parsedLineH * scale)
+                : fontSizePx * 1.32;
+
               ctx.save();
-              ctx.font = `${style.fontStyle || 'normal'} ${style.fontWeight || '400'} ${fontSizePx}px ${style.fontFamily || 'sans-serif'}`;
-              ctx.fillStyle = style.color || '#f4ece0';
-              ctx.textBaseline = 'middle';
-              const text = textContent.replace(/\s+/g, ' ').trim();
-              const tx = (fullRect.left - rootRect.left) * scale;
-              const ty = (fullRect.top - rootRect.top + fullRect.height / 2) * scale;
-              ctx.fillText(text, tx, ty, fullRect.width * scale + 8);
+              if (applyClipBox(clip)) {
+                ctx.font = `${style.fontStyle || 'normal'} ${style.fontWeight || '400'} ${fontSizePx}px ${style.fontFamily || 'sans-serif'}`;
+                ctx.fillStyle = style.color || '#f4ece0';
+                paintBrowserTextNode(
+                  ctx,
+                  node as Text,
+                  fullRect,
+                  rootRect,
+                  scale,
+                  fontSizePx,
+                  lineHeightPx,
+                  style,
+                );
+              }
               ctx.restore();
             }
           } catch {
@@ -655,7 +1170,7 @@ async function captureLiveScreen(
   }
 
   // Paint larger SVG graphics asynchronously within hard deadline
-  const svgBudgetMs = Math.max(0, 1250 - (performance.now() - tStart));
+  const svgBudgetMs = Math.max(0, 1450 - (performance.now() - tStart));
   if (svgTasks.length > 0 && svgBudgetMs > 20) {
     const limitedSvgs = svgTasks.slice(0, 4);
     let svgTimer: number | null = null;
@@ -670,7 +1185,11 @@ async function captureLiveScreen(
         if (!bmp) return;
         const t = limitedSvgs[i];
         try {
-          ctx.drawImage(bmp, t.x, t.y, t.w, t.h);
+          ctx.save();
+          if (applyClipBox(t.clip)) {
+            ctx.drawImage(bmp, t.x, t.y, t.w, t.h);
+          }
+          ctx.restore();
         } catch {
           // Ignore SVG draw errors
         }

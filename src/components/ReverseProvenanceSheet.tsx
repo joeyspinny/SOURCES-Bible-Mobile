@@ -2376,34 +2376,9 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     ],
   );
 
-  const attestedWitnessIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const slide of carouselSlides) ids.add(slide.manuscriptId);
-    for (const ms of earliestAttestingManuscripts) ids.add(ms.id);
-    for (const w of primaryPixelWitnesses) ids.add(w.manuscriptId);
-    for (const h of primaryExactHighlights) ids.add(h.manuscriptId);
-    if (isOT && resolvedHebrewFolio) ids.add(resolvedHebrewFolio.manuscriptId);
-    if (!isOT && resolvedGreekFolio) ids.add(resolvedGreekFolio.manuscriptId);
-    if (curatedProvenance?.originalScrolls) {
-      for (const s of curatedProvenance.originalScrolls) {
-        if (s.manuscriptId) ids.add(s.manuscriptId);
-      }
-    }
-    return Array.from(ids);
-  }, [
-    carouselSlides,
-    earliestAttestingManuscripts,
-    primaryPixelWitnesses,
-    primaryExactHighlights,
-    isOT,
-    resolvedHebrewFolio,
-    resolvedGreekFolio,
-    curatedProvenance,
-  ]);
-
   const textualCriticismInsight = useMemo(
-    () => getTextualCriticismInsight(book.id, chapter, verse, attestedWitnessIds),
-    [book.id, chapter, verse, attestedWitnessIds],
+    () => getTextualCriticismInsight(book.id, chapter, verse),
+    [book.id, chapter, verse],
   );
 
   if (!isOpen) return null;
@@ -3419,43 +3394,45 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
             {/* ================================================================
                 SECTION 2: TEXTUAL CRITICISM & WHAT IT MEANS
                ================================================================ */}
-            <section
-              className={`rps-section rps-tc-section${
-                textualCriticismInsight.variantType === 'notable-variant'
-                  ? ' is-notable-variant'
-                  : ''
-              }`}
-              aria-label="Textual Criticism and What It Means"
-              data-testid="rps-textual-criticism"
-            >
-              <h3
-                className={`rps-tc-kicker${
+            {textualCriticismInsight && (
+              <section
+                className={`rps-section rps-tc-section${
                   textualCriticismInsight.variantType === 'notable-variant'
                     ? ' is-notable-variant'
                     : ''
                 }`}
+                aria-label="Textual Criticism and What It Means"
+                data-testid="rps-textual-criticism"
               >
-                Textual Criticism
-              </h3>
+                <h3
+                  className={`rps-tc-kicker${
+                    textualCriticismInsight.variantType === 'notable-variant'
+                      ? ' is-notable-variant'
+                      : ''
+                  }`}
+                >
+                  Textual Criticism
+                </h3>
 
-              <h4 className="rps-tc-headline">{textualCriticismInsight.headline}</h4>
+                <h4 className="rps-tc-headline">{textualCriticismInsight.headline}</h4>
 
-              {textualCriticismInsight.whatToObserveInImages && (
-                <p className="rps-tc-observe" data-testid="rps-tc-observe">
-                  <Eye size={14} className="rps-tc-observe-icon" aria-hidden="true" />
-                  <span>
-                    <strong>Look in the manuscripts above:</strong>{' '}
-                    {textualCriticismInsight.whatToObserveInImages}
-                  </span>
+                {textualCriticismInsight.whatToObserveInImages && (
+                  <p className="rps-tc-observe" data-testid="rps-tc-observe">
+                    <Eye size={14} className="rps-tc-observe-icon" aria-hidden="true" />
+                    <span>
+                      <strong>Look in the manuscripts above:</strong>{' '}
+                      {textualCriticismInsight.whatToObserveInImages}
+                    </span>
+                  </p>
+                )}
+
+                <p className="rps-tc-prose">{textualCriticismInsight.textualInsight}</p>
+
+                <p className="rps-tc-meaning">
+                  <strong>What it means:</strong> {textualCriticismInsight.whatItMeans}
                 </p>
-              )}
-
-              <p className="rps-tc-prose">{textualCriticismInsight.textualInsight}</p>
-
-              <p className="rps-tc-meaning">
-                <strong>What it means:</strong> {textualCriticismInsight.whatItMeans}
-              </p>
-            </section>
+              </section>
+            )}
 
             {/* ================================================================
                 SECTION 3: ORIGINAL SCRIPT & CONTRIBUTING SOURCES
