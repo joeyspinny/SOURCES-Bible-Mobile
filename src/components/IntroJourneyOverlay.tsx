@@ -22,9 +22,11 @@ export interface IntroJourneyOverlayProps {
   activeStepIndex: number;
   onStepChange: (nextIndex: number) => void;
   onClose: () => void;
+  onContinueToHowToUse?: () => void;
+  onSkip?: () => void;
   onInspectCodexFromJourney: (sourceId: string, stepIndex: number) => void;
   onJumpToVerseFromJourney: (bookId: string, chapter: number, verse: number) => void;
-  onExploreAllBooks: () => void;
+  onExploreAllBooks?: () => void;
 }
 
 const INTERACTIVE_SELECTOR =
@@ -35,6 +37,8 @@ export function IntroJourneyOverlay({
   activeStepIndex,
   onStepChange,
   onClose,
+  onContinueToHowToUse,
+  onSkip,
   onInspectCodexFromJourney,
   onJumpToVerseFromJourney,
   onExploreAllBooks,
@@ -85,11 +89,24 @@ export function IntroJourneyOverlay({
   const handleNext = useCallback(() => {
     if (isLastStep) {
       void hapticLight();
-      onClose();
+      if (onContinueToHowToUse) {
+        onContinueToHowToUse();
+      } else {
+        onClose();
+      }
       return;
     }
     goToStep(clampedIndex + 1);
-  }, [clampedIndex, goToStep, isLastStep, onClose]);
+  }, [clampedIndex, goToStep, isLastStep, onClose, onContinueToHowToUse]);
+
+  const handleSkip = useCallback(() => {
+    void hapticLight();
+    if (onSkip) {
+      onSkip();
+    } else {
+      onClose();
+    }
+  }, [onClose, onSkip]);
 
   // Reset inline drawers & scroll position whenever changing stops or reopening
   useEffect(() => {
@@ -122,7 +139,7 @@ export function IntroJourneyOverlay({
       if (enlargedCard) return;
       if (event.key === 'ArrowRight') {
         event.preventDefault();
-        if (!isLastStep) goToStep(clampedIndex + 1);
+        handleNext();
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         if (!isFirstStep) goToStep(clampedIndex - 1);
@@ -130,7 +147,7 @@ export function IntroJourneyOverlay({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [clampedIndex, enlargedCard, goToStep, isFirstStep, isLastStep, isOpen, onClose]);
+  }, [clampedIndex, enlargedCard, goToStep, handleNext, isFirstStep, isOpen, onClose]);
 
   // Instagram-Stories left/right tap navigation + horizontal swipe (rotation-aware)
   const handleBodyPointerDown = useCallback(
@@ -175,17 +192,17 @@ export function IntroJourneyOverlay({
         return;
       }
 
-      if (dx < -48 && !isLastStep) {
+      if (dx < -48) {
         g.swiped = true;
         g.active = false;
-        goToStep(clampedIndex + 1);
+        handleNext();
       } else if (dx > 48 && !isFirstStep) {
         g.swiped = true;
         g.active = false;
         goToStep(clampedIndex - 1);
       }
     },
-    [clampedIndex, goToStep, isFirstStep, isLastStep],
+    [clampedIndex, goToStep, handleNext, isFirstStep],
   );
 
   const handleBodyPointerUp = useCallback(
@@ -230,11 +247,11 @@ export function IntroJourneyOverlay({
 
       if (relX < 0.3) {
         if (!isFirstStep) goToStep(clampedIndex - 1);
-      } else if (!isLastStep) {
-        goToStep(clampedIndex + 1);
+      } else {
+        handleNext();
       }
     },
-    [clampedIndex, enlargedCard, goToStep, isFirstStep, isLastStep],
+    [clampedIndex, enlargedCard, goToStep, handleNext, isFirstStep],
   );
 
   const handleBodyPointerCancel = useCallback(() => {
@@ -272,7 +289,7 @@ export function IntroJourneyOverlay({
       data-step-number={step.stepNumber}
       data-step-id={step.id}
     >
-      {/* Minimal Story Header: Segmented Bar + Quiet Counter & Close */}
+      {/* Minimal Story Header: Segmented Bar + Quiet Counter & Skip */}
       <header className="ij-header">
         <div
           className="ij-progress-bar"
@@ -316,15 +333,12 @@ export function IntroJourneyOverlay({
 
           <button
             type="button"
-            className="ij-close-btn"
-            data-testid="journey-close-btn"
-            onClick={() => {
-              void hapticLight();
-              onClose();
-            }}
-            aria-label="Close Guided Journey"
+            className="ij-skip-btn"
+            data-testid="intro-skip-btn"
+            onClick={handleSkip}
+            aria-label="Skip Guided Journey"
           >
-            <X size={18} strokeWidth={1.6} />
+            Skip
           </button>
         </div>
       </header>
@@ -583,7 +597,7 @@ export function IntroJourneyOverlay({
             </section>
           )}
 
-          {/* Clean Inline Text Links for 3D Codex & Verse Jumps + Closing Invitation */}
+          {/* Clean Inline Text Links for Codex & Verse Jumps */}
           {(step.codexJumps?.length || step.verseJumps?.length || step.showExploreAllCta) && (
             <nav className="ij-links-section" aria-label="Related manuscripts and verses">
               {step.codexJumps?.map((jump) => (
@@ -624,7 +638,7 @@ export function IntroJourneyOverlay({
                 </button>
               ))}
 
-              {step.showExploreAllCta && (
+              {step.showExploreAllCta && onExploreAllBooks && (
                 <button
                   type="button"
                   className="ij-explore-all-btn"
@@ -634,7 +648,7 @@ export function IntroJourneyOverlay({
                     onExploreAllBooks();
                   }}
                 >
-                  <span>Explore All 66 Sculpted Scrolls in 3D</span>
+                  <span>Explore All 66 Scrolls</span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </button>
               )}
@@ -673,8 +687,8 @@ export function IntroJourneyOverlay({
           data-testid="journey-next-btn"
           onClick={handleNext}
         >
-          <span>{isLastStep ? 'Done' : 'Next'}</span>
-          {!isLastStep && <ArrowRight size={13} aria-hidden="true" />}
+          <span>{isLastStep ? 'Next: How to Use' : 'Next'}</span>
+          <ArrowRight size={13} aria-hidden="true" />
         </button>
       </footer>
 

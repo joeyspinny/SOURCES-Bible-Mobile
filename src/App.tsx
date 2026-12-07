@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { Maximize2, RotateCw, Smartphone, Tablet } from 'lucide-react';
+import { HelpCircle, Maximize2, RotateCw, Smartphone, Tablet } from 'lucide-react';
 import type { CosmicStage, WordSearchQuery } from './types/mobile';
 import { buildVerseTendrils } from './types/mobile';
 import {
@@ -13,6 +13,7 @@ import {
 } from './data/sharedData';
 import { CosmicBibleScene } from './components/CosmicBibleScene';
 import { FloatingScrollReader } from './components/FloatingScrollReader';
+import { HowToUseOverlay } from './components/HowToUseOverlay';
 import { IntermediarySourcesSheet } from './components/IntermediarySourcesSheet';
 import { IntermediarySourceView } from './components/IntermediarySourceView';
 import { IntroJourneyOverlay } from './components/IntroJourneyOverlay';
@@ -105,6 +106,7 @@ export function App() {
   const [activeVerse, setActiveVerse] = useState<number>(1);
   const [openedAtCenter, setOpenedAtCenter] = useState<boolean>(false);
   const [translationId, setTranslationId] = useState<string>('bsb');
+  const [scrollZoomMode, setScrollZoomMode] = useState<'framed' | 'expanded'>('framed');
   const [provenanceOpen, setProvenanceOpen] = useState<boolean>(false);
   const [provenanceFocusWord, setProvenanceFocusWord] = useState<WordSearchQuery | null>(null);
   const [wordSearchQuery, setWordSearchQuery] = useState<WordSearchQuery | null>(null);
@@ -114,6 +116,7 @@ export function App() {
     useState<IntermediaryReturnContext | null>(null);
   const [journeyOpen, setJourneyOpen] = useState<boolean>(false);
   const [journeyStep, setJourneyStep] = useState<number>(readStoredJourneyStep);
+  const [howToUseOpen, setHowToUseOpen] = useState<boolean>(false);
 
   // Configure native dark status bar on iOS / Android
   useEffect(() => {
@@ -191,6 +194,7 @@ export function App() {
   const activeTelemetryScreen = useMemo(() => {
     if (activeIntermediarySourceId) return 'codex';
     if (wordSearchQuery) return 'search';
+    if (howToUseOpen) return 'howto';
     if (journeyOpen) return 'journey';
     if (sourcesListOpen && stage === 'bible') return 'codices_list';
     if (stage === 'scroll' && provenanceOpen) return 'provenance';
@@ -199,6 +203,7 @@ export function App() {
     return 'landing';
   }, [
     activeIntermediarySourceId,
+    howToUseOpen,
     journeyOpen,
     provenanceOpen,
     sourcesListOpen,
@@ -262,12 +267,14 @@ export function App() {
 
   const handleChangeStage = useCallback((nextStage: CosmicStage) => {
     setJourneyOpen(false);
+    setHowToUseOpen(false);
     setSourcesListOpen(false);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
     setStage(nextStage);
     if (nextStage !== 'scroll') {
       setOpenedAtCenter(false);
+      setScrollZoomMode('framed');
       setProvenanceOpen(false);
       setProvenanceFocusWord(null);
       setWordSearchQuery(null);
@@ -284,6 +291,7 @@ export function App() {
     const middleChapter = Math.max(1, Math.ceil((targetBook.chapterCount ?? 1) / 2));
     telemetry.trackScrollOpen(targetBook.id, middleChapter);
     setJourneyOpen(false);
+    setHowToUseOpen(false);
     setSourcesListOpen(false);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
@@ -291,6 +299,7 @@ export function App() {
     setChapter(middleChapter);
     setActiveVerse(1);
     setOpenedAtCenter(true);
+    setScrollZoomMode('framed');
     setProvenanceOpen(false);
     setProvenanceFocusWord(null);
     setWordSearchQuery(null);
@@ -368,6 +377,12 @@ export function App() {
     setProvenanceFocusWord(null);
   }, []);
 
+  const handleZoomOutFromProvenance = useCallback(() => {
+    setScrollZoomMode('expanded');
+    setProvenanceOpen(false);
+    setProvenanceFocusWord(null);
+  }, []);
+
   const handleCloseWordSearch = useCallback(() => {
     setWordSearchQuery(null);
   }, []);
@@ -375,6 +390,7 @@ export function App() {
   // Swipe-up / tap on Stage 0 landing dock opens Codices, Scrolls & Lexicons sheet
   const handleOpenSourcesList = useCallback(() => {
     setJourneyOpen(false);
+    setHowToUseOpen(false);
     setSourcesListOpen(true);
   }, []);
 
@@ -386,12 +402,31 @@ export function App() {
   const handleOpenJourney = useCallback(() => {
     void hapticLight();
     setSourcesListOpen(false);
+    setHowToUseOpen(false);
     setJourneyOpen(true);
     telemetry.trackJourneyStep(journeyStep + 1, INTRO_JOURNEY_STEPS[journeyStep]?.title);
   }, [journeyStep]);
 
   const handleCloseJourney = useCallback(() => {
     setJourneyOpen(false);
+  }, []);
+
+  const handleContinueIntroToHowToUse = useCallback(() => {
+    setJourneyOpen(false);
+    setJourneyStep(0);
+    setSourcesListOpen(false);
+    setHowToUseOpen(true);
+  }, []);
+
+  const handleOpenHowToUse = useCallback(() => {
+    void hapticLight();
+    setJourneyOpen(false);
+    setSourcesListOpen(false);
+    setHowToUseOpen(true);
+  }, []);
+
+  const handleCloseHowToUse = useCallback(() => {
+    setHowToUseOpen(false);
   }, []);
 
   const handleJourneyStepChange = useCallback((nextIndex: number) => {
@@ -405,6 +440,7 @@ export function App() {
     telemetry.trackCodexOpen(sourceId);
     setJourneyStep(clamped);
     setJourneyOpen(false);
+    setHowToUseOpen(false);
     setSourcesListOpen(false);
     setIntermediaryReturnContext({ from: 'journey', journeyStep: clamped });
     setActiveIntermediarySourceId(sourceId);
@@ -419,12 +455,14 @@ export function App() {
       telemetry.trackVerseOpen(targetBook.id, clampedChapter, clampedVerse);
 
       setJourneyOpen(false);
+      setHowToUseOpen(false);
       setSourcesListOpen(false);
       setActiveIntermediarySourceId(null);
       setIntermediaryReturnContext(null);
       setWordSearchQuery(null);
       setProvenanceFocusWord(null);
       setOpenedAtCenter(false);
+      setScrollZoomMode('framed');
       setSelectedBookId(targetBook.id);
       setChapter(clampedChapter);
       setActiveVerse(clampedVerse);
@@ -436,10 +474,12 @@ export function App() {
 
   const handleExploreAllFromJourney = useCallback(() => {
     setJourneyOpen(false);
+    setHowToUseOpen(false);
     setSourcesListOpen(false);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
     setOpenedAtCenter(false);
+    setScrollZoomMode('framed');
     setProvenanceOpen(false);
     setProvenanceFocusWord(null);
     setWordSearchQuery(null);
@@ -534,11 +574,13 @@ export function App() {
       setWordSearchQuery(null);
       setSourcesListOpen(false);
       setJourneyOpen(false);
+      setHowToUseOpen(false);
       setStage('scroll');
       return;
     }
 
     setJourneyOpen(false);
+    setHowToUseOpen(false);
     setSourcesListOpen(false);
     setProvenanceOpen(false);
     setProvenanceFocusWord(null);
@@ -555,6 +597,7 @@ export function App() {
       const clampedVerse = Math.max(1, targetVerse);
 
       setJourneyOpen(false);
+      setHowToUseOpen(false);
       setSourcesListOpen(false);
       setActiveIntermediarySourceId(null);
       setIntermediaryReturnContext(null);
@@ -562,6 +605,7 @@ export function App() {
       setProvenanceOpen(false);
       setProvenanceFocusWord(null);
       setOpenedAtCenter(false);
+      setScrollZoomMode('framed');
       setSelectedBookId(targetBook.id);
       setChapter(clampedChapter);
       setActiveVerse(clampedVerse);
@@ -572,10 +616,12 @@ export function App() {
 
   const handleBackToExploded = useCallback(() => {
     setJourneyOpen(false);
+    setHowToUseOpen(false);
     setSourcesListOpen(false);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
     setOpenedAtCenter(false);
+    setScrollZoomMode('framed');
     setProvenanceOpen(false);
     setProvenanceFocusWord(null);
     setWordSearchQuery(null);
@@ -614,20 +660,21 @@ export function App() {
     };
   }, [deviceMode, isQuarterTurn, windowSize.height, windowSize.width]);
 
-  const fullBarTop = journeyOpen
-    ? '104px'
-    : activeIntermediarySourceId || sourcesListOpen
-      ? '12px'
-      : stage === 'bible'
+  const fullBarTop =
+    journeyOpen || howToUseOpen
+      ? '104px'
+      : activeIntermediarySourceId || sourcesListOpen
         ? '12px'
-        : stage === 'exploded'
-          ? '78px'
-          : '86px';
+        : stage === 'bible'
+          ? '12px'
+          : stage === 'exploded'
+            ? '78px'
+            : '86px';
 
-  const journeyButtonLabel =
+  const introButtonAriaLabel =
     journeyStep > 0
-      ? `Resume Journey (${journeyStep + 1}/${INTRO_JOURNEY_STEPS.length})`
-      : 'Guided Journey · How We Got the Bible';
+      ? `Intro: How We Got the Bible (page ${journeyStep + 1} of ${INTRO_JOURNEY_STEPS.length})`
+      : 'Intro: How We Got the Bible';
 
   const appViewportContent = (
     <main className="mobile-app-shell" aria-label="Where did it come from Bible">
@@ -643,23 +690,39 @@ export function App() {
         onOpenSourcesList={handleOpenSourcesList}
       />
 
-      {/* Non-overlapping Landing Page Guided Journey Entry Pill (Stage 0) */}
-      {stage === 'bible' && !activeIntermediarySourceId && !sourcesListOpen && !journeyOpen && (
-        <div className="landing-journey-cta-wrap">
-          <button
-            type="button"
-            className="landing-journey-btn"
-            data-testid="landing-journey-btn"
-            onClick={handleOpenJourney}
-            aria-label={journeyButtonLabel}
-          >
-            <span className="landing-journey-btn-sparkle" aria-hidden="true">
-              ✦
-            </span>
-            <span>{journeyButtonLabel}</span>
-          </button>
-        </div>
-      )}
+      {/* Non-overlapping Landing Page Floating Intro + How to Use Pills (Stage 0) */}
+      {stage === 'bible' &&
+        !activeIntermediarySourceId &&
+        !sourcesListOpen &&
+        !journeyOpen &&
+        !howToUseOpen &&
+        !wordSearchQuery && (
+          <div className="landing-journey-cta-wrap" role="navigation" aria-label="Orientation">
+            <button
+              type="button"
+              className="landing-nav-pill landing-journey-btn"
+              data-testid="landing-intro-btn"
+              onClick={handleOpenJourney}
+              aria-label={introButtonAriaLabel}
+            >
+              <span className="landing-journey-btn-sparkle" aria-hidden="true">
+                ✦
+              </span>
+              <span>Intro</span>
+            </button>
+
+            <button
+              type="button"
+              className="landing-nav-pill landing-howto-btn"
+              data-testid="landing-howto-btn"
+              onClick={handleOpenHowToUse}
+              aria-label="How to Use this app"
+            >
+              <HelpCircle size={12} strokeWidth={1.85} className="landing-howto-btn-icon" aria-hidden="true" />
+              <span>How to Use</span>
+            </button>
+          </div>
+        )}
 
       {/* Stage 2: Floating Center-Opening Chiasm Scroll & Verse Light Tendrils */}
       {stage === 'scroll' && selectedBook && (
@@ -676,6 +739,8 @@ export function App() {
             chapter={chapter}
             activeVerse={activeVerse}
             openedAtCenter={openedAtCenter}
+            zoomMode={scrollZoomMode}
+            onZoomModeChange={setScrollZoomMode}
             translationId={translationId}
             manuscripts={ALL_MANUSCRIPTS}
             manuscriptsById={MANUSCRIPTS_BY_ID}
@@ -705,6 +770,7 @@ export function App() {
           tendrils={tendrils}
           initialSelectedWord={provenanceFocusWord}
           onClose={handleCloseProvenance}
+          onZoomOutToScroll={handleZoomOutFromProvenance}
           onClickWord={handleClickWord}
           onOpenIntermediarySource={handleOpenIntermediaryFromVerse}
         />
@@ -712,12 +778,18 @@ export function App() {
 
       {/* Swipe-Up Codices, Scrolls & Lexicons Bottom Sheet (from Whole-Bible Landing Page) */}
       <IntermediarySourcesSheet
-        isOpen={sourcesListOpen && stage === 'bible' && !activeIntermediarySourceId && !journeyOpen}
+        isOpen={
+          sourcesListOpen &&
+          stage === 'bible' &&
+          !activeIntermediarySourceId &&
+          !journeyOpen &&
+          !howToUseOpen
+        }
         onClose={handleCloseSourcesList}
         onSelectSource={handleSelectSourceFromList}
       />
 
-      {/* Standalone Floating 3D Intermediary Source Book Inspection + 1-Tap Return */}
+      {/* Standalone Floating Intermediary Source Inspection + 1-Tap Return */}
       <IntermediarySourceView
         source={activeIntermediarySource}
         returnLabel={intermediaryReturnLabel}
@@ -733,9 +805,20 @@ export function App() {
         activeStepIndex={journeyStep}
         onStepChange={handleJourneyStepChange}
         onClose={handleCloseJourney}
+        onContinueToHowToUse={handleContinueIntroToHowToUse}
+        onSkip={handleCloseJourney}
         onInspectCodexFromJourney={handleInspectCodexFromJourney}
         onJumpToVerseFromJourney={handleJumpToVerseFromJourney}
         onExploreAllBooks={handleExploreAllFromJourney}
+      />
+
+      {/* Animated Visual Gesture Carousel ("How to Use") */}
+      <HowToUseOverlay
+        isOpen={howToUseOpen && !activeIntermediarySourceId}
+        onClose={handleCloseHowToUse}
+        onSkip={handleCloseHowToUse}
+        onFinish={handleCloseHowToUse}
+        onJumpToHeroVerse={handleJumpToVerseFromJourney}
       />
 
       {/* Cross-Bible Word Search Sheet (from any clicked word on scroll or provenance stack) */}
@@ -750,7 +833,7 @@ export function App() {
       <FeedbackComposer
         app="mobile"
         captureRootSelector=".mobile-app-shell"
-        triggerPosition={activeTelemetryScreen}
+        triggerPosition={howToUseOpen ? 'journey' : activeTelemetryScreen}
         context={{
           stage,
           screen: activeTelemetryScreen,

@@ -363,33 +363,36 @@ body,
 }
 
 /* ==========================================================================
-   Landing Page Guided Journey Entry Pill (Stage 0, Airy & Non-Overlapping)
+   Landing Page Floating Intro + How to Use Pills (Stage 0, Airy & Non-Overlapping)
    ========================================================================== */
 
 .landing-journey-cta-wrap {
   position: absolute;
-  top: calc(var(--safe-top) + 86px);
+  top: calc(var(--safe-top) + 88px);
   left: 0;
   right: 0;
   z-index: 20;
   display: flex;
+  align-items: center;
   justify-content: center;
-  padding: 0 14px;
+  gap: 10px;
+  padding: 0 56px;
   pointer-events: none;
 }
 
-.landing-journey-btn {
+.landing-journey-btn,
+.landing-nav-pill {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   max-width: 100%;
-  min-height: 32px;
-  padding: 5px 14px;
+  min-height: 31px;
+  padding: 5px 13px;
   border-radius: var(--radius-pill);
   border: 1px solid rgba(246, 200, 95, 0.36);
-  background: rgba(8, 12, 24, 0.42);
+  background: rgba(8, 12, 24, 0.46);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   color: rgba(248, 213, 126, 0.94);
@@ -409,24 +412,43 @@ body,
     transform 120ms ease;
 }
 
-.landing-journey-btn:hover {
+.landing-howto-btn {
+  border-color: rgba(244, 236, 224, 0.24);
+  color: rgba(244, 236, 224, 0.9);
+}
+
+.landing-journey-btn:hover,
+.landing-nav-pill:hover {
   border-color: rgba(246, 200, 95, 0.72);
-  background: rgba(16, 22, 42, 0.65);
+  background: rgba(16, 22, 42, 0.68);
   color: #ffefc2;
 }
 
-.landing-journey-btn:active {
+.landing-howto-btn:hover {
+  border-color: rgba(244, 236, 224, 0.56);
+  color: #f9f2e4;
+}
+
+.landing-journey-btn:active,
+.landing-nav-pill:active {
   transform: scale(0.96);
 }
 
 .landing-journey-btn-sparkle {
   color: #f6c85f;
   flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.landing-howto-btn-icon {
+  color: rgba(246, 200, 95, 0.85);
+  flex-shrink: 0;
 }
 
 @container app-shell (min-width: 560px) {
   .landing-journey-cta-wrap {
-    top: calc(var(--safe-top) + 98px);
+    top: calc(var(--safe-top) + 102px);
   }
 }
 
@@ -435,7 +457,8 @@ body,
     top: calc(var(--safe-top) + 42px);
   }
 
-  .landing-journey-btn {
+  .landing-journey-btn,
+  .landing-nav-pill {
     min-height: 28px;
     padding: 4px 12px;
     font-size: 11px;

@@ -84,7 +84,7 @@
 
 .ij-progress-bar {
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 4px;
   width: 100%;
   align-items: center;
@@ -164,6 +164,35 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ij-skip-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(239, 232, 220, 0.78);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+}
+
+.ij-skip-btn:hover {
+  color: #f9f3e8;
+  border-color: rgba(232, 194, 126, 0.45);
+  background: rgba(232, 194, 126, 0.08);
+}
+
+.ij-skip-btn:active {
+  opacity: 0.7;
 }
 
 .ij-close-btn {
@@ -680,7 +709,7 @@
 }
 
 /* ==========================================================================
-   Clean Inline Text Links for 3D Codex & Verse Jumps + Closing Invitation
+   Clean Inline Text Links for Codex & Verse Jumps
    ========================================================================== */
 
 .ij-links-section {

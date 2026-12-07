@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Eye,
   Maximize2,
   Search,
   Sparkles,
@@ -28,6 +29,7 @@ import {
   INTERMEDIARY_SOURCES_BY_ID,
   type IntermediarySourceBook,
 } from '../data/intermediarySources';
+import { getTextualCriticismInsight } from '../data/textualCriticismInsights';
 import { useBibleManifest, useBookText, useOriginalBookText } from '../hooks/useBibleText';
 import { assetUrl } from '../utils/assetUrl';
 import {
@@ -75,6 +77,7 @@ export interface ReverseProvenanceSheetProps {
   tendrils: TendrilSpec[];
   initialSelectedWord?: WordSearchQuery | null;
   onClose: () => void;
+  onZoomOutToScroll?: () => void;
   onClickWord: (query: WordSearchQuery) => void;
   onOpenIntermediarySource?: (sourceId: string) => void;
   onOpenEsvKeyModal?: () => void;
@@ -1012,6 +1015,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   tendrils: _tendrils,
   initialSelectedWord,
   onClose,
+  onZoomOutToScroll,
   onClickWord,
   onOpenIntermediarySource,
   onOpenEsvKeyModal: _onOpenEsvKeyModal,
@@ -1044,10 +1048,28 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   // Sheet gesture & UI state
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [sheetEntered, setSheetEntered] = useState(false);
+  const [isPinchingOut, setIsPinchingOut] = useState(false);
+  const [pinchScale, setPinchScale] = useState(1);
+  const [pinchOpacity, setPinchOpacity] = useState(1);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ startY: number; startTime: number; active: boolean }>({
     startY: 0,
     startTime: 0,
     active: false,
+  });
+  const pinchRef = useRef<{
+    active: boolean;
+    startDist: number;
+    triggered: boolean;
+    wheelAccum: number;
+    wheelResetTimer: number;
+  }>({
+    active: false,
+    startDist: 0,
+    triggered: false,
+    wheelAccum: 0,
+    wheelResetTimer: 0,
   });
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const carouselRef = useRef<HTMLDivElement | null>(null);
@@ -1078,6 +1100,16 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   } | null>(null);
   const [qumranLightboxZoomed, setQumranLightboxZoomed] = useState(false);
 
+  const qumranLightboxOpenRef = useRef(false);
+  qumranLightboxOpenRef.current = Boolean(qumranLightbox);
+
+  const zoomOutCallbackRef = useRef<() => void>(() => {
+    (onZoomOutToScroll ?? onClose)();
+  });
+  zoomOutCallbackRef.current = () => {
+    (onZoomOutToScroll ?? onClose)();
+  };
+
   // Language-strict + strictly oldest-first partition (DSS & pre-310 CE papyri ALWAYS first!)
   const { primary: primaryPixelWitnesses, secondary: secondaryPixelWitnesses } = useMemo(
     () => sortPixelWitnessesOldestFirst(rawPixelWitnesses, isOT),
@@ -1086,9 +1118,35 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
   // Reset per-verse state when opened, verse changes, or initialSelectedWord changes
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      pinchRef.current.active = false;
+      pinchRef.current.startDist = 0;
+      pinchRef.current.triggered = false;
+      pinchRef.current.wheelAccum = 0;
+      if (pinchRef.current.wheelResetTimer) {
+        window.clearTimeout(pinchRef.current.wheelResetTimer);
+        pinchRef.current.wheelResetTimer = 0;
+      }
+      setSheetEntered(false);
+      setIsPinchingOut(false);
+      setPinchScale(1);
+      setPinchOpacity(1);
+      return;
+    }
     setDragY(0);
     setIsDragging(false);
+    setSheetEntered(false);
+    setIsPinchingOut(false);
+    setPinchScale(1);
+    setPinchOpacity(1);
+    pinchRef.current.active = false;
+    pinchRef.current.startDist = 0;
+    pinchRef.current.triggered = false;
+    pinchRef.current.wheelAccum = 0;
+    if (pinchRef.current.wheelResetTimer) {
+      window.clearTimeout(pinchRef.current.wheelResetTimer);
+      pinchRef.current.wheelResetTimer = 0;
+    }
     setActiveSlideIndex(0);
     setSlideViewModes({});
     setNotesExpanded(false);
@@ -1118,6 +1176,156 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       setShowAllWords(false);
     }
   }, [isOpen, book.id, chapter, verse, initialSelectedWord]);
+
+  // 2-finger pinch-in & Ctrl+wheel zoom-out back to zoomed-in scroll
+  useEffect(() => {
+    if (!isOpen) return;
+    const sheetEl = sheetRef.current;
+    if (!sheetEl) return;
+
+    const getTouchDist = (t1: Touch, t2: Touch) =>
+      Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+
+    const applyPreviewFromRatio = (ratio: number) => {
+      const progress = Math.min(1, Math.max(0, (0.96 - ratio) / (0.96 - 0.80)));
+      const nextScale = Math.max(0.86, Math.min(1.0, 1.0 - progress * 0.14));
+      const nextOpacity = Math.max(0.85, Math.min(1.0, 1.0 - progress * 0.15));
+      setSheetEntered(true);
+      setIsPinchingOut(true);
+      setPinchScale(nextScale);
+      setPinchOpacity(nextOpacity);
+    };
+
+    const resetPreview = () => {
+      setIsPinchingOut(false);
+      setPinchScale(1);
+      setPinchOpacity(1);
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (qumranLightboxOpenRef.current) return;
+      if (e.touches.length < 2) return;
+
+      // Cancel any active 1-finger header drag if a 2-finger pinch begins
+      if (dragRef.current.active) {
+        dragRef.current.active = false;
+        setIsDragging(false);
+        setDragY(0);
+      }
+
+      const dist = getTouchDist(e.touches[0], e.touches[1]);
+      if (dist > 8) {
+        pinchRef.current.active = true;
+        pinchRef.current.startDist = dist;
+        pinchRef.current.triggered = false;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (qumranLightboxOpenRef.current) return;
+      if (e.touches.length < 2) return;
+
+      const p = pinchRef.current;
+      const dist = getTouchDist(e.touches[0], e.touches[1]);
+      if (!p.active) {
+        if (dist > 8) {
+          p.active = true;
+          p.startDist = dist;
+          p.triggered = false;
+        }
+        return;
+      }
+      if (p.triggered) return;
+
+      const ratio = dist / Math.max(1, p.startDist);
+      if (ratio < 0.96) {
+        if (e.cancelable) e.preventDefault();
+        applyPreviewFromRatio(ratio);
+      } else {
+        resetPreview();
+      }
+
+      if (ratio < 0.80) {
+        p.triggered = true;
+        p.active = false;
+        void hapticLight();
+        zoomOutCallbackRef.current();
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchRef.current.active = false;
+        pinchRef.current.startDist = 0;
+        if (!pinchRef.current.triggered) {
+          resetPreview();
+        }
+      }
+    };
+
+    const handleWheel = (e: globalThis.WheelEvent) => {
+      if (!e.ctrlKey) return;
+      if (qumranLightboxOpenRef.current) return;
+      if (e.cancelable) e.preventDefault();
+
+      const p = pinchRef.current;
+      if (p.triggered) return;
+
+      if (p.wheelResetTimer) {
+        window.clearTimeout(p.wheelResetTimer);
+        p.wheelResetTimer = 0;
+      }
+
+      if (e.deltaY <= 0 && p.wheelAccum === 0) {
+        resetPreview();
+        return;
+      }
+
+      p.wheelAccum = Math.max(0, p.wheelAccum + e.deltaY);
+      const WHEEL_THRESHOLD = 90;
+      const ratioLike = 1 - Math.min(0.24, (p.wheelAccum / WHEEL_THRESHOLD) * 0.20);
+
+      if (ratioLike < 0.96) {
+        applyPreviewFromRatio(ratioLike);
+      } else {
+        resetPreview();
+      }
+
+      if (p.wheelAccum >= WHEEL_THRESHOLD || ratioLike < 0.80) {
+        p.triggered = true;
+        p.wheelAccum = 0;
+        void hapticLight();
+        zoomOutCallbackRef.current();
+        return;
+      }
+
+      p.wheelResetTimer = window.setTimeout(() => {
+        p.wheelAccum = 0;
+        p.wheelResetTimer = 0;
+        if (!p.triggered) {
+          resetPreview();
+        }
+      }, 280);
+    };
+
+    sheetEl.addEventListener('touchstart', handleTouchStart, { passive: true });
+    sheetEl.addEventListener('touchmove', handleTouchMove, { passive: false });
+    sheetEl.addEventListener('touchend', handleTouchEnd, { passive: true });
+    sheetEl.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+    sheetEl.addEventListener('wheel', handleWheel, { passive: false });
+
+    return () => {
+      if (pinchRef.current.wheelResetTimer) {
+        window.clearTimeout(pinchRef.current.wheelResetTimer);
+        pinchRef.current.wheelResetTimer = 0;
+      }
+      sheetEl.removeEventListener('touchstart', handleTouchStart);
+      sheetEl.removeEventListener('touchmove', handleTouchMove);
+      sheetEl.removeEventListener('touchend', handleTouchEnd);
+      sheetEl.removeEventListener('touchcancel', handleTouchEnd);
+      sheetEl.removeEventListener('wheel', handleWheel);
+    };
+  }, [isOpen]);
 
   // Escape key dismissal (closes Qumran lightbox first if open, otherwise closes sheet)
   useEffect(() => {
@@ -1514,28 +1722,28 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     }
 
     let categoryLabel = 'Early Manuscript';
-    let buttonLabel = 'Inspect Dead Sea Scrolls';
+    let buttonLabel = 'About Dead Sea Scrolls';
     let targetSourceId = 'dead-sea-scrolls';
     let variant: 'dss' | 'papyrus' = 'dss';
 
     if (isDeadSeaScrollSource(primaryMs.id, primaryMs.tradition)) {
       categoryLabel = 'Dead Sea Scrolls';
-      buttonLabel = 'Inspect Dead Sea Scrolls';
+      buttonLabel = 'About Dead Sea Scrolls';
       targetSourceId = 'dead-sea-scrolls';
       variant = 'dss';
     } else if (isQumranManuscript(primaryMs)) {
       categoryLabel = 'Dead Sea Scrolls (Qumran LXX)';
-      buttonLabel = 'Inspect Dead Sea Scrolls';
+      buttonLabel = 'About Dead Sea Scrolls';
       targetSourceId = 'dead-sea-scrolls';
       variant = 'dss';
     } else if (isPreDssHebrewSource(primaryMs.id, primaryMs.tradition)) {
       categoryLabel = 'Ancient Hebrew';
-      buttonLabel = 'Inspect Dead Sea Scrolls';
+      buttonLabel = 'About Dead Sea Scrolls';
       targetSourceId = 'dead-sea-scrolls';
       variant = 'dss';
     } else if (primaryMs.tradition === 'nt_papyri') {
       categoryLabel = 'Early NT Papyri';
-      buttonLabel = 'Inspect Early Papyri';
+      buttonLabel = 'About Early Papyri';
       targetSourceId = INTERMEDIARY_SOURCES_BY_ID['early-papyri']
         ? 'early-papyri'
         : INTERMEDIARY_SOURCES_BY_ID['nt-papyri']
@@ -1544,7 +1752,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       variant = 'papyrus';
     } else if (primaryMs.tradition === 'septuagint') {
       categoryLabel = 'Septuagint (LXX)';
-      buttonLabel = 'Inspect Septuagint (LXX)';
+      buttonLabel = 'About Septuagint (LXX)';
       targetSourceId = 'septuagint-lxx';
       variant = 'papyrus';
     }
@@ -1595,7 +1803,9 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
   // Pointer drag-to-dismiss handlers on header
   const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchRef.current.active) return;
     if ((e.target as HTMLElement).closest('button, a')) return;
+    setSheetEntered(true);
     dragRef.current = { startY: e.clientY, startTime: performance.now(), active: true };
     setIsDragging(true);
     try {
@@ -2166,6 +2376,36 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     ],
   );
 
+  const attestedWitnessIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const slide of carouselSlides) ids.add(slide.manuscriptId);
+    for (const ms of earliestAttestingManuscripts) ids.add(ms.id);
+    for (const w of primaryPixelWitnesses) ids.add(w.manuscriptId);
+    for (const h of primaryExactHighlights) ids.add(h.manuscriptId);
+    if (isOT && resolvedHebrewFolio) ids.add(resolvedHebrewFolio.manuscriptId);
+    if (!isOT && resolvedGreekFolio) ids.add(resolvedGreekFolio.manuscriptId);
+    if (curatedProvenance?.originalScrolls) {
+      for (const s of curatedProvenance.originalScrolls) {
+        if (s.manuscriptId) ids.add(s.manuscriptId);
+      }
+    }
+    return Array.from(ids);
+  }, [
+    carouselSlides,
+    earliestAttestingManuscripts,
+    primaryPixelWitnesses,
+    primaryExactHighlights,
+    isOT,
+    resolvedHebrewFolio,
+    resolvedGreekFolio,
+    curatedProvenance,
+  ]);
+
+  const textualCriticismInsight = useMemo(
+    () => getTextualCriticismInsight(book.id, chapter, verse, attestedWitnessIds),
+    [book.id, chapter, verse, attestedWitnessIds],
+  );
+
   if (!isOpen) return null;
 
   const searchDisplayWord =
@@ -2190,6 +2430,17 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       ? `${fullDefText.slice(0, 250).trimEnd()}…`
       : fullDefText;
 
+  const sheetTransformParts: string[] = [];
+  if (dragY > 0) sheetTransformParts.push(`translateY(${dragY}px)`);
+  if (pinchScale < 1) sheetTransformParts.push(`scale(${pinchScale.toFixed(4)})`);
+  const sheetStyle: React.CSSProperties | undefined =
+    sheetTransformParts.length > 0 || pinchOpacity < 1
+      ? {
+          ...(sheetTransformParts.length > 0 ? { transform: sheetTransformParts.join(' ') } : {}),
+          ...(pinchOpacity < 1 ? { opacity: Number(pinchOpacity.toFixed(3)) } : {}),
+        }
+      : undefined;
+
   return (
     <div
       className="rps-backdrop"
@@ -2204,8 +2455,17 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       }}
     >
       <div
-        className={`rps-sheet ${isDragging ? 'is-dragging' : 'is-settling'}`}
-        style={dragY > 0 ? { transform: `translateY(${dragY}px)` } : undefined}
+        ref={sheetRef}
+        className={`rps-sheet ${isDragging || isPinchingOut ? 'is-dragging' : 'is-settling'}${
+          isPinchingOut ? ' is-pinching-out' : ''
+        }${sheetEntered ? ' is-entered' : ''}`}
+        data-pinch-zooming={isPinchingOut ? 'true' : 'false'}
+        style={sheetStyle}
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget && e.animationName === 'rpsSlideUp') {
+            setSheetEntered(true);
+          }
+        }}
       >
         {/* Clean Drag Handle + Minimal Verse Header */}
         <header
@@ -2458,7 +2718,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                     onOpenIntermediarySource(slide.targetSourceId);
                                   }}
                                 >
-                                  <span>Inspect Scroll</span>
+                                  <span>About this source</span>
                                   <ArrowRight size={11} aria-hidden="true" />
                                 </button>
                               )}
@@ -2964,7 +3224,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                 <p className="rps-muted-note" data-testid="rps-no-exact-photo-note">
                   {omittedInWitnesses.length > 0
                     ? `No 4th-century folio photograph exists for ${verseRef} because the earliest codices omit this passage in the firsthand text.`
-                    : `No exact-page folio photograph is cataloged for ${verseRef}—tap any contributing source below to inspect it in 3D space.`}
+                    : `No exact-page folio photograph is cataloged for ${verseRef}—tap any contributing source below to read its history.`}
                 </p>
               )}
 
@@ -3147,13 +3407,54 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                           );
                         }}
                       >
-                        <span>{lexiconIsHebrew ? 'Hebrew Lexicon' : 'Greek Lexicon'}</span>
+                        <span>About this lexicon</span>
                         <ArrowRight size={11} aria-hidden="true" />
                       </button>
                     )}
                   </div>
                 </div>
               )}
+            </section>
+
+            {/* ================================================================
+                SECTION 2: TEXTUAL CRITICISM & WHAT IT MEANS
+               ================================================================ */}
+            <section
+              className={`rps-section rps-tc-section${
+                textualCriticismInsight.variantType === 'notable-variant'
+                  ? ' is-notable-variant'
+                  : ''
+              }`}
+              aria-label="Textual Criticism and What It Means"
+              data-testid="rps-textual-criticism"
+            >
+              <h3
+                className={`rps-tc-kicker${
+                  textualCriticismInsight.variantType === 'notable-variant'
+                    ? ' is-notable-variant'
+                    : ''
+                }`}
+              >
+                Textual Criticism
+              </h3>
+
+              <h4 className="rps-tc-headline">{textualCriticismInsight.headline}</h4>
+
+              {textualCriticismInsight.whatToObserveInImages && (
+                <p className="rps-tc-observe" data-testid="rps-tc-observe">
+                  <Eye size={14} className="rps-tc-observe-icon" aria-hidden="true" />
+                  <span>
+                    <strong>Look in the manuscripts above:</strong>{' '}
+                    {textualCriticismInsight.whatToObserveInImages}
+                  </span>
+                </p>
+              )}
+
+              <p className="rps-tc-prose">{textualCriticismInsight.textualInsight}</p>
+
+              <p className="rps-tc-meaning">
+                <strong>What it means:</strong> {textualCriticismInsight.whatItMeans}
+              </p>
             </section>
 
             {/* ================================================================
@@ -3232,7 +3533,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
               >
                 <div className="rps-bookshelf-header">
                   <span className="rps-bookshelf-label">Contributing Sources</span>
-                  <span className="rps-bookshelf-hint">Tap a book to inspect in 3D</span>
+                  <span className="rps-bookshelf-hint">Tap a source to read its history</span>
                 </div>
 
                 <div className="rps-bookshelf-stage">
@@ -3262,7 +3563,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                             void hapticSelection();
                             onOpenIntermediarySource?.(src.id);
                           }}
-                          aria-label={`Inspect ${src.title} (${src.dateDisplay}) in 3D space`}
+                          aria-label={`Read about ${src.title} (${src.dateDisplay})`}
                           title={`${src.title} · ${src.dateDisplay}`}
                         >
                           <span className="rps-spine-band is-top" aria-hidden="true" />
@@ -3341,7 +3642,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                         }}
                       >
                         <span>
-                          Inspect {isOT ? 'BHS Critical Text' : 'NA28 Critical Text'} in 3D
+                          About {isOT ? 'BHS Critical Text' : 'NA28 Critical Text'}
                         </span>
                         <ArrowRight size={11} aria-hidden="true" />
                       </button>

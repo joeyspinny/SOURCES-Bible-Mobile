@@ -1,0 +1,1731 @@
+/* ==========================================================================
+   HowToUseOverlay — 6-Slide Finite Visual Gesture Carousel (Isaiah 53:11)
+   ========================================================================== */
+
+.htu-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 82;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 18%, rgba(246, 200, 95, 0.08) 0%, transparent 65%),
+    radial-gradient(ellipse 75% 40% at 50% 80%, rgba(94, 194, 230, 0.05) 0%, transparent 70%),
+    linear-gradient(180deg, #060914 0%, #020308 100%);
+  color: #f4ece0;
+  animation: htuOverlayFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes htuOverlayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   Top Bar: Instagram-Stories 6-Segment Progress Bar + Counter + Skip
+   ========================================================================== */
+
+.htu-header {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 20px) 8px
+    calc(var(--safe-left) + 20px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(6, 9, 20, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.htu-progress-bar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+  align-items: center;
+}
+
+.htu-step-segment {
+  position: relative;
+  height: 18px;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+.htu-step-segment-fill {
+  display: block;
+  width: 100%;
+  height: 2.5px;
+  border-radius: 999px;
+  background: rgba(244, 236, 224, 0.16);
+  transition: background-color 200ms ease, height 160ms ease;
+}
+
+.htu-step-segment--visited .htu-step-segment-fill {
+  background: rgba(246, 200, 95, 0.56);
+}
+
+.htu-step-segment--active .htu-step-segment-fill {
+  height: 3px;
+  background: #f6e7c6;
+}
+
+.htu-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.htu-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.htu-step-counter {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-style: italic;
+  color: rgba(246, 200, 95, 0.9);
+  white-space: nowrap;
+}
+
+.htu-meta-sep {
+  color: rgba(244, 236, 224, 0.28);
+  font-size: 11px;
+}
+
+.htu-brand {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: rgba(244, 236, 224, 0.6);
+  white-space: nowrap;
+}
+
+.htu-skip-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(244, 236, 224, 0.84);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+}
+
+.htu-skip-btn:hover {
+  color: #ffffff;
+  border-color: rgba(246, 200, 95, 0.48);
+  background: rgba(246, 200, 95, 0.1);
+}
+
+.htu-skip-btn:active {
+  opacity: 0.7;
+}
+
+/* ==========================================================================
+   Main Story Surface
+   ========================================================================== */
+
+.htu-surface {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px calc(var(--safe-right) + 20px) 16px calc(var(--safe-left) + 20px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+.htu-slide-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  max-width: 360px;
+}
+
+.htu-gesture-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.34);
+  background: rgba(246, 200, 95, 0.09);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #f6c85f;
+}
+
+.htu-slide-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(24px, 6.4vw, 30px);
+  font-weight: 600;
+  line-height: 1.15;
+  color: #faf4e8;
+}
+
+/* ==========================================================================
+   Miniature Live Preview Stage (2.4s Finite Single-Shot Animations)
+   ========================================================================== */
+
+.htu-stage-shell {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  justify-content: center;
+}
+
+.htu-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 4.25;
+  max-height: 350px;
+  border-radius: 20px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: radial-gradient(circle at 50% 42%, #0e152e 0%, #050814 64%, #020308 100%);
+  box-shadow:
+    0 20px 54px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.htu-cosmos-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1px 1px at 14% 18%, rgba(255, 255, 255, 0.55) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 78% 15%, rgba(246, 200, 95, 0.65) 50%, transparent 100%),
+    radial-gradient(1px 1px at 32% 72%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 88% 68%, rgba(94, 194, 230, 0.55) 50%, transparent 100%),
+    radial-gradient(1px 1px at 56% 24%, rgba(255, 255, 255, 0.35) 50%, transparent 100%),
+    radial-gradient(1px 1px at 20% 48%, rgba(246, 200, 95, 0.4) 50%, transparent 100%),
+    radial-gradient(1px 1px at 66% 84%, rgba(255, 255, 255, 0.4) 50%, transparent 100%);
+}
+
+.htu-cosmos-aurora {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 48%, rgba(246, 200, 95, 0.14) 0%, transparent 62%);
+}
+
+.htu-replay-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.18);
+  background: rgba(6, 9, 20, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(244, 236, 224, 0.82);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.htu-replay-btn:hover {
+  border-color: rgba(246, 200, 95, 0.5);
+  color: #f9e4b7;
+  background: rgba(14, 20, 38, 0.9);
+}
+
+/* ==========================================================================
+   Luminous Finger-Circle Indicators
+   ========================================================================== */
+
+.htu-finger-pair,
+.htu-finger-single {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.htu-finger {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 245, 218, 0.94);
+  background: radial-gradient(
+    circle,
+    rgba(246, 200, 95, 0.42) 0%,
+    rgba(246, 200, 95, 0.14) 58%,
+    rgba(246, 200, 95, 0.02) 100%
+  );
+  box-shadow:
+    0 0 18px rgba(246, 200, 95, 0.55),
+    0 0 34px rgba(246, 200, 95, 0.24),
+    inset 0 0 8px rgba(255, 255, 255, 0.4);
+  will-change: transform, opacity;
+}
+
+.htu-finger::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: rgba(255, 250, 236, 0.95);
+  box-shadow: 0 0 8px rgba(255, 250, 236, 0.85);
+}
+
+/* ==========================================================================
+   Shared Leather Bible & Miniature Scrolls
+   ========================================================================== */
+
+.htu-leather-spine {
+  width: 14px;
+  height: 100%;
+  border-radius: 5px 2px 2px 5px;
+  background: linear-gradient(
+    180deg,
+    #4c2f1d 0%,
+    #2f1c11 22%,
+    #523320 26%,
+    #2a180e 50%,
+    #523320 54%,
+    #2c1a10 78%,
+    #462b1a 100%
+  );
+  border-right: 1px solid rgba(246, 200, 95, 0.28);
+}
+
+.htu-leather-cover {
+  flex: 1;
+  height: 100%;
+  padding: 14px 12px;
+  border-radius: 2px 8px 8px 2px;
+  border: 1px solid rgba(246, 200, 95, 0.34);
+  background:
+    radial-gradient(circle at 35% 28%, rgba(126, 80, 48, 0.32), transparent 60%),
+    linear-gradient(145deg, #3c2416 0%, #24150d 55%, #170d08 100%);
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 4px rgba(246, 200, 95, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.htu-leather-hebrew {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  color: rgba(246, 200, 95, 0.85);
+  letter-spacing: 0.04em;
+}
+
+.htu-leather-title {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f6d58b;
+}
+
+.htu-leather-sub {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(244, 236, 224, 0.62);
+}
+
+.htu-mini-scroll {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.htu-mini-scroll-rod {
+  width: 22px;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5a3a22, #9b6b3e, #5a3a22);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.htu-mini-scroll-body {
+  width: 18px;
+  height: 56px;
+  border-radius: 4px;
+  border: 1px solid rgba(246, 200, 95, 0.35);
+  background: linear-gradient(90deg, #b89f78 0%, #f1e5cf 45%, #ceb690 100%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+
+.htu-mini-scroll--sapphire .htu-mini-scroll-body {
+  border-color: rgba(94, 194, 230, 0.45);
+  background: linear-gradient(90deg, #8aa5b8 0%, #e9f2f7 48%, #a6bfd0 100%);
+}
+
+.htu-mini-scroll--indigo .htu-mini-scroll-body {
+  border-color: rgba(147, 168, 214, 0.45);
+  background: linear-gradient(90deg, #8895b4 0%, #e7ecf7 48%, #a3b0cc 100%);
+}
+
+.htu-mini-scroll-pill {
+  margin-top: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  background: rgba(5, 8, 18, 0.85);
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  color: rgba(244, 236, 224, 0.82);
+}
+
+/* ==========================================================================
+   SLIDE 1: Zoom into the Bible (Pinch Out -> 66 Scrolls Fan Across Horizon)
+   ========================================================================== */
+
+.htu-s1 {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.htu-s1-bible {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  width: 112px;
+  height: 148px;
+  animation: htuS1BibleRecede 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s1-scroll-fan {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.htu-s1-scroll-fan .htu-mini-scroll {
+  opacity: 0;
+  animation: htuS1ScrollFan 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s1-finger-a {
+  animation: htuS1FingerA 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s1-finger-b {
+  animation: htuS1FingerB 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+@keyframes htuS1BibleRecede {
+  0%,
+  22% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  64%,
+  100% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.42);
+  }
+}
+
+@keyframes htuS1ScrollFan {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translateX(0) translateY(10px) scale(0.32);
+  }
+  42% {
+    opacity: 0.85;
+  }
+  82%,
+  100% {
+    opacity: 1;
+    transform: translateX(calc(var(--slot) * 36px))
+      translateY(calc(var(--slot) * var(--slot) * 2.2px - 6px))
+      scale(calc(1 - (var(--slot) * var(--slot) * 0.025)));
+  }
+}
+
+@keyframes htuS1FingerA {
+  0% {
+    opacity: 0;
+    transform: translate(-12px, 10px) scale(0.86);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-12px, 10px) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-76px, 38px) scale(1);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translate(-80px, 40px) scale(0.92);
+  }
+}
+
+@keyframes htuS1FingerB {
+  0% {
+    opacity: 0;
+    transform: translate(12px, -10px) scale(0.86);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(12px, -10px) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(76px, -38px) scale(1);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translate(80px, -40px) scale(0.92);
+  }
+}
+
+/* ==========================================================================
+   SLIDE 2: Zoom into Isaiah (Torah Scroll Unfurls into Parchment)
+   ========================================================================== */
+
+.htu-s2 {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.htu-s2-neighbors {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.htu-neighbor-scroll {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.htu-neighbor-cap {
+  width: 24px;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5c3d24, #9f7042, #5c3d24);
+}
+
+.htu-neighbor-cyl {
+  width: 20px;
+  height: 66px;
+  border-radius: 4px;
+  border: 1px solid rgba(246, 200, 95, 0.25);
+  background: linear-gradient(90deg, #9a815e, #dfd0b4, #a98e67);
+}
+
+.htu-neighbor-tag {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: rgba(244, 236, 224, 0.6);
+}
+
+.htu-neighbor-scroll--left {
+  animation: htuS2NeighborLeft 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-neighbor-scroll--right {
+  animation: htuS2NeighborRight 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s2-isaiah-wrap {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: htuS2IsaiahGrow 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s2-nameplate {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.48);
+  background: rgba(8, 12, 24, 0.86);
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  color: #f8dfa3;
+  box-shadow: 0 0 18px rgba(246, 200, 95, 0.22);
+}
+
+.htu-s2-torah {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 22px rgba(246, 200, 95, 0.28));
+}
+
+.htu-torah-roller {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.htu-torah-knob {
+  width: 8px;
+  height: 11px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #5d381e, #ab7643, #5d381e);
+}
+
+.htu-torah-spoke {
+  width: 24px;
+  height: 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.45);
+  background: linear-gradient(90deg, #684225, #b8834f, #684225);
+}
+
+.htu-torah-shaft {
+  width: 14px;
+  height: 98px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #b89f78 0%, #efe2ca 48%, #c7ad84 100%);
+  border: 1px solid rgba(246, 200, 95, 0.35);
+}
+
+.htu-s2-parchment {
+  height: 94px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #f6eedc 0%, #eadbbf 100%);
+  border-top: 1px solid #d2be98;
+  border-bottom: 1px solid #cdb78e;
+  box-shadow: inset 8px 0 12px rgba(70, 48, 22, 0.14), inset -8px 0 12px rgba(70, 48, 22, 0.14);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 0;
+  animation: htuS2ParchmentUnfurl 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s2-parch-head {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #8e3824;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.htu-s2-parch-line {
+  display: block;
+  width: 112px;
+  height: 4px;
+  margin: 0 auto;
+  border-radius: 2px;
+  background: rgba(44, 32, 20, 0.24);
+}
+
+.htu-s2-parch-line--short {
+  width: 82px;
+}
+
+.htu-s2-parch-line--gold {
+  background: rgba(196, 128, 26, 0.56);
+}
+
+.htu-s2-finger-a {
+  animation: htuS1FingerA 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s2-finger-b {
+  animation: htuS1FingerB 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+@keyframes htuS2NeighborLeft {
+  0%,
+  18% {
+    opacity: 0.72;
+    transform: translateX(-86px) scale(0.84);
+  }
+  74%,
+  100% {
+    opacity: 0;
+    transform: translateX(-148px) scale(0.7);
+  }
+}
+
+@keyframes htuS2NeighborRight {
+  0%,
+  18% {
+    opacity: 0.72;
+    transform: translateX(86px) scale(0.84);
+  }
+  74%,
+  100% {
+    opacity: 0;
+    transform: translateX(148px) scale(0.7);
+  }
+}
+
+@keyframes htuS2IsaiahGrow {
+  0%,
+  16% {
+    transform: scale(0.92);
+  }
+  80%,
+  100% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes htuS2ParchmentUnfurl {
+  0%,
+  24% {
+    width: 0px;
+    padding-left: 0;
+    padding-right: 0;
+    opacity: 0.2;
+  }
+  82%,
+  100% {
+    width: 146px;
+    padding-left: 12px;
+    padding-right: 12px;
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   SLIDE 3: Open Isaiah 53:11 (Single Finger Glides to Verse 11 & Taps)
+   ========================================================================== */
+
+.htu-s3 {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 20px;
+}
+
+.htu-s3-scroll {
+  width: 100%;
+  max-width: 266px;
+  padding: 12px 14px 10px;
+  border-radius: 12px;
+  border: 1px solid #d9c5a2;
+  background: linear-gradient(180deg, #f6eedf 0%, #ece0c9 100%);
+  color: #1e1710;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.htu-s3-scroll-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(142, 56, 36, 0.22);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #8e3824;
+}
+
+.htu-s3-verses {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.htu-s3-verse {
+  position: relative;
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  line-height: 1.32;
+  color: rgba(30, 23, 16, 0.72);
+}
+
+.htu-s3-vnum {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  color: #8e3824;
+  padding-top: 2px;
+  flex-shrink: 0;
+}
+
+.htu-s3-verse--hero {
+  color: #1e1710;
+  animation: htuS3VerseHighlight 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s3-verse--hero em {
+  font-style: italic;
+  font-weight: 600;
+  color: #8e3824;
+}
+
+.htu-s3-tap-ripple {
+  position: absolute;
+  left: 54%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  border: 2px solid rgba(214, 150, 34, 0.9);
+  opacity: 0;
+  pointer-events: none;
+  animation: htuS3TapRipple 2.4s ease-out 0s 1 normal forwards;
+}
+
+.htu-s3-witness-bar {
+  display: flex;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(30, 23, 16, 0.1);
+  opacity: 0;
+  animation: htuS3WitnessReveal 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s3-witness-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(142, 56, 36, 0.12);
+  border: 1px solid rgba(142, 56, 36, 0.25);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: #6b2919;
+}
+
+.htu-s3-witness-chip--sapphire {
+  background: rgba(34, 96, 130, 0.1);
+  border-color: rgba(34, 96, 130, 0.24);
+  color: #1f536e;
+}
+
+.htu-s3-finger .htu-finger {
+  animation: htuS3FingerGlideTap 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+@keyframes htuS3FingerGlideTap {
+  0% {
+    opacity: 0;
+    transform: translate(54px, 78px) scale(0.9);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(48px, 66px) scale(1);
+  }
+  44% {
+    opacity: 1;
+    transform: translate(16px, 8px) scale(1);
+  }
+  52% {
+    opacity: 1;
+    transform: translate(16px, 8px) scale(0.8);
+  }
+  62% {
+    opacity: 1;
+    transform: translate(16px, 8px) scale(1);
+  }
+  84%,
+  100% {
+    opacity: 0;
+    transform: translate(16px, 8px) scale(0.92);
+  }
+}
+
+@keyframes htuS3TapRipple {
+  0%,
+  46% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  54% {
+    opacity: 0.95;
+    transform: scale(0.95);
+  }
+  74%,
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+@keyframes htuS3VerseHighlight {
+  0%,
+  48% {
+    background: transparent;
+    box-shadow: none;
+    transform: scale(1);
+  }
+  72%,
+  100% {
+    background: rgba(246, 200, 95, 0.34);
+    box-shadow: 0 2px 14px rgba(214, 150, 34, 0.25), inset 0 0 0 1px rgba(214, 150, 34, 0.48);
+    transform: scale(1.03);
+  }
+}
+
+@keyframes htuS3WitnessReveal {
+  0%,
+  56% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  82%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
+   SLIDE 4: Swipe Ancient Sources (1QIsaᵃ -> Side-by-Side w/ Leningrad + אוֹר)
+   ========================================================================== */
+
+.htu-s4 {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 18px 12px 14px;
+}
+
+.htu-s4-drawer {
+  width: 100%;
+  height: 86%;
+  border-radius: 16px;
+  border: 1px solid rgba(246, 200, 95, 0.24);
+  background: rgba(10, 14, 26, 0.92);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+  padding: 10px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.htu-s4-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.htu-s4-ref {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(244, 236, 224, 0.72);
+}
+
+.htu-s4-hebrew-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.48);
+  background: rgba(246, 200, 95, 0.14);
+  animation: htuS4WordPulse 2.4s ease 0s 1 normal forwards;
+}
+
+.htu-s4-heb {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8dfa3;
+}
+
+.htu-s4-gloss {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 10.5px;
+  color: rgba(244, 236, 224, 0.85);
+}
+
+.htu-s4-carousel-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+}
+
+.htu-s4-carousel-track {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  animation: htuS4CarouselSwipe 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s4-plate-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: #070a14;
+  overflow: hidden;
+}
+
+.htu-s4-plate-card--dss {
+  border-color: rgba(246, 200, 95, 0.36);
+}
+
+.htu-s4-plate-card--len {
+  border-color: rgba(94, 194, 230, 0.36);
+  animation: htuS4LeningradArrive 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s4-plate-img-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: #050608;
+}
+
+.htu-s4-plate-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.htu-s4-plate-highlight {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(246, 200, 95, 0.72);
+  background: rgba(12, 10, 6, 0.82);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: #f9dfa1;
+}
+
+.htu-s4-plate-highlight--len {
+  border-color: rgba(94, 194, 230, 0.65);
+  color: #bae8f8;
+}
+
+.htu-s4-plate-meta {
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: rgba(12, 16, 28, 0.96);
+}
+
+.htu-s4-plate-title {
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 600;
+  color: #f4ece0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.htu-s4-plate-date {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: rgba(246, 200, 95, 0.82);
+}
+
+.htu-s4-finger .htu-finger {
+  animation: htuS4FingerSwipeLeft 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+@keyframes htuS4CarouselSwipe {
+  0%,
+  20% {
+    transform: translateX(48px) scale(1.06);
+  }
+  74%,
+  100% {
+    transform: translateX(0px) scale(1);
+  }
+}
+
+@keyframes htuS4LeningradArrive {
+  0%,
+  20% {
+    opacity: 0.25;
+  }
+  72%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes htuS4WordPulse {
+  0%,
+  52% {
+    box-shadow: none;
+  }
+  78%,
+  100% {
+    box-shadow: 0 0 14px rgba(246, 200, 95, 0.36);
+  }
+}
+
+@keyframes htuS4FingerSwipeLeft {
+  0% {
+    opacity: 0;
+    transform: translate(78px, 16px) scale(0.9);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(78px, 16px) scale(1);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-62px, 16px) scale(1);
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: translate(-72px, 16px) scale(0.92);
+  }
+}
+
+/* ==========================================================================
+   SLIDE 5: Trace English Over Time (Scroll Up -> 500 Years of English)
+   ========================================================================== */
+
+.htu-s5 {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 18px 14px 14px;
+}
+
+.htu-s5-drawer {
+  width: 100%;
+  height: 88%;
+  border-radius: 16px;
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  background: rgba(10, 14, 26, 0.94);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.htu-s5-drawer-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.htu-s5-lex-word {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f6c85f;
+}
+
+.htu-s5-lex-def {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: rgba(244, 236, 224, 0.58);
+}
+
+.htu-s5-scroll-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.htu-s5-scroll-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: htuS5ScrollDown 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s5-insight-card {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(246, 200, 95, 0.24);
+  background: rgba(246, 200, 95, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.htu-s5-insight-kicker {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f6c85f;
+}
+
+.htu-s5-insight-body {
+  font-family: var(--font-serif);
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(244, 236, 224, 0.84);
+}
+
+.htu-s5-lineage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.htu-s5-lineage-row {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  gap: 7px;
+  align-items: start;
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.htu-s5-lineage-row--modern {
+  border-color: rgba(246, 200, 95, 0.38);
+  background: rgba(246, 200, 95, 0.09);
+}
+
+.htu-s5-year {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  color: #f6c85f;
+  padding-top: 1px;
+}
+
+.htu-s5-lineage-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.htu-s5-trans-name {
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #faf4e8;
+}
+
+.htu-s5-trans-snip {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 10px;
+  line-height: 1.25;
+  color: rgba(244, 236, 224, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.htu-s5-finger .htu-finger {
+  animation: htuS5FingerScrollUp 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+@keyframes htuS5ScrollDown {
+  0%,
+  18% {
+    transform: translateY(0px);
+  }
+  78%,
+  100% {
+    transform: translateY(-54px);
+  }
+}
+
+@keyframes htuS5FingerScrollUp {
+  0% {
+    opacity: 0;
+    transform: translate(58px, 68px) scale(0.9);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(58px, 68px) scale(1);
+  }
+  76% {
+    opacity: 1;
+    transform: translate(58px, -26px) scale(1);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translate(58px, -34px) scale(0.92);
+  }
+}
+
+/* ==========================================================================
+   SLIDE 6: Zoom Out Back Home (Stepped Pinch In ×2 -> Bible Home)
+   ========================================================================== */
+
+.htu-s6 {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.htu-s6-reader {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 190px;
+  animation: htuS6ReaderClose 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s6-scroll-sheet {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #d9c5a2;
+  background: linear-gradient(180deg, #f6eedf 0%, #eadbbf 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.htu-s6-sheet-title {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #8e3824;
+  text-align: center;
+}
+
+.htu-s6-sheet-line {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(30, 23, 16, 0.2);
+}
+
+.htu-s6-sheet-line--gold {
+  background: rgba(214, 150, 34, 0.65);
+}
+
+.htu-s6-drawer-peek {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(246, 200, 95, 0.28);
+  background: rgba(10, 14, 26, 0.92);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  text-align: center;
+  color: rgba(244, 236, 224, 0.8);
+}
+
+.htu-s6-canon {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: htuS6CanonPass 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s6-canon .htu-mini-scroll {
+  transform: translateX(calc(var(--slot) * 32px))
+    translateY(calc(var(--slot) * var(--slot) * 1.8px));
+}
+
+.htu-s6-bible {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  width: 112px;
+  height: 148px;
+  animation: htuS6BibleSettle 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s6-finger-a {
+  animation: htuS6FingerA 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+.htu-s6-finger-b {
+  animation: htuS6FingerB 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal forwards;
+}
+
+@keyframes htuS6ReaderClose {
+  0%,
+  12% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  42%,
+  100% {
+    opacity: 0;
+    transform: scale(0.45) translateY(16px);
+  }
+}
+
+@keyframes htuS6CanonPass {
+  0%,
+  22% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+  42%,
+  56% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  84%,
+  100% {
+    opacity: 0;
+    transform: scale(0.32);
+  }
+}
+
+@keyframes htuS6BibleSettle {
+  0%,
+  54% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  86%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes htuS6FingerA {
+  0% {
+    opacity: 0;
+    transform: translate(-70px, -28px) scale(0.9);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-70px, -28px) scale(1);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(-12px, -5px) scale(0.95);
+  }
+  47% {
+    opacity: 0.25;
+    transform: translate(-68px, -26px) scale(0.9);
+  }
+  54% {
+    opacity: 1;
+    transform: translate(-68px, -26px) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(-12px, -5px) scale(0.95);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: translate(-10px, -4px) scale(0.9);
+  }
+}
+
+@keyframes htuS6FingerB {
+  0% {
+    opacity: 0;
+    transform: translate(70px, 28px) scale(0.9);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(70px, 28px) scale(1);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(12px, 5px) scale(0.95);
+  }
+  47% {
+    opacity: 0.25;
+    transform: translate(68px, 26px) scale(0.9);
+  }
+  54% {
+    opacity: 1;
+    transform: translate(68px, 26px) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(12px, 5px) scale(0.95);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: translate(10px, 4px) scale(0.9);
+  }
+}
+
+/* ==========================================================================
+   Caption & Final Slide Hero Link
+   ========================================================================== */
+
+.htu-caption-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 340px;
+  text-align: center;
+}
+
+.htu-caption {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.5;
+  color: rgba(244, 236, 224, 0.88);
+}
+
+.htu-hero-jump-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  color: #7ecfeb;
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-decoration-color: rgba(126, 207, 235, 0.42);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color 150ms ease, opacity 150ms ease;
+}
+
+.htu-hero-jump-link:hover {
+  color: #bae8f8;
+}
+
+.htu-hero-jump-link:active {
+  opacity: 0.72;
+}
+
+/* ==========================================================================
+   Bottom Footer
+   ========================================================================== */
+
+.htu-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px calc(var(--safe-right) + 22px) calc(var(--safe-bottom) + 12px)
+    calc(var(--safe-left) + 22px);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(4, 6, 14, 0.94);
+}
+
+.htu-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: rgba(244, 236, 224, 0.72);
+  font-family: var(--font-serif);
+  font-size: 15px;
+  cursor: pointer;
+  transition: color 150ms ease, opacity 150ms ease;
+}
+
+.htu-nav-link:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+.htu-nav-link:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.htu-nav-link--next {
+  color: #f6c85f;
+}
+
+.htu-nav-link--next:hover:not(:disabled) {
+  color: #fae09c;
+}
+
+.htu-finish-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.56);
+  background: linear-gradient(135deg, rgba(246, 200, 95, 0.22), rgba(236, 148, 74, 0.14));
+  color: #fdf2d4;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgba(246, 200, 95, 0.18);
+  transition: border-color 150ms ease, background 150ms ease, transform 120ms ease;
+}
+
+.htu-finish-btn:hover {
+  border-color: rgba(246, 200, 95, 0.85);
+  background: linear-gradient(135deg, rgba(246, 200, 95, 0.3), rgba(236, 148, 74, 0.2));
+}
+
+.htu-finish-btn:active {
+  transform: scale(0.97);
+}
+
+/* ==========================================================================
+   Compact Landscape / Rotated Phone Refinements
+   ========================================================================== */
+
+@container app-shell (max-height: 520px) {
+  .htu-header {
+    gap: 4px;
+    padding: calc(var(--safe-top) + 6px) calc(var(--safe-right) + 18px) 6px
+      calc(var(--safe-left) + 18px);
+  }
+
+  .htu-step-segment {
+    height: 12px;
+    padding: 4px 0;
+  }
+
+  .htu-surface {
+    gap: 8px;
+    padding: 8px calc(var(--safe-right) + 18px) 8px calc(var(--safe-left) + 18px);
+  }
+
+  .htu-slide-title {
+    font-size: 21px;
+  }
+
+  .htu-stage {
+    max-height: 210px;
+    aspect-ratio: 16 / 10;
+  }
+
+  .htu-caption {
+    font-size: 14px;
+  }
+
+  .htu-footer {
+    padding: 6px calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 8px)
+      calc(var(--safe-left) + 18px);
+  }
+}

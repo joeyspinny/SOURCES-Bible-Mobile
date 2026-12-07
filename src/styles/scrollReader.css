@@ -288,6 +288,7 @@
     0 0 42px rgba(244, 236, 224, 0.24),
     0 0 88px rgba(246, 200, 95, 0.13),
     0 22px 54px rgba(0, 0, 0, 0.88);
+  transition: inset 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Symmetrical Blender-Cycles Wooden/Brass Scroll Rollers (Umbilici) */
@@ -303,6 +304,7 @@
   align-items: center;
   justify-content: space-between;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.72));
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .scroll-roller--left {
@@ -453,6 +455,22 @@
   transform: rotate(var(--roller-neg-deg, 0deg));
 }
 
+.scroll-roller--left .scroll-spiral-rot--top {
+  transform: rotate(calc(var(--roller-deg, 0deg) + var(--roller-unroll-deg, 0deg)));
+}
+
+.scroll-roller--right .scroll-spiral-rot--top {
+  transform: rotate(calc(var(--roller-deg, 0deg) - var(--roller-unroll-deg, 0deg)));
+}
+
+.scroll-roller--left .scroll-spiral-rot--bottom {
+  transform: rotate(calc(var(--roller-neg-deg, 0deg) - var(--roller-unroll-deg, 0deg)));
+}
+
+.scroll-roller--right .scroll-spiral-rot--bottom {
+  transform: rotate(calc(var(--roller-neg-deg, 0deg) + var(--roller-unroll-deg, 0deg)));
+}
+
 .scroll-finial-unfurl-spin {
   width: 100%;
   height: 100%;
@@ -598,7 +616,7 @@
   box-shadow: 0 0 24px rgba(246, 200, 95, 0.36);
 }
 
-/* Center-Outward Unfurling Animations (~650ms) */
+/* Center-Outward Unroll (~480ms ease-out) & Roll-Up (~400ms ease-in-out) Animations */
 @keyframes chiasmRollerLeft {
   0% {
     transform: translateX(calc(50cqw - 21px));
@@ -614,6 +632,18 @@
   }
   100% {
     transform: translateX(0);
+  }
+}
+
+@keyframes chiasmRollUpLeft {
+  to {
+    transform: translateX(calc(50cqw - 21px));
+  }
+}
+
+@keyframes chiasmRollUpRight {
+  to {
+    transform: translateX(calc(-50cqw + 21px));
   }
 }
 
@@ -635,6 +665,24 @@
   }
 }
 
+@keyframes chiasmCapRollUp {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(540deg);
+  }
+}
+
+@keyframes chiasmCapRollUpReverse {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(-540deg);
+  }
+}
+
 @keyframes chiasmFluteSweep {
   0% {
     background-position-x: 0px;
@@ -644,9 +692,18 @@
   }
 }
 
+@keyframes chiasmFluteSweepReverse {
+  0% {
+    background-position-x: -98px;
+  }
+  100% {
+    background-position-x: 0px;
+  }
+}
+
 @keyframes chiasmParchmentUnfurl {
   0% {
-    clip-path: inset(0 50% 0 50% round 4px);
+    clip-path: inset(0 46% 0 46% round 4px);
     opacity: 0.65;
   }
   18% {
@@ -658,17 +715,55 @@
   }
 }
 
+@keyframes chiasmParchmentRollUp {
+  0% {
+    clip-path: inset(0 0% 0 0% round 4px);
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 46% 0 46% round 4px);
+    opacity: 0.65;
+  }
+}
+
+@keyframes chiasmTextFadeIn {
+  0% {
+    opacity: 0;
+  }
+  24% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes chiasmTextFadeOut {
+  0% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 @keyframes chiasmSeamFlash {
   0% {
     opacity: 0;
     transform: scaleY(0.45);
   }
-  20% {
+  22% {
     opacity: 1;
     transform: scaleY(1);
   }
-  68% {
-    opacity: 0.85;
+  70% {
+    opacity: 0.8;
     transform: scaleY(1);
   }
   100% {
@@ -677,33 +772,94 @@
   }
 }
 
+/* Unrolling (~480ms smooth ease-out) */
 .scroll-assembly--unfurling .scroll-roller--left {
-  animation: chiasmRollerLeft 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: chiasmRollerLeft 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .scroll-assembly--unfurling .scroll-roller--right {
-  animation: chiasmRollerRight 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: chiasmRollerRight 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.scroll-assembly--unfurling .scroll-finial-unfurl-spin {
-  animation: chiasmCapSpin 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.scroll-assembly--unfurling .scroll-roller--left .scroll-finial-unfurl-spin {
+  animation: chiasmCapSpin 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.scroll-assembly--unfurling .scroll-finial-unfurl-spin--reverse {
-  animation: chiasmCapSpinReverse 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.scroll-assembly--unfurling .scroll-roller--right .scroll-finial-unfurl-spin {
+  animation: chiasmCapSpinReverse 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scroll-assembly--unfurling .scroll-roller--left .scroll-finial-unfurl-spin--reverse {
+  animation: chiasmCapSpinReverse 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scroll-assembly--unfurling .scroll-roller--right .scroll-finial-unfurl-spin--reverse {
+  animation: chiasmCapSpin 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .scroll-assembly--unfurling .scroll-finial-sheen {
-  animation: chiasmFluteSweep 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: chiasmFluteSweep 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .scroll-assembly--unfurling .scroll-parchment-window,
 .scroll-assembly--unfurling .scroll-parchment-glow {
-  animation: chiasmParchmentUnfurl 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: chiasmParchmentUnfurl 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scroll-assembly--unfurling .scroll-chapter-track-viewport,
+.scroll-assembly--unfurling .scroll-parchment-footer {
+  animation: chiasmTextFadeIn 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .scroll-assembly--unfurling .scroll-chiasm-seam {
-  animation: chiasmSeamFlash 650ms ease-out both;
+  animation: chiasmSeamFlash 480ms ease-out both;
+}
+
+/* Rolling up on exit (~400ms smooth ease-in-out) */
+.scroll-assembly--rolling .scroll-roller--left {
+  animation: chiasmRollUpLeft 400ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.scroll-assembly--rolling .scroll-roller--right {
+  animation: chiasmRollUpRight 400ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.scroll-assembly--rolling .scroll-roller--left .scroll-finial-unfurl-spin {
+  animation: chiasmCapRollUp 400ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.scroll-assembly--rolling .scroll-roller--right .scroll-finial-unfurl-spin {
+  animation: chiasmCapRollUpReverse 400ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.scroll-assembly--rolling .scroll-roller--left .scroll-finial-unfurl-spin--reverse {
+  animation: chiasmCapRollUpReverse 400ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.scroll-assembly--rolling .scroll-roller--right .scroll-finial-unfurl-spin--reverse {
+  animation: chiasmCapRollUp 400ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.scroll-assembly--rolling .scroll-finial-sheen {
+  animation: chiasmFluteSweepReverse 400ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.scroll-assembly--rolling .scroll-parchment-window,
+.scroll-assembly--rolling .scroll-parchment-glow {
+  animation: chiasmParchmentRollUp 400ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.scroll-assembly--rolling .scroll-chapter-track-viewport,
+.scroll-assembly--rolling .scroll-parchment-footer {
+  animation: chiasmTextFadeOut 400ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.floating-scroll-stage[data-scroll-anim='rolling'] .scroll-top-bar,
+.floating-scroll-stage[data-scroll-anim='rolling'] .scroll-dock-wrap,
+.floating-scroll-stage[data-scroll-anim='rolling'] .verse-tendrils-svg {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms ease;
 }
 
 /* Fallback if container units aren't supported */
@@ -722,6 +878,16 @@
     }
     100% {
       right: 0;
+    }
+  }
+  @keyframes chiasmRollUpLeft {
+    to {
+      left: calc(50% - 21px);
+    }
+  }
+  @keyframes chiasmRollUpRight {
+    to {
+      right: calc(50% - 21px);
     }
   }
 }
@@ -879,7 +1045,13 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease, transform 120ms ease;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease,
+    transform 120ms ease,
+    left 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    right 300ms cubic-bezier(0.22, 1, 0.36, 1);
   opacity: 0.72;
 }
 
@@ -1154,6 +1326,31 @@
   animation: verseJumpPulse 1.3s ease-out;
 }
 
+@keyframes verseZoomFocusPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(246, 200, 95, 0.85), 0 4px 20px rgba(246, 200, 95, 0.35);
+    background-color: rgba(246, 200, 95, 0.38);
+    border-color: rgba(212, 148, 36, 0.85);
+  }
+  55% {
+    box-shadow: 0 0 0 10px rgba(246, 200, 95, 0.12), 0 4px 24px rgba(246, 200, 95, 0.44);
+    background-color: rgba(246, 200, 95, 0.28);
+    border-color: rgba(246, 200, 95, 0.78);
+  }
+  100% {
+    box-shadow: 0 0 0 2px rgba(246, 200, 95, 0.24), 0 2px 16px rgba(212, 152, 48, 0.26);
+    background-color: rgba(246, 200, 95, 0.24);
+    border-color: rgba(186, 128, 36, 0.62);
+  }
+}
+
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-verse-block--active,
+.scroll-verse-block--focus {
+  border-color: rgba(212, 148, 36, 0.72);
+  box-shadow: 0 0 0 2px rgba(246, 200, 95, 0.28), 0 4px 20px rgba(212, 152, 48, 0.28);
+  animation: verseZoomFocusPulse 1.35s ease-in-out infinite;
+}
+
 .scroll-verse-num {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1373,39 +1570,6 @@
   animation: dockChevronBob 2s ease-in-out infinite;
 }
 
-/* ---------- Immersive Full-Screen Reading Takeover While Scrolling ---------- */
-.scroll-reader-shell.is-immersive-reading .scroll-top-bar {
-  transform: translateY(-110%);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.scroll-reader-shell.is-immersive-reading .scroll-dock-wrap {
-  transform: translateY(115%);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.scroll-reader-shell.is-immersive-reading .verse-tendrils-svg {
-  opacity: 0;
-  transform: translateY(32px);
-}
-
-.scroll-reader-shell.is-immersive-reading .scroll-stage-center {
-  padding: calc(var(--safe-top) + 4px) 0 calc(var(--safe-bottom) + 4px);
-}
-
-.scroll-reader-shell.is-immersive-reading .scroll-assembly {
-  max-width: 100%;
-  height: 100%;
-  max-height: 100%;
-}
-
-.scroll-reader-shell.is-immersive-reading .scroll-parchment-window {
-  width: calc(100% - 24px);
-  margin: 0 12px;
-}
-
 /* ---------- Reduced Motion Safety ---------- */
 @media (prefers-reduced-motion: reduce) {
   .scroll-assembly--unfurling .scroll-roller--left,
@@ -1415,11 +1579,23 @@
   .scroll-assembly--unfurling .scroll-finial-sheen,
   .scroll-assembly--unfurling .scroll-parchment-window,
   .scroll-assembly--unfurling .scroll-parchment-glow,
+  .scroll-assembly--unfurling .scroll-chapter-track-viewport,
+  .scroll-assembly--unfurling .scroll-parchment-footer,
   .scroll-assembly--unfurling .scroll-chiasm-seam,
+  .scroll-assembly--rolling .scroll-roller--left,
+  .scroll-assembly--rolling .scroll-roller--right,
+  .scroll-assembly--rolling .scroll-finial-unfurl-spin,
+  .scroll-assembly--rolling .scroll-finial-unfurl-spin--reverse,
+  .scroll-assembly--rolling .scroll-finial-sheen,
+  .scroll-assembly--rolling .scroll-parchment-window,
+  .scroll-assembly--rolling .scroll-parchment-glow,
+  .scroll-assembly--rolling .scroll-chapter-track-viewport,
+  .scroll-assembly--rolling .scroll-parchment-footer,
   .tendril-flow-pulse,
   .tendril-origin-halo,
   .scroll-dock-chevron,
-  .scroll-verse-block--pulse {
+  .scroll-verse-block--pulse,
+  .scroll-verse-block--focus {
     animation: none !important;
   }
 
@@ -1427,7 +1603,9 @@
   .scroll-dock-wrap,
   .scroll-stage-center,
   .scroll-assembly,
+  .scroll-roller,
   .scroll-parchment-window,
+  .scroll-parchment-glow,
   .verse-tendrils-svg {
     transition: none !important;
   }
@@ -1498,4 +1676,73 @@
   }
 }
 
+/* ---------- Continuous Reading Mode Zoom Ladder ('expanded' & 'verse-focus') ---------- */
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-top-bar,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-top-bar {
+  transform: translateY(-108%);
+  opacity: 0;
+  pointer-events: none;
+}
 
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-dock-wrap,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-dock-wrap {
+  transform: translateY(115%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.floating-scroll-stage[data-scroll-zoom='expanded'] .verse-tendrils-svg,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .verse-tendrils-svg {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-stage-center,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-stage-center {
+  padding: calc(var(--safe-top) + 4px) 0 calc(var(--safe-bottom) + 4px);
+}
+
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-assembly,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-assembly {
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+
+/* Push left & right Blender Cycles rollers to screen edges (~7px curled parchment peek) */
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-roller--left,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-roller--left {
+  transform: translateX(-31px);
+}
+
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-roller--right,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-roller--right {
+  transform: translateX(31px);
+}
+
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-parchment-window,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-parchment-window {
+  width: calc(100% - 14px);
+  margin: 0 7px;
+  border-radius: 0;
+}
+
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-parchment-glow,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-parchment-glow {
+  inset: 4px 7px;
+}
+
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-edge-arrow--left,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-edge-arrow--left {
+  left: 6px;
+}
+
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-edge-arrow--right,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-edge-arrow--right {
+  right: 6px;
+}
+
+.floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-chapter-inner,
+.floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-chapter-inner {
+  padding: 18px 22px 18px;
+}

@@ -211,10 +211,6 @@ export function IntermediarySourceView({
 
       {/* Expandable Editorial Panel (Starts at split view, glides up to full screen on scroll/tap/swipe) */}
       <div className="isv-bottom-cluster">
-        <div className="isv-orbit-hint" aria-hidden="true">
-          Drag 3D book to inspect
-        </div>
-
         <section
           className={`isv-panel${isExpanded ? ' is-expanded' : ''}`}
           data-testid="isv-panel"
@@ -248,12 +244,12 @@ export function IntermediarySourceView({
                 {isExpanded ? (
                   <>
                     <ChevronDown size={13} aria-hidden="true" />
-                    <span>Show 3D Book</span>
+                    <span>Collapse</span>
                   </>
                 ) : (
                   <>
                     <ChevronUp size={13} aria-hidden="true" />
-                    <span>Full Screen</span>
+                    <span>Expand</span>
                   </>
                 )}
               </button>
@@ -344,14 +340,13 @@ export function IntermediarySourceView({
           {onSelectSiblingSource && (
             <footer className="isv-shelf-footer">
               <div className="isv-shelf-label">
-                <span>Foundation Shelf ({INTERMEDIARY_SOURCES.length} Sources)</span>
-                <span>Jump in 3D space</span>
+                <span>{INTERMEDIARY_SOURCES.length} Key Sources</span>
               </div>
               <div
                 className="isv-shelf-strip no-scrollbar"
                 data-testid="isv-shelf-strip"
                 role="navigation"
-                aria-label="Jump to neighboring intermediary source books"
+                aria-label="Browse neighboring key sources"
               >
                 {INTERMEDIARY_SOURCES.map((item) => {
                   const isActive = item.id === source.id;

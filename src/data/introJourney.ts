@@ -111,7 +111,7 @@ export const JOURNEY_ARCS: JourneyArcMeta[] = [
     number: 3,
     label: '3. From Ink to Today',
     shortLabel: 'Ink to Today',
-    stepRange: [8, 10],
+    stepRange: [8, 9],
   },
 ];
 
@@ -346,7 +346,7 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     codexJumps: [
       {
         sourceId: 'dead-sea-scrolls',
-        label: 'Inspect Dead Sea Scrolls in 3D',
+        label: 'About the Dead Sea Scrolls',
         dateDisplay: '250 BCE–68 CE',
       },
     ],
@@ -404,7 +404,7 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     codexJumps: [
       {
         sourceId: 'septuagint-lxx',
-        label: 'Inspect The Septuagint (LXX) in 3D',
+        label: 'About the Septuagint (LXX)',
         dateDisplay: '3rd–1st c. BCE',
       },
     ],
@@ -462,12 +462,12 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     codexJumps: [
       {
         sourceId: 'codex-sinaiticus',
-        label: 'Inspect Codex Sinaiticus in 3D',
+        label: 'Read about Codex Sinaiticus',
         dateDisplay: 'c. 350 CE',
       },
       {
         sourceId: 'codex-vaticanus',
-        label: 'Inspect Codex Vaticanus in 3D',
+        label: 'Read about Codex Vaticanus',
         dateDisplay: 'c. 325–350 CE',
       },
     ],
@@ -516,12 +516,12 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     codexJumps: [
       {
         sourceId: 'aleppo-codex',
-        label: 'Inspect Aleppo Codex in 3D',
+        label: 'About the Aleppo Codex',
         dateDisplay: 'c. 930 CE',
       },
       {
         sourceId: 'leningrad-codex',
-        label: 'Inspect Leningrad Codex in 3D',
+        label: 'About the Leningrad Codex',
         dateDisplay: '1008 CE',
       },
     ],
@@ -629,41 +629,9 @@ export const INTRO_JOURNEY_STEPS: IntroJourneyStep[] = [
     codexJumps: [
       {
         sourceId: 'english-lineage',
-        label: 'Inspect English Translation Lineage in 3D',
+        label: 'About the English Translation Lineage',
         dateDisplay: '1526–Present',
       },
     ],
-  },
-  {
-    id: 'trace-any-verse',
-    stepNumber: 10,
-    arc: 'today',
-    arcLabel: '3. From Ink to Today',
-    eraBadge: 'Interactive Launchpad',
-    title: 'Trace Any Verse Yourself',
-    subtitle: 'Three quiet moves to inspect real two-thousand-year-old ink',
-    essayParagraphs: [
-      'You now hold the full map—from silver amulets in Iron Age Jerusalem and clay jars above the Dead Sea to monumental fourth-century codices and modern critical editions.',
-      'Pinch into the 3D Bible to fan out all sixty-six sculpted scrolls, swipe across the canon, and tap any book to unroll it. On any verse, open “View Sources” to examine its ancient scroll or codex plate—or begin right here with two living witnesses below.',
-    ],
-    takeaway:
-      'Every verse carries a verifiable two-thousand-year trail—ready to be traced word by word.',
-    verseJumps: [
-      {
-        bookId: 'isaiah',
-        chapter: 53,
-        verse: 11,
-        label: 'Trace Isaiah 53:11 on the Dead Sea Scrolls',
-        sublabel: 'Great Isaiah Scroll (1QIsaᵃ · Col. 44 · c. 125 BCE)',
-      },
-      {
-        bookId: 'john',
-        chapter: 1,
-        verse: 1,
-        label: 'Trace John 1:1 on Papyrus 66',
-        sublabel: 'Bodmer II Gospel Codex (𝔓66 · c. 200 CE)',
-      },
-    ],
-    showExploreAllCta: true,
   },
 ];

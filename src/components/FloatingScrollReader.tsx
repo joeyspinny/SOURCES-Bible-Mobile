@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, MouseEvent, PointerEvent, TouchEvent as ReactTouchEvent, WheelEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, PointerEvent, WheelEvent } from 'react';
 import {
   ArrowLeft,
   ChevronDown,
@@ -18,11 +18,17 @@ import { assetUrl } from '../utils/assetUrl';
 import { VerseTendrilsOverlay } from './VerseTendrilsOverlay';
 import '../styles/scrollReader.css';
 
+export type ScrollZoomMode = 'framed' | 'expanded';
+export type ScrollZoomState = 'framed' | 'expanded' | 'verse-focus';
+export type ScrollAnimState = 'unrolling' | 'open' | 'rolling';
+
 export interface FloatingScrollReaderProps {
   book: BookAnalysis;
   chapter: number;
   activeVerse: number;
   openedAtCenter?: boolean;
+  zoomMode?: ScrollZoomMode;
+  onZoomModeChange?: (mode: ScrollZoomMode) => void;
   translationId: string;
   manuscripts: Manuscript[];
   manuscriptsById: Map<string, Manuscript>;
@@ -306,6 +312,8 @@ export function FloatingScrollReader({
   book,
   chapter,
   activeVerse,
+  zoomMode: zoomModeProp,
+  onZoomModeChange,
   translationId,
   manuscripts,
   manuscriptsById,
@@ -329,13 +337,50 @@ export function FloatingScrollReader({
   const verseElementsRef = useRef<Map<string, HTMLElement>>(new Map());
   const parchmentFilterId = useId().replace(/:/g, '');
 
-  const [isUnfurling, setIsUnfurling] = useState(true);
+  const [scrollAnim, setScrollAnim] = useState<ScrollAnimState>('unrolling');
   const [chapterPickerOpen, setChapterPickerOpen] = useState(false);
   const [pinchScale, setPinchScale] = useState(1);
-  const [isImmersiveReading, setIsImmersiveReading] = useState(false);
+  const [internalZoomMode, setInternalZoomMode] = useState<ScrollZoomMode>('framed');
+  const [isVerseFocus, setIsVerseFocus] = useState(false);
+  const [focusVerseNum, setFocusVerseNum] = useState<number | null>(null);
   const [activeVerseEl, setActiveVerseEl] = useState<HTMLElement | null>(null);
   const [pulsingVerse, setPulsingVerse] = useState<number | null>(null);
   const [dockDragY, setDockDragY] = useState(0);
+
+  const resolvedZoomMode: ScrollZoomMode = zoomModeProp ?? internalZoomMode;
+  const effectiveScrollZoom: ScrollZoomState =
+    resolvedZoomMode === 'expanded' && isVerseFocus ? 'verse-focus' : resolvedZoomMode;
+
+  const zoomStateRef = useRef<{
+    mode: ScrollZoomMode;
+    verseFocus: boolean;
+    focusVerse: number | null;
+  }>({
+    mode: resolvedZoomMode,
+    verseFocus: isVerseFocus,
+    focusVerse: focusVerseNum,
+  });
+
+  useEffect(() => {
+    zoomStateRef.current.mode = resolvedZoomMode;
+    zoomStateRef.current.verseFocus = resolvedZoomMode === 'expanded' && isVerseFocus;
+    zoomStateRef.current.focusVerse = focusVerseNum;
+    if (resolvedZoomMode === 'framed' && isVerseFocus) {
+      setIsVerseFocus(false);
+      setFocusVerseNum(null);
+    }
+  }, [focusVerseNum, isVerseFocus, resolvedZoomMode]);
+
+  const applyZoomMode = useCallback(
+    (nextMode: ScrollZoomMode) => {
+      zoomStateRef.current.mode = nextMode;
+      if (zoomModeProp === undefined) {
+        setInternalZoomMode(nextMode);
+      }
+      onZoomModeChange?.(nextMode);
+    },
+    [onZoomModeChange, zoomModeProp],
+  );
 
   const handleBackToScrolls = useCallback(() => {
     (onBackToScrolls ?? onBackToExploded)();
@@ -348,54 +393,36 @@ export function FloatingScrollReader({
     [onOpenProvenance, onSwipeUpProvenance],
   );
 
-  const immersiveExitTimerRef = useRef<number>(0);
-  const isFingerDownRef = useRef<boolean>(false);
-  const touchTrackRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    startScrollTop: number;
-  }>({ active: false, startX: 0, startY: 0, startScrollTop: 0 });
   const lastTapRef = useRef<{ verse: number; time: number }>({ verse: 0, time: 0 });
   const lastProvenanceOpenAtRef = useRef<number>(0);
 
-  const clearImmersiveExitTimer = useCallback(() => {
-    if (immersiveExitTimerRef.current) {
-      window.clearTimeout(immersiveExitTimerRef.current);
-      immersiveExitTimerRef.current = 0;
-    }
-  }, []);
-
-  const enterImmersiveReading = useCallback(() => {
-    clearImmersiveExitTimer();
-    setChapterPickerOpen(false);
-    setIsImmersiveReading(true);
-  }, [clearImmersiveExitTimer]);
-
-  const scheduleExitImmersiveReading = useCallback(
-    (delayMs = 160) => {
-      clearImmersiveExitTimer();
-      immersiveExitTimerRef.current = window.setTimeout(() => {
-        immersiveExitTimerRef.current = 0;
-        if (!isFingerDownRef.current && activePointersRef.current.size === 0) {
-          setIsImmersiveReading(false);
-        }
-      }, delayMs);
-    },
-    [clearImmersiveExitTimer],
-  );
+  const isRollingOutRef = useRef<boolean>(false);
+  const scrollAnimTimerRef = useRef<number>(0);
+  const scrollAnimRafRef = useRef<number>(0);
 
   const activePointersRef = useRef<Set<number>>(new Set());
   const pinchRef = useRef<{
     active: boolean;
+    hadPinchInGesture: boolean;
     startDist: number;
-    triggered: boolean;
+    focalX: number;
+    focalY: number;
+    detentUntil: number;
+    focusedVerse: number | null;
+    rolledOut: boolean;
+    openedProvenance: boolean;
     wheelAccum: number;
     wheelResetTimer: number;
   }>({
     active: false,
+    hadPinchInGesture: false,
     startDist: 0,
-    triggered: false,
+    focalX: 0,
+    focalY: 0,
+    detentUntil: 0,
+    focusedVerse: null,
+    rolledOut: false,
+    openedProvenance: false,
     wheelAccum: 0,
     wheelResetTimer: 0,
   });
@@ -491,26 +518,121 @@ export function FloatingScrollReader({
     activeTranslation,
   } = useBookText(book.id, translationId, chapter, book.name);
 
-  // Center-outward chiasm scroll unfurl whenever book.id mounts or changes
+  const cancelScrollAnimTimers = useCallback(() => {
+    if (scrollAnimTimerRef.current) {
+      window.clearTimeout(scrollAnimTimerRef.current);
+      scrollAnimTimerRef.current = 0;
+    }
+    if (scrollAnimRafRef.current) {
+      cancelAnimationFrame(scrollAnimRafRef.current);
+      scrollAnimRafRef.current = 0;
+    }
+  }, []);
+
+  const runUnrollRollerSpin = useCallback(
+    (direction: 'unroll' | 'rollup', durationMs: number) => {
+      if (scrollAnimRafRef.current) {
+        cancelAnimationFrame(scrollAnimRafRef.current);
+        scrollAnimRafRef.current = 0;
+      }
+      const stage = stageRef.current;
+      if (!stage) return;
+
+      const vpW = trackViewportRef.current?.clientWidth || 340;
+      const basePos = rollerPhysicsRef.current.visualChapterPos;
+      const baseScrollPx = basePos * vpW;
+      const baseRollerDeg = baseScrollPx * 0.85;
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        const rawT = Math.min(1, Math.max(0, (now - startTime) / Math.max(1, durationMs)));
+        const eased =
+          direction === 'unroll'
+            ? 1 - Math.pow(1 - rawT, 3)
+            : rawT < 0.5
+              ? 2 * rawT * rawT
+              : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+
+        const spinOffset = direction === 'unroll' ? (1 - eased) * -420 : eased * 420;
+        const counterOffset = direction === 'unroll' ? (1 - eased) * -540 : eased * 540;
+        const fluteShift =
+          -baseScrollPx * 0.45 + (direction === 'unroll' ? (1 - eased) * 86 : -eased * 86);
+
+        stage.style.setProperty('--roller-deg', `${(baseRollerDeg + spinOffset).toFixed(2)}deg`);
+        stage.style.setProperty(
+          '--roller-neg-deg',
+          `${(-(baseRollerDeg + spinOffset)).toFixed(2)}deg`,
+        );
+        stage.style.setProperty('--roller-unroll-deg', `${counterOffset.toFixed(2)}deg`);
+        stage.style.setProperty('--roller-flute-shift', `${fluteShift.toFixed(2)}px`);
+
+        if (rawT < 1) {
+          scrollAnimRafRef.current = requestAnimationFrame(step);
+        } else {
+          scrollAnimRafRef.current = 0;
+          if (direction === 'unroll') {
+            stage.style.setProperty('--roller-deg', `${baseRollerDeg.toFixed(2)}deg`);
+            stage.style.setProperty('--roller-neg-deg', `${(-baseRollerDeg).toFixed(2)}deg`);
+            stage.style.setProperty('--roller-unroll-deg', '0deg');
+            stage.style.setProperty(
+              '--roller-flute-shift',
+              `${(-baseScrollPx * 0.45).toFixed(2)}px`,
+            );
+          }
+        }
+      };
+
+      scrollAnimRafRef.current = requestAnimationFrame(step);
+    },
+    [],
+  );
+
+  const isControlledZoomRef = useRef<boolean>(zoomModeProp !== undefined);
+  isControlledZoomRef.current = zoomModeProp !== undefined;
+
+  // Center-outward chiasm scroll unroll (~480ms smooth ease-out) whenever book.id mounts or changes
   useEffect(() => {
-    setIsUnfurling(true);
+    cancelScrollAnimTimers();
+    isRollingOutRef.current = false;
+    setScrollAnim('unrolling');
     setChapterPickerOpen(false);
     setPinchScale(1);
-    setIsImmersiveReading(false);
-    isFingerDownRef.current = false;
-    touchTrackRef.current.active = false;
-    clearImmersiveExitTimer();
+    setIsVerseFocus(false);
+    setFocusVerseNum(null);
+    zoomStateRef.current.verseFocus = false;
+    zoomStateRef.current.focusVerse = null;
+    if (!isControlledZoomRef.current) {
+      zoomStateRef.current.mode = 'framed';
+      setInternalZoomMode('framed');
+    }
     pinchRef.current.active = false;
-    pinchRef.current.triggered = false;
+    pinchRef.current.hadPinchInGesture = false;
+    pinchRef.current.detentUntil = 0;
+    pinchRef.current.focusedVerse = null;
+    pinchRef.current.rolledOut = false;
+    pinchRef.current.openedProvenance = false;
     pinchRef.current.wheelAccum = 0;
-    const timer = window.setTimeout(() => {
-      setIsUnfurling(false);
-    }, 680);
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const unrollDurationMs = prefersReducedMotion ? 40 : 480;
+
+    if (!prefersReducedMotion) {
+      runUnrollRollerSpin('unroll', unrollDurationMs);
+    }
+
+    scrollAnimTimerRef.current = window.setTimeout(() => {
+      scrollAnimTimerRef.current = 0;
+      if (!isRollingOutRef.current) {
+        setScrollAnim('open');
+      }
+    }, unrollDurationMs);
+
     return () => {
-      window.clearTimeout(timer);
-      clearImmersiveExitTimer();
+      cancelScrollAnimTimers();
     };
-  }, [book.id, clearImmersiveExitTimer]);
+  }, [book.id, cancelScrollAnimTimers, runUnrollRollerSpin]);
 
   // Close chapter picker when clicking outside or pressing Escape, and scroll active chapter into view when opened
   useEffect(() => {
@@ -841,13 +963,23 @@ export function FloatingScrollReader({
     return () => ro.disconnect();
   }, [applyRollerCssVars, applyTrackTransform, hasChapterContent]);
 
-  // Cleanup animation frames on unmount
+  // Cleanup animation frames & timers on unmount
   useEffect(() => {
     return () => {
       cancelSlideAnim();
       stopRollerAnimation();
+      cancelScrollAnimTimers();
     };
-  }, [cancelSlideAnim, stopRollerAnimation]);
+  }, [cancelScrollAnimTimers, cancelSlideAnim, stopRollerAnimation]);
+
+  // Clear transient verse-focus highlight when chapter changes
+  useEffect(() => {
+    setIsVerseFocus(false);
+    setFocusVerseNum(null);
+    zoomStateRef.current.verseFocus = false;
+    zoomStateRef.current.focusVerse = null;
+    pinchRef.current.focusedVerse = null;
+  }, [chapter]);
 
   // Detect external chapter/verse changes (e.g. WordSearch jump vs user verse click)
   useEffect(() => {
@@ -922,7 +1054,7 @@ export function FloatingScrollReader({
     notifyTendrilsMove,
   ]);
 
-  // Keyboard ArrowLeft / ArrowRight navigation between chapters
+  // Keyboard ArrowLeft / ArrowRight navigation between chapters, and Escape from expanded mode
   useEffect(() => {
     const handleKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -936,6 +1068,16 @@ export function FloatingScrollReader({
       ) {
         return;
       }
+      if (e.key === 'Escape' && !chapterPickerOpen && zoomStateRef.current.mode === 'expanded') {
+        e.preventDefault();
+        void hapticLight();
+        setIsVerseFocus(false);
+        setFocusVerseNum(null);
+        zoomStateRef.current.verseFocus = false;
+        zoomStateRef.current.focusVerse = null;
+        applyZoomMode('framed');
+        return;
+      }
       if (e.key === 'ArrowLeft' && chapter > 1) {
         e.preventDefault();
         animateSlideTo(-1, 250);
@@ -946,7 +1088,7 @@ export function FloatingScrollReader({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [animateSlideTo, chapter, totalChapters]);
+  }, [animateSlideTo, applyZoomMode, chapter, chapterPickerOpen, totalChapters]);
 
   const cancelHorizontalSwipe = useCallback(() => {
     const s = swipeRef.current;
@@ -966,108 +1108,329 @@ export function FloatingScrollReader({
     }
   }, [applyRollerCssVars, applyTrackTransform, cancelSlideAnim, chapter, notifyTendrilsMove]);
 
-  // Two-finger pinch-in & trackpad Ctrl+wheel zoom-out from Reading Mode back to the 66 scrolls
+  const triggerRollUpExit = useCallback(() => {
+    if (isRollingOutRef.current) return;
+    isRollingOutRef.current = true;
+
+    cancelScrollAnimTimers();
+    cancelHorizontalSwipe();
+    stopRollerAnimation();
+    setChapterPickerOpen(false);
+    setPinchScale(1);
+    setIsVerseFocus(false);
+    setFocusVerseNum(null);
+    zoomStateRef.current.verseFocus = false;
+    zoomStateRef.current.focusVerse = null;
+    setScrollAnim('rolling');
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const rollDurationMs = prefersReducedMotion ? 50 : 400;
+
+    if (!prefersReducedMotion) {
+      runUnrollRollerSpin('rollup', rollDurationMs);
+    }
+
+    scrollAnimTimerRef.current = window.setTimeout(() => {
+      scrollAnimTimerRef.current = 0;
+      handleBackToScrolls();
+    }, rollDurationMs);
+  }, [
+    cancelHorizontalSwipe,
+    cancelScrollAnimTimers,
+    handleBackToScrolls,
+    runUnrollRollerSpin,
+    stopRollerAnimation,
+  ]);
+
+  const findClosestVerseToY = useCallback(
+    (focalY: number): number | null => {
+      const colEl = activeColumnRef.current;
+      if (!colEl) {
+        return activeChapterVerses[0]?.verse ?? effectiveActiveVerse ?? null;
+      }
+      const verseEls = Array.from(colEl.querySelectorAll<HTMLElement>('[data-verse-num]'));
+      if (verseEls.length === 0) {
+        return activeChapterVerses[0]?.verse ?? effectiveActiveVerse ?? null;
+      }
+
+      const colRect = colEl.getBoundingClientRect();
+      let bestVerse: number | null = null;
+      let bestDist = Infinity;
+
+      for (const el of verseEls) {
+        const num = Number(el.getAttribute('data-verse-num'));
+        if (!Number.isFinite(num) || num <= 0) continue;
+        const rect = el.getBoundingClientRect();
+        const centerY = rect.top + rect.height * 0.5;
+        let dist = Math.abs(centerY - focalY);
+        if (focalY >= rect.top && focalY <= rect.bottom) {
+          dist *= 0.15;
+        }
+        if (rect.bottom < colRect.top || rect.top > colRect.bottom) {
+          dist += 1000;
+        }
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestVerse = num;
+        }
+      }
+
+      return bestVerse ?? activeChapterVerses[0]?.verse ?? effectiveActiveVerse ?? null;
+    },
+    [activeChapterVerses, effectiveActiveVerse],
+  );
+
+  const stepZoomIn = useCallback(
+    (focalY: number): boolean => {
+      if (isRollingOutRef.current) return false;
+      const cur = zoomStateRef.current;
+
+      // Step A: framed -> expanded
+      if (cur.mode === 'framed') {
+        setChapterPickerOpen(false);
+        setIsVerseFocus(false);
+        setFocusVerseNum(null);
+        cur.verseFocus = false;
+        cur.focusVerse = null;
+        pinchRef.current.focusedVerse = null;
+        applyZoomMode('expanded');
+        void hapticLight();
+        return true;
+      }
+
+      // Step B: expanded -> verse-focus (select verse closest to focalY + golden pulse)
+      if (!cur.verseFocus) {
+        const targetVerse = findClosestVerseToY(focalY) ?? effectiveActiveVerse;
+        internalVerseSelectRef.current = targetVerse;
+        onSelectVerse(targetVerse);
+        setIsVerseFocus(true);
+        setFocusVerseNum(targetVerse);
+        setPulsingVerse(targetVerse);
+        cur.verseFocus = true;
+        cur.focusVerse = targetVerse;
+        pinchRef.current.focusedVerse = targetVerse;
+        void hapticSelection();
+        return true;
+      }
+
+      // Step C: verse-focus -> Open ReverseProvenanceSheet on that exact closest verse,
+      // keeping zoomMode = 'expanded' underneath
+      const targetVerse =
+        pinchRef.current.focusedVerse ??
+        cur.focusVerse ??
+        findClosestVerseToY(focalY) ??
+        effectiveActiveVerse;
+      setIsVerseFocus(false);
+      setFocusVerseNum(null);
+      cur.verseFocus = false;
+      cur.focusVerse = null;
+      pinchRef.current.focusedVerse = null;
+      pinchRef.current.openedProvenance = true;
+      void hapticLight();
+      openProvenance(targetVerse);
+      return true;
+    },
+    [applyZoomMode, effectiveActiveVerse, findClosestVerseToY, onSelectVerse, openProvenance],
+  );
+
+  const stepZoomOut = useCallback((): boolean => {
+    if (isRollingOutRef.current) return false;
+    const cur = zoomStateRef.current;
+
+    // From expanded / verse-focus -> framed
+    if (cur.mode === 'expanded') {
+      setIsVerseFocus(false);
+      setFocusVerseNum(null);
+      cur.verseFocus = false;
+      cur.focusVerse = null;
+      pinchRef.current.focusedVerse = null;
+      applyZoomMode('framed');
+      void hapticLight();
+      return true;
+    }
+
+    // From framed -> Roll-Up -> Stage 1 ('exploded')
+    pinchRef.current.rolledOut = true;
+    void hapticLight();
+    triggerRollUpExit();
+    return true;
+  }, [applyZoomMode, triggerRollUpExit]);
+
+  // Two-finger pinch & trackpad Ctrl+wheel continuous zoom ladder
   useEffect(() => {
     const stageEl = stageRef.current;
     if (!stageEl) return;
 
-    const getTouchDist = (t1: Touch, t2: Touch) =>
-      Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+    const getTouchMetrics = (t1: Touch, t2: Touch) => ({
+      dist: Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY),
+      focalX: (t1.clientX + t2.clientX) * 0.5,
+      focalY: (t1.clientY + t2.clientY) * 0.5,
+    });
 
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length >= 2) {
+        if (isRollingOutRef.current) return;
         cancelHorizontalSwipe();
-        touchTrackRef.current.active = false;
-        clearImmersiveExitTimer();
-        setIsImmersiveReading(false);
-        const dist = getTouchDist(e.touches[0], e.touches[1]);
-        pinchRef.current.active = dist > 8;
-        pinchRef.current.startDist = dist;
-        pinchRef.current.triggered = false;
+        suppressClickUntilRef.current = performance.now() + 500;
+        const { dist, focalX, focalY } = getTouchMetrics(e.touches[0], e.touches[1]);
+        const p = pinchRef.current;
+        p.active = dist > 8;
+        p.hadPinchInGesture = true;
+        p.startDist = dist;
+        p.focalX = focalX;
+        p.focalY = focalY;
+        p.rolledOut = false;
+        p.openedProvenance = false;
       }
     };
 
     const handleTouchMove = (e: TouchEvent) => {
       if (e.touches.length < 2) return;
       cancelHorizontalSwipe();
+      suppressClickUntilRef.current = performance.now() + 500;
+      if (isRollingOutRef.current) return;
 
-      const dist = getTouchDist(e.touches[0], e.touches[1]);
+      if (e.cancelable) e.preventDefault();
+
+      const { dist, focalX, focalY } = getTouchMetrics(e.touches[0], e.touches[1]);
       const p = pinchRef.current;
+      p.focalX = focalX;
+      p.focalY = focalY;
+
       if (!p.active) {
         if (dist > 8) {
           p.active = true;
+          p.hadPinchInGesture = true;
           p.startDist = dist;
-          p.triggered = false;
+          p.rolledOut = false;
+          p.openedProvenance = false;
         }
         return;
       }
-      if (p.triggered) return;
 
-      const ratio = dist / Math.max(1, p.startDist);
-      if (ratio < 0.96) {
-        if (e.cancelable) e.preventDefault();
-        const clampedScale = Math.max(0.72, Math.min(1.0, ratio));
-        setPinchScale(clampedScale);
-      } else {
+      if (p.rolledOut || p.openedProvenance) return;
+
+      const now = performance.now();
+      if (now < p.detentUntil) {
+        // Reset startDist continuously during the ~380ms step detent so one quick pinch steps one level cleanly
+        p.startDist = dist;
         setPinchScale(1);
+        return;
       }
 
-      if (ratio < 0.78) {
-        p.triggered = true;
-        p.active = false;
-        void hapticLight();
-        handleBackToScrolls();
+      const ratio = dist / Math.max(1, p.startDist);
+      const cur = zoomStateRef.current;
+
+      if (ratio > 1.03) {
+        const previewMax = cur.mode === 'framed' ? 1.15 : 1.1;
+        const previewScale = Math.min(previewMax, 1 + (ratio - 1) * 0.42);
+        setPinchScale(previewScale);
+
+        const zoomInThreshold = cur.mode === 'expanded' && cur.verseFocus ? 1.18 : 1.16;
+        if (ratio >= zoomInThreshold) {
+          const transitioned = stepZoomIn(focalY);
+          if (transitioned) {
+            p.startDist = dist;
+            p.detentUntil = now + 380;
+            setPinchScale(1);
+            if (p.openedProvenance) {
+              p.active = false;
+            }
+          }
+        }
+      } else if (ratio < 0.97) {
+        const minScale = cur.mode === 'framed' ? 0.74 : 0.84;
+        setPinchScale(Math.max(minScale, Math.min(1, ratio)));
+
+        const zoomOutThreshold = cur.mode === 'framed' ? 0.78 : 0.84;
+        if (ratio <= zoomOutThreshold) {
+          const transitioned = stepZoomOut();
+          if (transitioned) {
+            p.startDist = dist;
+            p.detentUntil = now + 380;
+            setPinchScale(1);
+            if (p.rolledOut) {
+              p.active = false;
+            }
+          }
+        }
+      } else {
+        setPinchScale(1);
       }
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
+      const p = pinchRef.current;
       if (e.touches.length < 2) {
-        pinchRef.current.active = false;
-        pinchRef.current.startDist = 0;
-        if (!pinchRef.current.triggered) {
-          setPinchScale(1);
+        if (p.active || p.hadPinchInGesture) {
+          suppressClickUntilRef.current = performance.now() + 450;
         }
+        p.active = false;
+        p.startDist = 0;
+        p.detentUntil = 0;
+        p.openedProvenance = false;
+        setPinchScale(1);
+      }
+      if (e.touches.length === 0) {
+        p.hadPinchInGesture = false;
       }
     };
 
     const handlePinchWheel = (e: globalThis.WheelEvent) => {
       if (!e.ctrlKey) return;
       if (e.cancelable) e.preventDefault();
-      clearImmersiveExitTimer();
-      setIsImmersiveReading(false);
+      if (isRollingOutRef.current) return;
 
       const p = pinchRef.current;
-      if (p.triggered) return;
-
       if (p.wheelResetTimer) {
         window.clearTimeout(p.wheelResetTimer);
         p.wheelResetTimer = 0;
       }
 
-      p.wheelAccum = Math.max(0, p.wheelAccum + e.deltaY);
-      const THRESHOLD = 90;
-      const ratioLike = 1 - Math.min(0.28, (p.wheelAccum / THRESHOLD) * 0.28);
+      const now = performance.now();
+      if (now < p.detentUntil) {
+        p.wheelAccum = 0;
+        setPinchScale(1);
+        p.wheelResetTimer = window.setTimeout(() => {
+          p.wheelAccum = 0;
+          p.wheelResetTimer = 0;
+          setPinchScale(1);
+        }, 280);
+        return;
+      }
 
-      if (ratioLike < 0.96) {
-        setPinchScale(Math.max(0.72, Math.min(1.0, ratioLike)));
+      p.wheelAccum = Math.max(-140, Math.min(140, p.wheelAccum + e.deltaY));
+      const ZOOM_IN_STEP = -65;
+      const ZOOM_OUT_STEP = 75;
+
+      if (p.wheelAccum < -8) {
+        const frac = Math.min(1, -p.wheelAccum / Math.abs(ZOOM_IN_STEP));
+        setPinchScale(1 + frac * 0.12);
+      } else if (p.wheelAccum > 8) {
+        const frac = Math.min(1, p.wheelAccum / ZOOM_OUT_STEP);
+        setPinchScale(1 - frac * 0.22);
       } else {
         setPinchScale(1);
       }
 
-      if (p.wheelAccum >= THRESHOLD) {
-        p.triggered = true;
+      if (p.wheelAccum <= ZOOM_IN_STEP) {
         p.wheelAccum = 0;
-        void hapticLight();
-        handleBackToScrolls();
-        return;
+        p.detentUntil = now + 380;
+        setPinchScale(1);
+        stepZoomIn(e.clientY);
+      } else if (p.wheelAccum >= ZOOM_OUT_STEP) {
+        p.wheelAccum = 0;
+        p.detentUntil = now + 380;
+        setPinchScale(1);
+        stepZoomOut();
       }
 
       p.wheelResetTimer = window.setTimeout(() => {
         p.wheelAccum = 0;
         p.wheelResetTimer = 0;
-        if (!p.triggered) {
-          setPinchScale(1);
-        }
+        setPinchScale(1);
       }, 280);
     };
 
@@ -1088,66 +1451,16 @@ export function FloatingScrollReader({
       stageEl.removeEventListener('touchcancel', handleTouchEnd);
       stageEl.removeEventListener('wheel', handlePinchWheel);
     };
-  }, [cancelHorizontalSwipe, clearImmersiveExitTimer, handleBackToScrolls]);
-
-  // Native 1-finger touch tracking so vertical scroll keeps immersive mode engaged until finger lifts
-  const handleViewportTouchStart = useCallback(
-    (e: ReactTouchEvent<HTMLDivElement>) => {
-      if (e.touches.length === 1 && !pinchRef.current.active) {
-        isFingerDownRef.current = true;
-        clearImmersiveExitTimer();
-        touchTrackRef.current = {
-          active: true,
-          startX: e.touches[0].clientX,
-          startY: e.touches[0].clientY,
-          startScrollTop: activeColumnRef.current?.scrollTop ?? 0,
-        };
-      } else {
-        touchTrackRef.current.active = false;
-      }
-    },
-    [clearImmersiveExitTimer],
-  );
-
-  const handleViewportTouchMove = useCallback(
-    (e: ReactTouchEvent<HTMLDivElement>) => {
-      if (e.touches.length >= 2 || pinchRef.current.active) {
-        touchTrackRef.current.active = false;
-        return;
-      }
-      const t = touchTrackRef.current;
-      if (!t.active) return;
-      const dx = e.touches[0].clientX - t.startX;
-      const dy = e.touches[0].clientY - t.startY;
-      const scrollDelta = Math.abs((activeColumnRef.current?.scrollTop ?? 0) - t.startScrollTop);
-      if (Math.hypot(dx, dy) > 6 || scrollDelta > 6) {
-        enterImmersiveReading();
-      }
-    },
-    [enterImmersiveReading],
-  );
-
-  const handleViewportTouchEnd = useCallback(
-    (e: ReactTouchEvent<HTMLDivElement>) => {
-      if (e.touches.length === 0) {
-        isFingerDownRef.current = false;
-        touchTrackRef.current.active = false;
-        scheduleExitImmersiveReading(160);
-      }
-    },
-    [scheduleExitImmersiveReading],
-  );
+  }, [cancelHorizontalSwipe, stepZoomIn, stepZoomOut]);
 
   // Pointer-based horizontal swipe with strict vertical-scroll axis lock & multi-touch guard
   const handleViewportPointerDown = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (isRollingOutRef.current) return;
       activePointersRef.current.add(e.pointerId);
-      if (e.pointerType === 'touch') {
-        isFingerDownRef.current = true;
-      }
-      clearImmersiveExitTimer();
       if (activePointersRef.current.size >= 2 || pinchRef.current.active) {
+        suppressClickUntilRef.current = performance.now() + 500;
         cancelHorizontalSwipe();
         return;
       }
@@ -1164,12 +1477,12 @@ export function FloatingScrollReader({
       s.vx = 0;
       s.dragPx = 0;
     },
-    [cancelHorizontalSwipe, clearImmersiveExitTimer],
+    [cancelHorizontalSwipe],
   );
 
   const handleViewportPointerMove = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
-      if (activePointersRef.current.size >= 2 || pinchRef.current.active) {
+      if (activePointersRef.current.size >= 2 || pinchRef.current.active || isRollingOutRef.current) {
         cancelHorizontalSwipe();
         return;
       }
@@ -1180,10 +1493,6 @@ export function FloatingScrollReader({
       const { dx, dy } = toRotatedDelta(e.clientX - s.startX, e.clientY - s.startY, rotDeg);
       const curScrollTop = activeColumnRef.current?.scrollTop ?? 0;
       const scrollDelta = Math.abs(curScrollTop - s.startScrollTop);
-
-      if (Math.hypot(dx, dy) > 6 || scrollDelta > 6) {
-        enterImmersiveReading();
-      }
 
       if (s.axis === 'vertical') return;
 
@@ -1244,7 +1553,6 @@ export function FloatingScrollReader({
       cancelHorizontalSwipe,
       cancelSlideAnim,
       chapter,
-      enterImmersiveReading,
       getViewportWidth,
       notifyTendrilsMove,
       stopRollerAnimation,
@@ -1255,11 +1563,8 @@ export function FloatingScrollReader({
   const handleViewportPointerEnd = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
       activePointersRef.current.delete(e.pointerId);
-      if (e.type !== 'pointercancel' && e.pointerType === 'touch') {
-        isFingerDownRef.current = false;
-      }
-      if (activePointersRef.current.size === 0 && (e.type !== 'pointercancel' || !isFingerDownRef.current)) {
-        scheduleExitImmersiveReading(160);
+      if (pinchRef.current.active || pinchRef.current.hadPinchInGesture) {
+        suppressClickUntilRef.current = performance.now() + 450;
       }
 
       const s = swipeRef.current;
@@ -1298,7 +1603,7 @@ export function FloatingScrollReader({
         animateSlideTo(0, 210);
       }
     },
-    [animateSlideTo, chapter, getViewportWidth, scheduleExitImmersiveReading, totalChapters],
+    [animateSlideTo, chapter, getViewportWidth, totalChapters],
   );
 
   const handleViewportClickCapture = useCallback((e: MouseEvent<HTMLDivElement>) => {
@@ -1308,14 +1613,10 @@ export function FloatingScrollReader({
     }
   }, []);
 
-  // Mouse/trackpad wheel engages immersive mode during active scroll and handles horizontal chapter swipes
+  // Mouse/trackpad horizontal chapter swipes (without altering menus or zoom on vertical scroll)
   const handleViewportWheel = useCallback(
     (e: WheelEvent<HTMLDivElement>) => {
-      if (e.ctrlKey) return;
-      if (Math.abs(e.deltaY) > 2 || Math.abs(e.deltaX) > 2) {
-        enterImmersiveReading();
-        scheduleExitImmersiveReading(380);
-      }
+      if (e.ctrlKey || isRollingOutRef.current) return;
 
       const now = performance.now();
       if (now < wheelCooldownUntilRef.current) return;
@@ -1339,7 +1640,7 @@ export function FloatingScrollReader({
         animateSlideTo(-1, 250);
       }
     },
-    [animateSlideTo, chapter, enterImmersiveReading, scheduleExitImmersiveReading, totalChapters],
+    [animateSlideTo, chapter, totalChapters],
   );
 
   const triggerDockOpen = useCallback(
@@ -1443,15 +1744,14 @@ export function FloatingScrollReader({
   return (
     <section
       ref={stageRef}
-      className={`floating-scroll-stage scroll-reader-shell${
-        isImmersiveReading ? ' is-immersive-reading' : ''
-      }`}
+      className="floating-scroll-stage scroll-reader-shell"
       aria-label={`${book.name} Chapter ${chapter} Floating Scroll Reader`}
       data-testid="floating-scroll-reader"
       data-book-id={book.id}
       data-chapter={chapter}
       data-active-verse={effectiveActiveVerse}
-      data-immersive={isImmersiveReading ? 'true' : 'false'}
+      data-scroll-anim={scrollAnim}
+      data-scroll-zoom={effectiveScrollZoom}
     >
       {/* Top Floating Light-Glass Bar */}
       <header ref={topBarRef} className="scroll-top-bar">
@@ -1461,8 +1761,9 @@ export function FloatingScrollReader({
             className="scroll-back-btn"
             data-testid="scroll-back-btn"
             onClick={() => {
+              if (isRollingOutRef.current) return;
               void hapticLight();
-              handleBackToScrolls();
+              triggerRollUpExit();
             }}
             aria-label="Back to 66 Scrolls"
           >
@@ -1600,19 +1901,25 @@ export function FloatingScrollReader({
         <div
           key={book.id}
           className={`scroll-assembly ${
-            isUnfurling ? 'scroll-assembly--unfurling' : 'scroll-assembly--open'
+            scrollAnim === 'unrolling'
+              ? 'scroll-assembly--unfurling'
+              : scrollAnim === 'rolling'
+                ? 'scroll-assembly--rolling'
+                : 'scroll-assembly--open'
           }`}
-          data-pinch-scale={pinchScale < 1 ? pinchScale.toFixed(3) : undefined}
+          data-pinch-scale={pinchScale !== 1 ? pinchScale.toFixed(3) : undefined}
           style={
-            pinchScale < 1
-              ? {
-                  transform: `scale(${pinchScale.toFixed(3)})`,
-                  transition: 'none',
-                }
-              : {
-                  transform: 'scale(1)',
-                  transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
-                }
+            scrollAnim !== 'open'
+              ? undefined
+              : pinchScale !== 1
+                ? {
+                    transform: `scale(${pinchScale.toFixed(3)})`,
+                    transition: 'none',
+                  }
+                : {
+                    transform: 'scale(1)',
+                    transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  }
           }
         >
           {/* Left Wooden/Brass Roller (Umbilicus) with Rotating Top & Bottom Spirals */}
@@ -1701,10 +2008,6 @@ export function FloatingScrollReader({
                   ref={trackViewportRef}
                   className="scroll-chapter-track-viewport"
                   data-testid="scroll-horizontal-pager"
-                  onTouchStart={handleViewportTouchStart}
-                  onTouchMove={handleViewportTouchMove}
-                  onTouchEnd={handleViewportTouchEnd}
-                  onTouchCancel={handleViewportTouchEnd}
                   onPointerDown={handleViewportPointerDown}
                   onPointerMove={handleViewportPointerMove}
                   onPointerUp={handleViewportPointerEnd}
@@ -1736,15 +2039,6 @@ export function FloatingScrollReader({
                           data-chapter-col={slotCh}
                           data-active-col={isCurrentSlot ? 'true' : 'false'}
                           aria-hidden={!isCurrentSlot}
-                          onScroll={
-                            isCurrentSlot
-                              ? () => {
-                                  if (isFingerDownRef.current) {
-                                    enterImmersiveReading();
-                                  }
-                                }
-                              : undefined
-                          }
                         >
                           <div className="scroll-chapter-sheet">
                             <ScrollSheetOverlay
@@ -1769,6 +2063,8 @@ export function FloatingScrollReader({
                                   const isActive =
                                     isCurrentSlot && effectiveActiveVerse === v.verse;
                                   const isPulsing = isCurrentSlot && pulsingVerse === v.verse;
+                                  const isFocusVerse =
+                                    effectiveScrollZoom === 'verse-focus' && isActive;
 
                                   const showHorizontalKollemaSeam =
                                     slotVerses.length > 8 &&
@@ -1777,6 +2073,7 @@ export function FloatingScrollReader({
                                     slotVerses.length - vIdx >= 2;
 
                                   const triggerVerseProvenance = () => {
+                                    if (isRollingOutRef.current) return;
                                     const now = performance.now();
                                     internalVerseSelectRef.current = v.verse;
                                     onSelectVerse(v.verse);
@@ -1789,8 +2086,14 @@ export function FloatingScrollReader({
                                   };
 
                                   const handleVerseTap = () => {
-                                    if (!isCurrentSlot) return;
+                                    if (!isCurrentSlot || isRollingOutRef.current) return;
                                     const now = performance.now();
+                                    if (
+                                      now < suppressClickUntilRef.current ||
+                                      pinchRef.current.active
+                                    ) {
+                                      return;
+                                    }
                                     const isDoubleTap =
                                       lastTapRef.current.verse === v.verse &&
                                       now - lastTapRef.current.time <= 340;
@@ -1801,6 +2104,13 @@ export function FloatingScrollReader({
                                     }
 
                                     lastTapRef.current = { verse: v.verse, time: now };
+                                    if (zoomStateRef.current.verseFocus) {
+                                      setIsVerseFocus(false);
+                                      setFocusVerseNum(null);
+                                      zoomStateRef.current.verseFocus = false;
+                                      zoomStateRef.current.focusVerse = null;
+                                      pinchRef.current.focusedVerse = null;
+                                    }
                                     if (effectiveActiveVerse !== v.verse) {
                                       void hapticSelection();
                                     }
@@ -1809,7 +2119,13 @@ export function FloatingScrollReader({
                                   };
 
                                   const handleVerseDoubleClick = () => {
-                                    if (!isCurrentSlot) return;
+                                    if (!isCurrentSlot || isRollingOutRef.current) return;
+                                    if (
+                                      performance.now() < suppressClickUntilRef.current ||
+                                      pinchRef.current.active
+                                    ) {
+                                      return;
+                                    }
                                     triggerVerseProvenance();
                                   };
 
@@ -1834,6 +2150,7 @@ export function FloatingScrollReader({
                                         data-testid={
                                           isCurrentSlot ? `scroll-verse-${v.verse}` : undefined
                                         }
+                                        data-verse-num={isCurrentSlot ? v.verse : undefined}
                                         data-verse-number={v.verse}
                                         data-active={isActive ? 'true' : 'false'}
                                         role={isCurrentSlot ? 'button' : undefined}
@@ -1841,7 +2158,9 @@ export function FloatingScrollReader({
                                         aria-pressed={isCurrentSlot ? isActive : undefined}
                                         className={`scroll-verse-block ${
                                           isActive ? 'scroll-verse-block--active is-active' : ''
-                                        } ${isPulsing ? 'scroll-verse-block--pulse' : ''}`}
+                                        } ${isPulsing ? 'scroll-verse-block--pulse' : ''} ${
+                                          isFocusVerse ? 'scroll-verse-block--focus' : ''
+                                        }`}
                                         onClick={handleVerseTap}
                                         onDoubleClick={handleVerseDoubleClick}
                                         onKeyDown={(e) => {
@@ -1925,7 +2244,7 @@ export function FloatingScrollReader({
         dockRef={dockRef}
         activeVerseEl={activeVerseEl}
         activeVerseKey={`${book.id}:${chapter}:${effectiveActiveVerse}`}
-        isUnfurling={isUnfurling || pinchScale < 0.96}
+        isUnfurling={scrollAnim !== 'open' || pinchScale < 0.96}
       />
 
       {/* Calm Floating Pill Provenance Dock */}

@@ -8,12 +8,13 @@ import type { BookAnalysis, ManuscriptTradition } from '../types/bible';
 import type { CosmicStage } from '../types/mobile';
 import { TRADITION_META } from '../constants/traditions';
 import { getBookHologram, buildScopedHologramSvgString } from '../data/holograms';
-import {
-  INTERMEDIARY_SOURCES,
-  type IntermediarySourceBook,
-} from '../data/intermediarySources';
+import { INTERMEDIARY_SOURCES } from '../data/intermediarySources';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
 import { assetUrl } from '../utils/assetUrl';
+import {
+  buildIntermediaryArtifactMesh,
+  type IntermediaryArtifactNode3D,
+} from '../scene/intermediaryArtifacts3d';
 import '../styles/cosmicScene.css';
 
 export interface CosmicBibleSceneProps {
@@ -120,6 +121,12 @@ interface BookNode3D {
   parchmentFallbackMat: THREE.MeshStandardMaterial;
   waistFallbackMat: THREE.MeshStandardMaterial;
   glbMaterials: THREE.MeshStandardMaterial[];
+  glbMaterialEntries: Array<{
+    mat: THREE.MeshStandardMaterial;
+    role: 'parchment' | 'wood' | 'brass' | 'cord' | 'seal';
+    baseEmissive: THREE.Color;
+    baseEmissiveIntensity: number;
+  }>;
   cordSealMaterials: Array<{
     mat: THREE.MeshStandardMaterial;
     baseEmissive: THREE.Color;
@@ -886,23 +893,8 @@ function buildLeatherBibleRig(
 }
 
 // ============================================================================
-// 12 Sculpted Standalone 3D Intermediary Source Volumes (Foundation Codices & Lexicons)
+// Shared PBR Volume Textures & Procedural Intermediary Artifacts
 // ============================================================================
-
-interface IntermediaryBookNode3D {
-  source: IntermediarySourceBook;
-  index: number;
-  group: THREE.Group;
-  hitMesh: THREE.Mesh;
-  haloMesh: THREE.Mesh;
-  haloMat: THREE.MeshBasicMaterial;
-  materials: THREE.MeshStandardMaterial[];
-  coverMaterials: THREE.MeshStandardMaterial[];
-  textures: THREE.CanvasTexture[];
-  accentColor: THREE.Color;
-  currentPos: THREE.Vector3;
-  phase: number;
-}
 
 function createCreamPageEdgesTextures(): {
   map: THREE.CanvasTexture;
@@ -1000,497 +992,6 @@ function createSharedVolumeBumpMap(): THREE.CanvasTexture {
   return tex;
 }
 
-function createIntermediaryVolumeTextures(book: IntermediarySourceBook, seedOffset: number): {
-  frontMap: THREE.CanvasTexture;
-  backMap: THREE.CanvasTexture;
-  spineMap: THREE.CanvasTexture;
-  textures: THREE.CanvasTexture[];
-} {
-  const w = 256;
-  const h = 384;
-  const sw = 128;
-  const rand = seededRand(8801 + seedOffset * 97);
-
-  const baseCover = new THREE.Color(book.coverColor);
-  const darkCover = baseCover.clone().multiplyScalar(0.56);
-  const lightCover = baseCover.clone().lerp(new THREE.Color('#ffffff'), 0.14);
-  const accent = new THREE.Color(book.accentColor);
-  const accentHex = `#${accent.getHexString()}`;
-  const goldSoft = '#ebd28a';
-
-  const paintBaseGrain = (ctx: CanvasRenderingContext2D, cw: number, ch: number, isSpine: boolean) => {
-    const col = isSpine ? new THREE.Color(book.spineColor) : baseCover;
-    const colDark = col.clone().multiplyScalar(0.55);
-    const colHi = col.clone().lerp(new THREE.Color('#ffffff'), 0.15);
-
-    const grad = ctx.createLinearGradient(0, 0, cw, ch);
-    grad.addColorStop(0, `#${colHi.getHexString()}`);
-    grad.addColorStop(0.45, `#${col.getHexString()}`);
-    grad.addColorStop(1, `#${colDark.getHexString()}`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, cw, ch);
-
-    // Subtle cloth/vellum/leather tactile micro-weave
-    const isScholarly =
-      book.category === 'critical_edition' || book.category === 'lexicon' || book.category === 'translation';
-    if (isScholarly) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
-      ctx.lineWidth = 1;
-      for (let y = 0; y < ch; y += 5) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(cw, y);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
-      for (let x = 0; x < cw; x += 5) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, ch);
-        ctx.stroke();
-      }
-    } else {
-      for (let i = 0; i < (isSpine ? 140 : 320); i++) {
-        const px = rand() * cw;
-        const py = rand() * ch;
-        const rx = 2 + rand() * 5;
-        ctx.fillStyle =
-          rand() > 0.5 ? 'rgba(255, 245, 224, 0.045)' : 'rgba(8, 4, 2, 0.14)';
-        ctx.beginPath();
-        ctx.ellipse(px, py, rx, rx * 0.7, rand() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    const vig = ctx.createRadialGradient(
-      cw * 0.5,
-      ch * 0.5,
-      cw * 0.18,
-      cw * 0.5,
-      ch * 0.5,
-      Math.max(cw, ch) * 0.72
-    );
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(4,4,8,0.44)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, cw, ch);
-  };
-
-  // Front Cover
-  const frontCanvas = document.createElement('canvas');
-  frontCanvas.width = w;
-  frontCanvas.height = h;
-  const fCtx = frontCanvas.getContext('2d')!;
-  paintBaseGrain(fCtx, w, h, false);
-
-  // Back Cover (copy base grain before front title embossing)
-  const backCanvas = document.createElement('canvas');
-  backCanvas.width = w;
-  backCanvas.height = h;
-  const bCtx = backCanvas.getContext('2d')!;
-  bCtx.drawImage(frontCanvas, 0, 0);
-
-  // Draw double foil frame on both covers
-  const drawCoverBorder = (ctx: CanvasRenderingContext2D) => {
-    const foil = ctx.createLinearGradient(0, 0, w, h);
-    foil.addColorStop(0, accentHex);
-    foil.addColorStop(0.45, goldSoft);
-    foil.addColorStop(1, accentHex);
-
-    ctx.strokeStyle = foil;
-    ctx.lineWidth = 2.2;
-    ctx.strokeRect(16, 16, w - 32, h - 32);
-    ctx.lineWidth = 1.0;
-    ctx.globalAlpha = 0.75;
-    ctx.strokeRect(23, 23, w - 46, h - 46);
-    ctx.globalAlpha = 1;
-    return foil;
-  };
-
-  const foilGrad = drawCoverBorder(fCtx);
-  drawCoverBorder(bCtx);
-
-  // Subtle back-cover diamond lozenge
-  bCtx.strokeStyle = accentHex;
-  bCtx.globalAlpha = 0.6;
-  bCtx.lineWidth = 1.4;
-  bCtx.beginPath();
-  bCtx.moveTo(w * 0.5, h * 0.5 - 26);
-  bCtx.lineTo(w * 0.5 + 22, h * 0.5);
-  bCtx.lineTo(w * 0.5, h * 0.5 + 26);
-  bCtx.lineTo(w * 0.5 - 22, h * 0.5);
-  bCtx.closePath();
-  bCtx.stroke();
-  bCtx.globalAlpha = 1;
-
-  // Front cover sacred/scholarly medallion & embossed typography
-  const mx = w * 0.5;
-  const my = h * 0.34;
-  fCtx.save();
-  fCtx.strokeStyle = foilGrad;
-  fCtx.lineWidth = 1.8;
-  fCtx.beginPath();
-  fCtx.arc(mx, my, 36, 0, Math.PI * 2);
-  fCtx.stroke();
-  fCtx.lineWidth = 1.0;
-  fCtx.beginPath();
-  fCtx.arc(mx, my, 29, 0, Math.PI * 2);
-  fCtx.stroke();
-
-  // Category-distinctive geometric motif inside medallion
-  fCtx.lineWidth = 1.7;
-  fCtx.beginPath();
-  if (book.category === 'codex') {
-    // Uncial cross / rosette
-    fCtx.moveTo(mx, my - 18);
-    fCtx.lineTo(mx, my + 18);
-    fCtx.moveTo(mx - 14, my - 4);
-    fCtx.lineTo(mx + 14, my - 4);
-  } else if (book.category === 'corpus') {
-    // Twin scroll cylinders motif
-    fCtx.rect(mx - 14, my - 12, 28, 24);
-    fCtx.moveTo(mx - 8, my - 4);
-    fCtx.lineTo(mx + 8, my - 4);
-    fCtx.moveTo(mx - 8, my + 4);
-    fCtx.lineTo(mx + 8, my + 4);
-  } else if (book.category === 'critical_edition') {
-    // Critical apparatus diamond & ruled lines
-    fCtx.moveTo(mx, my - 18);
-    fCtx.lineTo(mx + 16, my);
-    fCtx.lineTo(mx, my + 18);
-    fCtx.lineTo(mx - 16, my);
-    fCtx.closePath();
-  } else if (book.category === 'lexicon') {
-    // Lexicon glyph mark
-    fCtx.font = '700 22px Georgia, serif';
-    fCtx.fillStyle = foilGrad;
-    fCtx.textAlign = 'center';
-    fCtx.textBaseline = 'middle';
-    fCtx.fillText(book.id === 'hebrew-lexicon' ? 'א·ת' : 'Α·Ω', mx, my + 1);
-  } else {
-    // Translation lineage stepped crown
-    fCtx.moveTo(mx - 16, my + 10);
-    fCtx.lineTo(mx - 12, my - 10);
-    fCtx.lineTo(mx, my);
-    fCtx.lineTo(mx + 12, my - 10);
-    fCtx.lineTo(mx + 16, my + 10);
-    fCtx.closePath();
-  }
-  fCtx.stroke();
-
-  // Title plaque
-  fCtx.fillStyle = `rgba(${Math.round(darkCover.r * 255)}, ${Math.round(darkCover.g * 255)}, ${Math.round(darkCover.b * 255)}, 0.55)`;
-  fCtx.fillRect(32, h * 0.49, w - 64, 92);
-  fCtx.strokeStyle = accentHex;
-  fCtx.lineWidth = 1.0;
-  fCtx.strokeRect(32, h * 0.49, w - 64, 92);
-
-  fCtx.fillStyle = goldSoft;
-  fCtx.textAlign = 'center';
-  fCtx.textBaseline = 'alphabetic';
-
-  const words = book.shortTitle.toUpperCase().split(' ');
-  if (words.length >= 2 && book.shortTitle.length > 13) {
-    const mid = Math.ceil(words.length / 2);
-    const line1 = words.slice(0, mid).join(' ');
-    const line2 = words.slice(mid).join(' ');
-    fCtx.font = '700 17px Georgia, serif';
-    fCtx.fillText(line1, mx, h * 0.56, w - 76);
-    fCtx.fillText(line2, mx, h * 0.625, w - 76);
-  } else {
-    fCtx.font = '700 18px Georgia, serif';
-    fCtx.fillText(book.shortTitle.toUpperCase(), mx, h * 0.59, w - 76);
-  }
-
-  fCtx.fillStyle = accentHex;
-  fCtx.font = '600 11px monospace';
-  fCtx.fillText(book.spineLabel, mx, h * 0.695, w - 76);
-
-  fCtx.fillStyle = 'rgba(244, 236, 224, 0.78)';
-  fCtx.font = '500 10.5px Georgia, serif';
-  fCtx.fillText(book.dateDisplay, mx, h * 0.79, w - 64);
-
-  // Subtle decorative bottom line
-  fCtx.strokeStyle = `rgba(${Math.round(lightCover.r * 255)}, ${Math.round(lightCover.g * 255)}, ${Math.round(lightCover.b * 255)}, 0.4)`;
-  fCtx.beginPath();
-  fCtx.moveTo(w * 0.3, h * 0.84);
-  fCtx.lineTo(w * 0.7, h * 0.84);
-  fCtx.stroke();
-  fCtx.restore();
-
-  // Spine texture
-  const spineCanvas = document.createElement('canvas');
-  spineCanvas.width = sw;
-  spineCanvas.height = h;
-  const sCtx = spineCanvas.getContext('2d')!;
-  paintBaseGrain(sCtx, sw, h, true);
-
-  sCtx.save();
-  sCtx.fillStyle = goldSoft;
-  sCtx.strokeStyle = accentHex;
-  sCtx.lineWidth = 1.6;
-  // Top & bottom double gold spine fillets
-  for (const bandY of [28, 36, h - 36, h - 28]) {
-    sCtx.beginPath();
-    sCtx.moveTo(8, bandY);
-    sCtx.lineTo(sw - 8, bandY);
-    sCtx.stroke();
-  }
-  // Vertical spine label centered neatly along spine
-  sCtx.translate(sw * 0.5, h * 0.5);
-  sCtx.rotate(-Math.PI / 2);
-  sCtx.font = '700 14px Georgia, serif';
-  sCtx.textAlign = 'center';
-  sCtx.textBaseline = 'middle';
-  sCtx.fillText(book.spineLabel, 0, 0, h * 0.66);
-  sCtx.restore();
-
-  const frontMap = new THREE.CanvasTexture(frontCanvas);
-  frontMap.colorSpace = THREE.SRGBColorSpace;
-  frontMap.anisotropy = 4;
-
-  const backMap = new THREE.CanvasTexture(backCanvas);
-  backMap.colorSpace = THREE.SRGBColorSpace;
-  backMap.anisotropy = 4;
-
-  const spineMap = new THREE.CanvasTexture(spineCanvas);
-  spineMap.colorSpace = THREE.SRGBColorSpace;
-  spineMap.anisotropy = 4;
-
-  return {
-    frontMap,
-    backMap,
-    spineMap,
-    textures: [frontMap, backMap, spineMap],
-  };
-}
-
-function buildIntermediaryBookNode(
-  book: IntermediarySourceBook,
-  index: number,
-  shared: {
-    volumeBumpMap: THREE.CanvasTexture;
-    creamPages: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture };
-    softGlowTexture: THREE.CanvasTexture;
-  }
-): IntermediaryBookNode3D {
-  const group = new THREE.Group();
-  const materials: THREE.MeshStandardMaterial[] = [];
-  const coverMaterials: THREE.MeshStandardMaterial[] = [];
-
-  const W = book.bookWidth;
-  const H = book.bookHeight;
-  const D = book.bookDepth;
-  const boardThick = 0.022;
-
-  const texBundle = createIntermediaryVolumeTextures(book, index);
-  const accentColor = new THREE.Color(book.accentColor);
-  const spineColor = new THREE.Color(book.spineColor);
-
-  const frontMat = new THREE.MeshStandardMaterial({
-    map: texBundle.frontMap,
-    bumpMap: shared.volumeBumpMap,
-    bumpScale: 0.014,
-    roughness: 0.62,
-    metalness: 0.14,
-    emissive: accentColor,
-    emissiveIntensity: 0.04,
-    transparent: true,
-    opacity: 0,
-  });
-
-  const backMat = new THREE.MeshStandardMaterial({
-    map: texBundle.backMap,
-    bumpMap: shared.volumeBumpMap,
-    bumpScale: 0.012,
-    roughness: 0.66,
-    metalness: 0.12,
-    emissive: accentColor,
-    emissiveIntensity: 0.03,
-    transparent: true,
-    opacity: 0,
-  });
-
-  const spineMat = new THREE.MeshStandardMaterial({
-    map: texBundle.spineMap,
-    bumpMap: shared.volumeBumpMap,
-    bumpScale: 0.015,
-    color: '#ffffff',
-    roughness: 0.56,
-    metalness: 0.16,
-    emissive: spineColor,
-    emissiveIntensity: 0.08,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0,
-  });
-
-  const pagesMat = new THREE.MeshStandardMaterial({
-    color: book.category === 'codex' || book.category === 'corpus' ? '#e8d7b2' : '#f2ead7',
-    map: shared.creamPages.map,
-    bumpMap: shared.creamPages.bumpMap,
-    bumpScale: 0.012,
-    roughness: 0.72,
-    metalness: 0.06,
-    transparent: true,
-    opacity: 0,
-  });
-
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#dfbc68').lerp(accentColor, 0.25),
-    emissive: accentColor,
-    emissiveIntensity: 0.14,
-    roughness: 0.24,
-    metalness: 0.86,
-    transparent: true,
-    opacity: 0,
-  });
-
-  const headbandMat = new THREE.MeshStandardMaterial({
-    color: book.category === 'codex' ? '#8c2832' : book.accentColor,
-    roughness: 0.62,
-    metalness: 0.16,
-    transparent: true,
-    opacity: 0,
-  });
-
-  materials.push(frontMat, backMat, spineMat, pagesMat, brassMat, headbandMat);
-  coverMaterials.push(frontMat, backMat, spineMat);
-
-  // Beveled front & back boards
-  const boardGeo = createBeveledBoardGeometry(W, H, boardThick, 0.018, 0.008, 0.01);
-
-  const frontBoard = new THREE.Mesh(boardGeo, frontMat);
-  frontBoard.position.set(0, 0, D * 0.5 + boardThick * 0.42);
-  frontBoard.userData = { intermediarySourceId: book.id };
-
-  const backBoard = new THREE.Mesh(boardGeo, backMat);
-  backBoard.position.set(0, 0, -(D * 0.5 + boardThick * 0.42));
-  backBoard.userData = { intermediarySourceId: book.id };
-
-  // Recessed cream/vellum page block
-  const pagesGeo = new THREE.BoxGeometry(W - 0.036, H - 0.044, D - 0.008);
-  const pagesMesh = new THREE.Mesh(pagesGeo, pagesMat);
-  pagesMesh.position.set(-0.012, 0, 0);
-  pagesMesh.userData = { intermediarySourceId: book.id };
-
-  // Rounded curved spine wrapping -X edge
-  const spineRadius = D * 0.5 + boardThick * 0.48;
-  const spineGroup = new THREE.Group();
-  spineGroup.position.set(-W * 0.5, 0, 0);
-
-  const spineGeo = new THREE.CylinderGeometry(
-    spineRadius,
-    spineRadius,
-    H + 0.014,
-    20,
-    1,
-    true,
-    Math.PI,
-    Math.PI
-  );
-  const spineMesh = new THREE.Mesh(spineGeo, spineMat);
-  spineMesh.userData = { intermediarySourceId: book.id };
-  spineGroup.add(spineMesh);
-
-  // 4 raised spine ribs + flanking gold-foil spine bands
-  const ribSpan = H * 0.34;
-  const ribYs = [-ribSpan, -ribSpan * 0.34, ribSpan * 0.34, ribSpan];
-  const ribGeo = new THREE.TorusGeometry(spineRadius + 0.004, 0.011, 8, 18, Math.PI);
-  ribGeo.rotateX(Math.PI / 2);
-  ribGeo.rotateY(-Math.PI / 2);
-
-  const bandGeo = new THREE.TorusGeometry(spineRadius + 0.002, 0.0035, 6, 18, Math.PI);
-  bandGeo.rotateX(Math.PI / 2);
-  bandGeo.rotateY(-Math.PI / 2);
-
-  for (const ry of ribYs) {
-    const rib = new THREE.Mesh(ribGeo, spineMat);
-    rib.position.y = ry;
-    spineGroup.add(rib);
-
-    const bTop = new THREE.Mesh(bandGeo, brassMat);
-    bTop.position.y = ry + 0.016;
-    spineGroup.add(bTop);
-
-    const bBot = new THREE.Mesh(bandGeo, brassMat);
-    bBot.position.y = ry - 0.016;
-    spineGroup.add(bBot);
-  }
-
-  // Head & tail woven spine caps
-  const capGeo = new THREE.CylinderGeometry(
-    spineRadius * 0.86,
-    spineRadius * 0.86,
-    0.018,
-    14,
-    1,
-    false,
-    Math.PI,
-    Math.PI
-  );
-  const headCap = new THREE.Mesh(capGeo, headbandMat);
-  headCap.position.y = H * 0.5 - 0.012;
-  const tailCap = new THREE.Mesh(capGeo, headbandMat);
-  tailCap.position.y = -H * 0.5 + 0.012;
-  spineGroup.add(headCap, tailCap);
-
-  // Brass corner bosses on outer fore-edge corners (front & back boards)
-  const bossGeo = new THREE.BoxGeometry(0.052, 0.052, 0.014);
-  const bossZFront = D * 0.5 + boardThick * 0.82;
-  const bossZBack = -(D * 0.5 + boardThick * 0.82);
-  const bossX = W * 0.5 - 0.026;
-  const bossY = H * 0.5 - 0.026;
-  const bossPositions: Array<[number, number, number]> = [
-    [bossX, bossY, bossZFront],
-    [bossX, -bossY, bossZFront],
-    [bossX, bossY, bossZBack],
-    [bossX, -bossY, bossZBack],
-  ];
-  for (const [bx, by, bz] of bossPositions) {
-    const boss = new THREE.Mesh(bossGeo, brassMat);
-    boss.position.set(bx, by, bz);
-    group.add(boss);
-  }
-
-  // Soft celestial under-glow halo
-  const haloMat = new THREE.MeshBasicMaterial({
-    color: accentColor,
-    map: shared.softGlowTexture,
-    blending: THREE.AdditiveBlending,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-  });
-  const haloGeo = new THREE.PlaneGeometry(W * 2.4, H * 2.1);
-  const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-  haloMesh.position.set(0, 0, -D * 0.9);
-
-  // Padded invisible hit box for responsive touch raycasting
-  const hitGeo = new THREE.BoxGeometry(W * 1.28, H * 1.22, Math.max(0.32, D * 1.65));
-  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-  const hitMesh = new THREE.Mesh(hitGeo, hitMat);
-  hitMesh.userData = { intermediarySourceId: book.id };
-
-  group.add(frontBoard, backBoard, pagesMesh, spineGroup, haloMesh, hitMesh);
-  group.visible = false;
-
-  return {
-    source: book,
-    index,
-    group,
-    hitMesh,
-    haloMesh,
-    haloMat,
-    materials,
-    coverMaterials,
-    textures: texBundle.textures,
-    accentColor,
-    currentPos: new THREE.Vector3(0, -1.3, 0),
-    phase: index * 0.54,
-  };
-}
-
 // ============================================================================
 // Linear Horizontal Scroll Shelf Constants, Textures & Aurora Rig for Stage 1
 // ============================================================================
@@ -1507,6 +1008,9 @@ const MIN_EXPLODED_Z = 3.8;
 const MAX_EXPLODED_Z = 15.0;
 const ZOOM_OPEN_THRESHOLD = 4.6;
 const ZOOM_CLOSE_THRESHOLD = 12.6;
+const OPEN_BURST_END_Z = 3.75;
+const ZOOM_OPEN_BURST_MS = 320;
+const TAP_OPEN_BURST_MS = 360;
 
 function createSoftGlowTexture(): THREE.CanvasTexture {
   const size = 64;
@@ -2167,6 +1671,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   const prevIntermediaryIdRef = useRef<string | null>(activeIntermediarySourceId);
   const flyingBookIdRef = useRef<string | null>(null);
   const flyTimerRef = useRef<number | null>(null);
+  const openBurstDurationMsRef = useRef<number>(TAP_OPEN_BURST_MS);
+  const openBurstStartMsRef = useRef<number>(0);
+  const openBurstStartTRef = useRef<number>(0);
+  const currentGrowOpenTRef = useRef<number>(0);
 
   // Imperative camera rail hooks shared between React controls & RAF loop
   const glideToBookRef = useRef<((bookId: string, immediate?: boolean) => void) | null>(null);
@@ -2212,40 +1720,46 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     );
   }, [sortedBooks, focusedBookId, middleBookIndex]);
 
-  const openBookWithFlight = useCallback((bookId: string) => {
-    const now = performance.now();
-    if (
-      stageRef.current !== 'exploded' ||
-      pendingBibleToExplodedRef.current ||
-      stage1MustReleaseTouchRef.current ||
-      flyingBookIdRef.current !== null ||
-      now - stage1EnteredFromBibleAtRef.current < 450
-    ) {
-      return;
-    }
-    if (flyTimerRef.current !== null) {
-      window.clearTimeout(flyTimerRef.current);
-      flyTimerRef.current = null;
-    }
-    void hapticMedium();
-    flyingBookIdRef.current = bookId;
-    focusedBookIdRef.current = bookId;
-    setFocusedBookId(bookId);
-    onSelectBookRef.current(bookId);
+  const openBookWithFlight = useCallback(
+    (bookId: string, durationMs = TAP_OPEN_BURST_MS) => {
+      const now = performance.now();
+      if (
+        stageRef.current !== 'exploded' ||
+        pendingBibleToExplodedRef.current ||
+        stage1MustReleaseTouchRef.current ||
+        flyingBookIdRef.current !== null ||
+        now - stage1EnteredFromBibleAtRef.current < 450
+      ) {
+        return;
+      }
+      if (flyTimerRef.current !== null) {
+        window.clearTimeout(flyTimerRef.current);
+        flyTimerRef.current = null;
+      }
+      void hapticMedium();
 
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const effectiveDuration = prefersReducedMotion ? 20 : durationMs;
 
-    flyTimerRef.current = window.setTimeout(
-      () => {
+      openBurstStartTRef.current = currentGrowOpenTRef.current;
+      openBurstStartMsRef.current = now;
+      openBurstDurationMsRef.current = effectiveDuration;
+
+      flyingBookIdRef.current = bookId;
+      focusedBookIdRef.current = bookId;
+      setFocusedBookId(bookId);
+      onSelectBookRef.current(bookId);
+
+      flyTimerRef.current = window.setTimeout(() => {
         flyTimerRef.current = null;
         flyingBookIdRef.current = null;
         onOpenBookScrollRef.current(bookId);
-      },
-      prefersReducedMotion ? 20 : 210
-    );
-  }, []);
+      }, effectiveDuration);
+    },
+    []
+  );
 
   const handleOpenExploded = useCallback(() => {
     void hapticLight();
@@ -2254,7 +1768,13 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
   const handleCloseToBible = useCallback(() => {
     void hapticLight();
+    if (flyTimerRef.current !== null) {
+      window.clearTimeout(flyTimerRef.current);
+      flyTimerRef.current = null;
+    }
     flyingBookIdRef.current = null;
+    openBurstStartTRef.current = 0;
+    currentGrowOpenTRef.current = 0;
     onSelectBookRef.current(null);
     onChangeStageRef.current('bible');
   }, []);
@@ -2274,10 +1794,14 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         stage1WheelBurstActiveRef.current = false;
         stage0AutoGlidingRef.current = true;
         stage0ReturnedFromExplodedRef.current = true;
+        openBurstStartTRef.current = 0;
+        currentGrowOpenTRef.current = 0;
         resetStage0ControlsRef.current?.();
       } else if (stage === 'exploded') {
         stage0AutoGlidingRef.current = false;
         stage0ReturnedFromExplodedRef.current = false;
+        openBurstStartTRef.current = 0;
+        currentGrowOpenTRef.current = 0;
         if (fromStage === 'bible') {
           const alreadyArmed = pendingBibleToExplodedRef.current;
           pendingBibleToExplodedRef.current = false;
@@ -2321,6 +1845,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       }
 
       if (stage !== 'scroll') {
+        if (flyTimerRef.current !== null) {
+          window.clearTimeout(flyTimerRef.current);
+          flyTimerRef.current = null;
+        }
         flyingBookIdRef.current = null;
       }
     }
@@ -2849,14 +2377,17 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     const scrollCap = createScrollSpiralCapTexture();
     const olivewood = createOlivewoodTexture();
 
-    // 12 Sculpted Standalone 3D Intermediary Source Books (Foundation Codices & Lexicons)
+    // 12 Historically Authentic Standalone Intermediary Artifacts (Jars, Papyrus Bundles, Uncial & Masoretic Codices, Scholarly Volumes)
     const volumeBumpMap = createSharedVolumeBumpMap();
     const creamPages = createCreamPageEdgesTextures();
-    const intermediaryNodes: IntermediaryBookNode3D[] = INTERMEDIARY_SOURCES.map((src, idx) => {
-      const node = buildIntermediaryBookNode(src, idx, {
+    const intermediaryNodes: IntermediaryArtifactNode3D[] = INTERMEDIARY_SOURCES.map((src, idx) => {
+      const node = buildIntermediaryArtifactMesh(src, idx, {
+        softGlowTexture,
         volumeBumpMap,
         creamPages,
-        softGlowTexture,
+        parchment: scrollParchment,
+        scrollSpiralCap: scrollCap,
+        olivewood,
       });
       scene.add(node.group);
       return node;
@@ -3118,6 +2649,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         parchmentFallbackMat: parchmentMat,
         waistFallbackMat: waistMat,
         glbMaterials: [],
+        glbMaterialEntries: [],
         cordSealMaterials: [],
         haloMat,
         scrollWidth,
@@ -3174,14 +2706,13 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           glbTemplates.push(tpl);
         }
 
-        const traditionMatCache = new Map<string, THREE.MeshStandardMaterial>();
-
         for (const node of bookNodes) {
           const tpl = templateMap.get(node.archetype);
           if (!tpl) continue;
 
           const instance = tpl.clone(true);
           instance.scale.set(node.xzScale, node.yScale, node.xzScale);
+          const nodeMatMap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
 
           instance.traverse((obj) => {
             if (!(obj instanceof THREE.Mesh)) return;
@@ -3189,29 +2720,47 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
             const handleMat = (srcMat: THREE.Material): THREE.Material => {
               if (!(srcMat instanceof THREE.MeshStandardMaterial)) return srcMat;
+              const existing = nodeMatMap.get(srcMat);
+              if (existing) return existing;
+
+              const cloned = srcMat.clone();
               const matName = srcMat.name || '';
-              if (matName === 'CordMaterial' || matName === 'SealMaterial') {
-                const tradKey = `${node.archetype}:${matName}:${node.traditionColor.getHexString()}`;
-                let cached = traditionMatCache.get(tradKey);
-                if (!cached) {
-                  cached = srcMat.clone();
-                  if (matName === 'CordMaterial') {
-                    cached.color.copy(cordTintBase).lerp(node.traditionColor, 0.82);
-                    cached.emissive.copy(node.traditionColor).multiplyScalar(0.1);
-                  } else {
-                    cached.color.copy(sealTintBase).lerp(node.traditionColor, 0.88);
-                    cached.emissive.copy(node.traditionColor).multiplyScalar(0.12);
-                  }
-                  cached.emissiveIntensity = 1.0;
-                  cached.needsUpdate = true;
-                  traditionMatCache.set(tradKey, cached);
-                  sharedGlbMaterials.add(cached);
-                }
-                return cached;
+              let role: 'parchment' | 'wood' | 'brass' | 'cord' | 'seal' = 'parchment';
+
+              if (matName === 'CordMaterial') {
+                role = 'cord';
+                cloned.color.copy(cordTintBase).lerp(node.traditionColor, 0.82);
+                cloned.emissive.copy(node.traditionColor).multiplyScalar(0.1);
+                cloned.emissiveIntensity = 1.0;
+                cloned.needsUpdate = true;
+              } else if (matName === 'SealMaterial') {
+                role = 'seal';
+                cloned.color.copy(sealTintBase).lerp(node.traditionColor, 0.88);
+                cloned.emissive.copy(node.traditionColor).multiplyScalar(0.12);
+                cloned.emissiveIntensity = 1.0;
+                cloned.needsUpdate = true;
+              } else if (matName === 'AntiqueBrassMaterial') {
+                role = 'brass';
+              } else if (matName === 'WoodMaterial') {
+                role = 'wood';
               }
-              // Leave ParchmentMaterial, WoodMaterial, AntiqueBrassMaterial 100% pure Blender PBR
-              sharedGlbMaterials.add(srcMat);
-              return srcMat;
+
+              nodeMatMap.set(srcMat, cloned);
+              sharedGlbMaterials.add(cloned);
+              node.glbMaterials.push(cloned);
+              node.glbMaterialEntries.push({
+                mat: cloned,
+                role,
+                baseEmissive: cloned.emissive.clone(),
+                baseEmissiveIntensity: cloned.emissiveIntensity,
+              });
+              if (role === 'cord' || role === 'seal') {
+                node.cordSealMaterials.push({
+                  mat: cloned,
+                  baseEmissive: cloned.emissive.clone(),
+                });
+              }
+              return cloned;
             };
 
             if (Array.isArray(obj.material)) {
@@ -3372,6 +2921,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     let gestureMaxPointers = 0;
     let lastBookTapAt = 0;
     let lastBookTapId: string | null = null;
+    let lastStage1WheelZoomAt = 0;
 
     const triggerEnterExplodedFromBible = (now: number) => {
       if (pendingBibleToExplodedRef.current || stageRef.current !== 'bible') return;
@@ -3398,6 +2948,9 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       gestureMaxPointers = 0;
       stage1OwnedPointers.clear();
       flyingBookIdRef.current = null;
+      lastStage1WheelZoomAt = 0;
+      openBurstStartTRef.current = 0;
+      currentGrowOpenTRef.current = 0;
 
       stage1EnteredFromBibleAtRef.current = now;
       stage1HardStopUntilRef.current = now + 1050;
@@ -3485,6 +3038,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         stage1WheelBurstActiveRef.current = false;
       }
 
+      if (flyingBookIdRef.current !== null) {
+        return;
+      }
+
       stage1EntryBlendRef.current = 1;
 
       if (e.ctrlKey || e.metaKey) {
@@ -3495,6 +3052,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           MAX_EXPLODED_Z
         );
         userZoomedInExploded = true;
+        lastStage1WheelZoomAt = now;
       } else {
         // Map BOTH deltaX and deltaY to smooth horizontal panning
         const modeScale = e.deltaMode === 1 ? 26 : e.deltaMode === 2 ? 260 : 1;
@@ -3535,7 +3093,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         return;
       }
 
-      if (stage1MustReleaseTouchRef.current) {
+      if (stage1MustReleaseTouchRef.current || flyingBookIdRef.current !== null) {
         return;
       }
 
@@ -3559,7 +3117,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       } else if (activePointers.size === 2) {
         const pts = Array.from(activePointers.values());
         pinchStartDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
-        pinchStartZ = railTargetZ;
+        pinchStartZ = railCamZ;
+        railTargetZ = railCamZ;
         dragMoved = true;
         railVelX = 0;
         stage1PinchArmed =
@@ -3608,12 +3167,16 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
       if (curStage === 'exploded' && activePointers.has(e.pointerId)) {
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (stage1MustReleaseTouchRef.current || !stage1OwnedPointers.has(e.pointerId)) {
+        if (
+          stage1MustReleaseTouchRef.current ||
+          !stage1OwnedPointers.has(e.pointerId) ||
+          flyingBookIdRef.current !== null
+        ) {
           return;
         }
 
         const now = performance.now();
-        if (activePointers.size === 1) {
+        if (activePointers.size === 1 && gestureMaxPointers <= 1) {
           if (now - stage1EnteredFromBibleAtRef.current < 650) {
             dragLastX = e.clientX;
             dragLastY = e.clientY;
@@ -3651,6 +3214,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             MAX_EXPLODED_Z
           );
           userZoomedInExploded = true;
+          lastStage1WheelZoomAt = 0;
         }
         return;
       }
@@ -3742,15 +3306,52 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         return;
       }
 
-      if (curStage === 'exploded' && wasTracked && activePointers.size === 0) {
+      if (curStage === 'exploded' && wasTracked) {
+        const now = performance.now();
+        const stageAgeNow = now - stageEnteredAtRef.current;
+
+        // If a 2-finger pinch ends (dropping below 2 pointers), evaluate threshold or spring back
+        if (stage1PinchArmed && activePointers.size < 2) {
+          stage1PinchArmed = false;
+          if (
+            userZoomedInExploded &&
+            now >= stage1HardStopUntilRef.current &&
+            stageAgeNow > 1050 &&
+            !flyingBookIdRef.current
+          ) {
+            if (railTargetZ <= ZOOM_OPEN_THRESHOLD || railCamZ <= ZOOM_OPEN_THRESHOLD) {
+              userZoomedInExploded = false;
+              if (focusedBookIdRef.current) {
+                openBookWithFlight(focusedBookIdRef.current, ZOOM_OPEN_BURST_MS);
+              }
+            } else if (railTargetZ >= ZOOM_CLOSE_THRESHOLD || railCamZ >= ZOOM_CLOSE_THRESHOLD) {
+              userZoomedInExploded = false;
+              railTargetZ = EXPLODED_CAM_Z;
+              void hapticLight();
+              onSelectBookRef.current(null);
+              onChangeStageRef.current('bible');
+            } else {
+              // Released pinch before crossing open/close threshold -> spring back to resting size
+              userZoomedInExploded = false;
+              railTargetZ = EXPLODED_CAM_Z;
+            }
+          } else {
+            userZoomedInExploded = false;
+            railTargetZ = EXPLODED_CAM_Z;
+          }
+        }
+
+        if (activePointers.size > 0) {
+          return;
+        }
+
         const wasSinglePointerGesture = gestureMaxPointers <= 1;
         gestureMaxPointers = 0;
         stage1PinchArmed = false;
         stage1OwnedPointers.clear();
 
-        if (!wasOwnedInStage1) return;
+        if (!wasOwnedInStage1 || flyingBookIdRef.current !== null) return;
 
-        const now = performance.now();
         const dx = e.clientX - dragStartX;
         const dy = e.clientY - dragStartY;
         const dist = Math.hypot(dx, dy);
@@ -3776,7 +3377,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             lastBookTapId = hitBookId;
 
             if (isAlreadyCentered || isDoubleTap) {
-              openBookWithFlight(hitBookId);
+              openBookWithFlight(hitBookId, TAP_OPEN_BURST_MS);
             } else if (hitNode) {
               void hapticSelection();
               railVelX = 0;
@@ -3843,10 +3444,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     const tempVec = new THREE.Vector3();
     const camForward = new THREE.Vector3();
     const zeroVec = new THREE.Vector3(0, 0, 0);
-    const scratchFlyTarget = new THREE.Vector3();
     const scratchTargetScale = new THREE.Vector3();
     const scratchDesiredCam = new THREE.Vector3();
     const scratchAuroraPos = new THREE.Vector3();
+    const goldRimColor = new THREE.Color('#F6C85F');
 
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
@@ -3865,6 +3466,15 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       const curFlyingId = flyingBookIdRef.current;
       const curIntermediaryId = activeIntermediarySourceIdRef.current;
       const isIntermediaryFocus = Boolean(curIntermediaryId);
+
+      // Clear Stage 0 -> Stage 1 wheel burst gate automatically once quiet window elapses
+      if (
+        stage1WheelBurstActiveRef.current &&
+        now >= stage1HardStopUntilRef.current &&
+        now - lastStage1WheelAtRef.current >= 240
+      ) {
+        stage1WheelBurstActiveRef.current = false;
+      }
 
       const activeCanvasW = Math.max(260, renderer.domElement.clientWidth || width);
       const activeCanvasH = Math.max(220, renderer.domElement.clientHeight || height);
@@ -3885,8 +3495,51 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
               THREE.MathUtils.clamp((openBandH - 200) / 120, 0, 1)
             )
           : EXPLODED_CAM_Z;
-      if (!userZoomedInExploded && curStage === 'exploded') {
+      if (!userZoomedInExploded && !curFlyingId && curStage === 'exploded') {
         railTargetZ = effectiveDefaultCamZ;
+      }
+
+      // If wheel-zoom pauses before crossing open/close threshold, smoothly spring back to resting size
+      if (
+        curStage === 'exploded' &&
+        userZoomedInExploded &&
+        !stage1PinchArmed &&
+        activePointers.size < 2 &&
+        lastStage1WheelZoomAt > 0 &&
+        now - lastStage1WheelZoomAt > 380 &&
+        !curFlyingId
+      ) {
+        if (railTargetZ <= ZOOM_OPEN_THRESHOLD) {
+          if (
+            !stage1MustReleaseTouchRef.current &&
+            !stage1WheelBurstActiveRef.current &&
+            now >= stage1HardStopUntilRef.current &&
+            now - stageEnteredAtRef.current > 1050 &&
+            focusedBookIdRef.current
+          ) {
+            userZoomedInExploded = false;
+            lastStage1WheelZoomAt = 0;
+            openBookWithFlight(focusedBookIdRef.current, ZOOM_OPEN_BURST_MS);
+          }
+        } else if (railTargetZ >= ZOOM_CLOSE_THRESHOLD) {
+          if (
+            !stage1MustReleaseTouchRef.current &&
+            !stage1WheelBurstActiveRef.current &&
+            now >= stage1HardStopUntilRef.current &&
+            now - stageEnteredAtRef.current > 1050
+          ) {
+            userZoomedInExploded = false;
+            lastStage1WheelZoomAt = 0;
+            railTargetZ = effectiveDefaultCamZ;
+            void hapticLight();
+            onSelectBookRef.current(null);
+            onChangeStageRef.current('bible');
+          }
+        } else {
+          userZoomedInExploded = false;
+          lastStage1WheelZoomAt = 0;
+          railTargetZ = effectiveDefaultCamZ;
+        }
       }
 
       const camPitchOffsetY = railCamZ * EXPLODED_CAM_PITCH_TAN;
@@ -3968,6 +3621,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
       // 3. Camera behavior by stage & standalone intermediary focus
       const stageAgeMs = now - stageEnteredAtRef.current;
+      let growOpenT = 0;
 
       if (isIntermediaryFocus) {
         controls.enabled = false;
@@ -3995,13 +3649,29 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         controls.enabled = false;
 
         if (curStage === 'exploded') {
+          const flyingTargetNode = curFlyingId
+            ? bookNodes.find((n) => n.book.id === curFlyingId) ?? null
+            : null;
+          const zoomLockedNode =
+            flyingTargetNode ??
+            (userZoomedInExploded && railTargetZ < effectiveDefaultCamZ
+              ? bookNodes.find((n) => n.book.id === focusedBookIdRef.current) ?? null
+              : null);
+
           // Update horizontal rail X
-          if (railGlideX !== null) {
+          if (flyingTargetNode) {
+            railGlideX = null;
+            railVelX = 0;
+            railCamX += (flyingTargetNode.lineX - railCamX) * (1 - Math.exp(-14.0 * dt));
+          } else if (railGlideX !== null) {
             railCamX += (railGlideX - railCamX) * (1 - Math.exp(-11.0 * dt));
             if (Math.abs(railGlideX - railCamX) < 0.004) {
               railCamX = railGlideX;
               railGlideX = null;
             }
+          } else if (zoomLockedNode) {
+            railVelX = 0;
+            railCamX += (zoomLockedNode.lineX - railCamX) * (1 - Math.exp(-10.5 * dt));
           } else if (activePointers.size === 0 || stage1MustReleaseTouchRef.current) {
             railCamX += railVelX * dt;
             railVelX *= Math.exp(-3.8 * dt);
@@ -4031,30 +3701,77 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             }
           }
 
-          railCamZ += (railTargetZ - railCamZ) * (1 - Math.exp(-9.0 * dt));
+          // Compute unified grow-bigger-and-open progress (0 = resting Stage 1, 1 = opened into Reading Mode)
+          if (curFlyingId) {
+            const dur = Math.max(16, openBurstDurationMsRef.current);
+            const rawBurst = THREE.MathUtils.clamp((now - openBurstStartMsRef.current) / dur, 0, 1);
+            const easedBurst =
+              rawBurst < 0.5
+                ? 4 * rawBurst * rawBurst * rawBurst
+                : 1 - Math.pow(-2 * rawBurst + 2, 3) / 2;
+            growOpenT = THREE.MathUtils.lerp(openBurstStartTRef.current, 1, easedBurst);
+            const targetBurstZ = THREE.MathUtils.lerp(
+              effectiveDefaultCamZ,
+              OPEN_BURST_END_Z,
+              growOpenT
+            );
+            railTargetZ = targetBurstZ;
+            railCamZ += (targetBurstZ - railCamZ) * (1 - Math.exp(-18.0 * dt));
+          } else {
+            const zLerpRate = stage1PinchArmed ? 14.0 : 10.5;
+            railCamZ += (railTargetZ - railCamZ) * (1 - Math.exp(-zLerpRate * dt));
+
+            if (
+              userZoomedInExploded &&
+              !stage1MustReleaseTouchRef.current &&
+              !stage1WheelBurstActiveRef.current &&
+              now >= stage1HardStopUntilRef.current &&
+              stageAgeMs > 1050
+            ) {
+              const zoomSpan = Math.max(1.2, effectiveDefaultCamZ - ZOOM_OPEN_THRESHOLD);
+              const zoomFrac = THREE.MathUtils.clamp(
+                (effectiveDefaultCamZ - railCamZ) / zoomSpan,
+                0,
+                1
+              );
+              growOpenT = zoomFrac * 0.72;
+            }
+          }
+
+          const focusCenterY = zoomLockedNode?.lineY ?? LINE_Y;
+          const openCamLookY = THREE.MathUtils.lerp(
+            currentExplodedLookY,
+            focusCenterY + 0.16,
+            growOpenT * 0.85
+          );
+          const openCamPosY = THREE.MathUtils.lerp(
+            currentExplodedCamY,
+            focusCenterY + 0.34,
+            growOpenT * 0.85
+          );
 
           if (stage1EntryBlendRef.current < 0.996) {
             const p = THREE.MathUtils.clamp(stage1EntryBlendRef.current, 0, 1);
             camera.position.set(
               THREE.MathUtils.lerp(entryStartCamPos.x, railCamX, p),
-              THREE.MathUtils.lerp(entryStartCamPos.y, currentExplodedCamY, p),
+              THREE.MathUtils.lerp(entryStartCamPos.y, openCamPosY, p),
               THREE.MathUtils.lerp(entryStartCamPos.z, railCamZ, p)
             );
             camera.lookAt(
               THREE.MathUtils.lerp(entryStartLookTarget.x, railCamX, p),
-              THREE.MathUtils.lerp(entryStartLookTarget.y, currentExplodedLookY, p),
+              THREE.MathUtils.lerp(entryStartLookTarget.y, openCamLookY, p),
               THREE.MathUtils.lerp(entryStartLookTarget.z, 0, p)
             );
           } else if (intermediaryFocusBlend > 0.02) {
-            scratchDesiredCam.set(railCamX, currentExplodedCamY, railCamZ);
+            scratchDesiredCam.set(railCamX, openCamPosY, railCamZ);
             camera.position.lerp(scratchDesiredCam, 1 - Math.exp(-9.0 * dt));
-            camera.lookAt(camera.position.x, currentExplodedLookY, 0);
+            camera.lookAt(camera.position.x, openCamLookY, 0);
           } else {
-            camera.position.set(railCamX, currentExplodedCamY, railCamZ);
-            camera.lookAt(camera.position.x, currentExplodedLookY, 0);
+            camera.position.set(railCamX, openCamPosY, railCamZ);
+            camera.lookAt(camera.position.x, openCamLookY, 0);
           }
 
-          // Check fresh deliberate pinch-to-zoom thresholds in Stage 1 AFTER hard-stop settle + release
+          // Check fresh deliberate pinch/wheel-to-zoom thresholds in Stage 1 AFTER hard-stop settle + release
           if (
             userZoomedInExploded &&
             !stage1MustReleaseTouchRef.current &&
@@ -4064,14 +3781,16 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             !curFlyingId &&
             Math.abs(railCamZ - effectiveDefaultCamZ) > 1.7
           ) {
-            if (railCamZ < ZOOM_OPEN_THRESHOLD) {
+            if (railCamZ <= ZOOM_OPEN_THRESHOLD) {
               userZoomedInExploded = false;
-              railTargetZ = effectiveDefaultCamZ;
+              lastStage1WheelZoomAt = 0;
               if (focusedBookIdRef.current) {
-                openBookWithFlight(focusedBookIdRef.current);
+                currentGrowOpenTRef.current = growOpenT;
+                openBookWithFlight(focusedBookIdRef.current, ZOOM_OPEN_BURST_MS);
               }
-            } else if (railCamZ > ZOOM_CLOSE_THRESHOLD) {
+            } else if (railCamZ >= ZOOM_CLOSE_THRESHOLD) {
               userZoomedInExploded = false;
+              lastStage1WheelZoomAt = 0;
               railTargetZ = effectiveDefaultCamZ;
               void hapticLight();
               onSelectBookRef.current(null);
@@ -4085,6 +3804,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           camera.lookAt(camera.position.x, currentExplodedLookY, 0);
         }
       }
+
+      currentGrowOpenTRef.current = growOpenT;
 
       // Keep starfield parallax & hero studio lights synced
       starGroup.position.x = camera.position.x * 0.72;
@@ -4116,6 +3837,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           !isIntermediaryFocus &&
           activeFocusNode &&
           !curFlyingId &&
+          !userZoomedInExploded &&
           activeFocusNode.book.id !== focusedBookIdRef.current
         ) {
           focusedBookIdRef.current = activeFocusNode.book.id;
@@ -4141,8 +3863,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       // 5. Leather-Bound Bible Rig Animation & Parting Transition
       const bibleOpacity =
         THREE.MathUtils.clamp(1 - explodeProgress * 2.1, 0, 1) *
-        (1 - intermediaryFocusBlend * 0.94);
-      bibleRig.root.visible = bibleOpacity > 0.015;
+        Math.max(0, 1 - intermediaryFocusBlend * 1.8);
+      bibleRig.root.visible = bibleOpacity > 0.015 && intermediaryFocusBlend <= 0.55;
       const bibleBaseY = activeCanvasH <= 520 ? 0.44 : 0.56;
       const bibleBaseScale = activeCanvasH <= 520 ? 0.68 : 0.76;
       if (bibleRig.root.visible) {
@@ -4161,7 +3883,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         bibleRig.ribbonMesh.rotation.z = Math.sin(elapsedSec * 1.8) * 0.05;
         bibleRig.ribbonMesh.rotation.x = Math.cos(elapsedSec * 1.3) * 0.04;
 
+        const bibleTransparent = bibleOpacity < 0.99;
         for (const mat of bibleRig.materials) {
+          mat.transparent = bibleTransparent;
+          mat.depthWrite = !bibleTransparent;
           mat.opacity = bibleOpacity;
         }
 
@@ -4186,11 +3911,16 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
       // Burst light peak mid-explosion
       const burstPeak = Math.sin(THREE.MathUtils.clamp(explodeProgress, 0, 1) * Math.PI);
-      burstGlowLight.intensity = burstPeak * 2.8 * (1 - intermediaryFocusBlend);
+      burstGlowLight.intensity =
+        (burstPeak * 2.8 + growOpenT * 1.35) * (1 - intermediaryFocusBlend);
 
-      // Linear shelf hairline rails & OT | NT divider opacity
+      // Linear shelf hairline rails & OT | NT divider opacity (gently fade during grow-open zoom)
+      const uiGrowFade = 1 - THREE.MathUtils.smoothstep(growOpenT, 0.12, 0.72);
       const railOpacity =
-        explodeProgress * (1 - scrollDimProgress * 0.85) * (1 - intermediaryFocusBlend);
+        explodeProgress *
+        (1 - scrollDimProgress * 0.85) *
+        (1 - intermediaryFocusBlend) *
+        uiGrowFade;
       otRail.mat.opacity = railOpacity * 0.16;
       ntRail.mat.opacity = railOpacity * 0.18;
       dividerMat.opacity = railOpacity * 0.56;
@@ -4207,22 +3937,12 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       const abbrCandidates: CandidateAbbr[] = [];
 
       const booksVisible = explodeProgress > 0.03;
-      const focusIdx = activeFocusNode?.index ?? middleBookNode?.index ?? 0;
-
-      if (booksVisible && sharedGlbMaterials.size > 0) {
-        const sharedBaseAlpha = THREE.MathUtils.clamp(explodeProgress * 1.65, 0, 1);
-        const sharedOpacity =
-          THREE.MathUtils.lerp(sharedBaseAlpha, 0.18, scrollDimProgress) *
-          (1 - intermediaryFocusBlend * 0.92);
-        const sharedTransparent = sharedOpacity < 0.99;
-        for (const m of sharedGlbMaterials) {
-          if (m.transparent !== sharedTransparent || m.opacity !== sharedOpacity) {
-            m.transparent = sharedTransparent;
-            m.depthWrite = !sharedTransparent;
-            m.opacity = sharedOpacity;
-          }
-        }
-      }
+      const focusNodeForAnim = curFlyingId
+        ? bookNodes.find((n) => n.book.id === curFlyingId) ?? activeFocusNode
+        : activeFocusNode;
+      const focusIdx = focusNodeForAnim?.index ?? middleBookNode?.index ?? 0;
+      const partT = THREE.MathUtils.smoothstep(growOpenT, 0.7, 1.0);
+      const rimPulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5);
 
       const visibleCullSpan = Math.max(6.8, railCamZ * Math.max(0.8, camera.aspect) * 0.72);
       for (let i = 0; i < bookNodes.length; i++) {
@@ -4235,9 +3955,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
         const isFocused =
           curStage === 'exploded'
-            ? activeFocusNode?.book.id === node.book.id
+            ? focusNodeForAnim?.book.id === node.book.id
             : curSelectedId === node.book.id;
         const isHovered = !isIntermediaryFocus && curHoveredId === node.book.id;
+        const isZoomHero = (isFocused || isFlying) && curStage === 'exploded' && !isIntermediaryFocus;
 
         // Smooth center-outward fan-out from Bible core (x=0) during Bible -> Exploded
         const distIdx = Math.min(26, Math.abs(i - focusIdx));
@@ -4253,26 +3974,55 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         // Very gentle zero-gravity vertical bob
         const floatY = Math.sin(elapsedSec * 1.15 + node.phase) * 0.032 * springT;
 
-        if (isFlying) {
-          scratchFlyTarget.copy(camera.position).addScaledVector(camForward, 3.0);
-          node.currentPos.lerp(scratchFlyTarget, 1 - Math.exp(-12 * dt));
+        if (isZoomHero && (growOpenT > 0.001 || isFlying)) {
+          // Unified continuous grow-bigger-and-open animation toward the viewer
+          const growScale = THREE.MathUtils.lerp(1.16, 1.75, growOpenT);
+          const scaleX = growScale * (1 + 0.15 * partT);
+          const scaleY = growScale * (1 + 0.03 * partT);
+          const scaleZ = growScale * (1 - 0.06 * partT);
+
+          const tx = node.lineX;
+          const ty =
+            THREE.MathUtils.lerp(node.lineY + 0.035, node.lineY + 0.16, growOpenT) +
+            floatY * (1 - growOpenT * 0.75);
+          const tz = THREE.MathUtils.lerp(0.44, 1.15, growOpenT);
+
+          node.currentPos.lerp(tempVec.set(tx, ty, tz), 1 - Math.exp(-18 * dt));
           node.group.position.copy(node.currentPos);
-          node.group.lookAt(camera.position);
-          scratchTargetScale.set(1.55, 1.55, 1.55);
-          node.group.scale.lerp(scratchTargetScale, 1 - Math.exp(-10 * dt));
+
+          node.group.rotation.set(
+            THREE.MathUtils.lerp(0.34, 0.06, growOpenT),
+            THREE.MathUtils.lerp(-0.22, 0.0, growOpenT),
+            0
+          );
+
+          scratchTargetScale.set(scaleX, scaleY, scaleZ);
+          node.group.scale.lerp(scratchTargetScale, 1 - Math.exp(-20 * dt));
         } else {
+          // Neighboring scrolls gently spread outward to frame the growing centered scroll
+          const sideDir = i > focusIdx ? 1 : -1;
+          const distWeight = Math.exp(-Math.abs(i - focusIdx) * 0.28);
+          const neighborSpreadX =
+            !isFocused && curStage === 'exploded' && growOpenT > 0.001
+              ? growOpenT * sideDir * (0.28 + 0.24 * distWeight)
+              : 0;
+          const neighborRecedeZ =
+            !isFocused && curStage === 'exploded' && growOpenT > 0.001
+              ? -growOpenT * 0.55
+              : 0;
+
           const focusPushZ = isFocused && curStage === 'exploded' ? 0.44 : isHovered ? 0.22 : 0;
           const focusLiftY = isFocused && curStage === 'exploded' ? 0.035 : isHovered ? 0.025 : 0;
           const scrollBackZ =
             scrollDimProgress * (isFocused ? -0.6 : -1.4) - intermediaryFocusBlend * 3.2;
 
           const arcLift = Math.sin(localT * Math.PI) * (0.22 + (distIdx / 26) * 0.16);
-          const tx = node.lineX * springT;
+          const tx = node.lineX * springT + neighborSpreadX;
           const ty =
             THREE.MathUtils.lerp(bibleBaseY * 0.45, node.lineY + focusLiftY, springT) +
             arcLift +
             floatY;
-          const tz = (node.lineZ + focusPushZ + scrollBackZ) * springT;
+          const tz = (node.lineZ + focusPushZ + scrollBackZ + neighborRecedeZ) * springT;
 
           if (explodeProgress < 0.992) {
             node.currentPos.set(tx, ty, tz);
@@ -4306,30 +4056,73 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
         const baseAlpha = THREE.MathUtils.clamp(explodeProgress * 1.65, 0, 1);
         const scrollAlpha = curSelectedId === node.book.id ? 0.3 : 0.14;
+        const neighborZoomFade =
+          !isZoomHero && curStage === 'exploded' && growOpenT > 0.001
+            ? (1 - growOpenT * 0.68) * (1 - partT * 0.45)
+            : 1;
         const finalOpacity =
           THREE.MathUtils.lerp(baseAlpha, scrollAlpha, scrollDimProgress) *
-          (1 - intermediaryFocusBlend * 0.92);
+          (1 - intermediaryFocusBlend * 0.92) *
+          neighborZoomFade;
         const useTransparent = finalOpacity < 0.99;
 
-        if (!node.usingGlb) {
+        const goldStrength =
+          isZoomHero && growOpenT > 0.001 ? growOpenT * (0.72 + 0.28 * rimPulse) : 0;
+
+        if (node.usingGlb && node.glbMaterialEntries.length > 0) {
+          for (const entry of node.glbMaterialEntries) {
+            const m = entry.mat;
+            if (m.transparent !== useTransparent || m.opacity !== finalOpacity) {
+              m.transparent = useTransparent;
+              m.depthWrite = !useTransparent;
+              m.opacity = finalOpacity;
+            }
+            if (goldStrength > 0.005) {
+              if (entry.role === 'parchment') {
+                m.emissive.copy(entry.baseEmissive).lerp(goldRimColor, goldStrength * 0.35);
+                m.emissiveIntensity = entry.baseEmissiveIntensity + goldStrength * 0.16;
+              } else if (entry.role === 'brass') {
+                m.emissive.copy(entry.baseEmissive).lerp(goldRimColor, goldStrength * 0.6);
+                m.emissiveIntensity = entry.baseEmissiveIntensity + goldStrength * 0.32;
+              } else if (entry.role === 'cord' || entry.role === 'seal') {
+                m.emissive.copy(entry.baseEmissive);
+                m.emissiveIntensity = entry.baseEmissiveIntensity + goldStrength * 0.85;
+              } else {
+                m.emissive.copy(entry.baseEmissive).lerp(goldRimColor, goldStrength * 0.2);
+                m.emissiveIntensity = entry.baseEmissiveIntensity + goldStrength * 0.08;
+              }
+            } else if (m.emissiveIntensity !== entry.baseEmissiveIntensity) {
+              m.emissive.copy(entry.baseEmissive);
+              m.emissiveIntensity = entry.baseEmissiveIntensity;
+            }
+          }
+        } else {
           for (const m of node.fallbackMaterials) {
             m.transparent = useTransparent;
             m.depthWrite = !useTransparent;
             m.opacity = finalOpacity;
           }
           node.parchmentFallbackMat.emissiveIntensity =
-            isFocused || isHovered || isFlying ? 0.16 : 0.04;
+            (isFocused || isHovered || isFlying ? 0.16 : 0.04) + goldStrength * 0.18;
           node.waistFallbackMat.emissiveIntensity =
-            isFocused || isHovered || isFlying ? 0.85 : 0.25;
+            (isFocused || isHovered || isFlying ? 0.85 : 0.25) + goldStrength * 0.65;
         }
 
         const expansionPulse =
           explodeProgress < 0.99
             ? Math.sin(localT * Math.PI) * 0.28 * Math.max(0.25, 1 - distIdx / 20)
             : 0;
+        const goldenHaloBoost = isZoomHero ? growOpenT * (0.3 + 0.12 * rimPulse) : 0;
+        node.haloMat.color
+          .copy(node.accentColor)
+          .lerp(goldRimColor, isZoomHero ? THREE.MathUtils.clamp(growOpenT * 1.15, 0, 1) : 0);
         node.haloMat.opacity = Math.min(
-          0.65,
-          ((isFocused || isHovered || isFlying ? 0.44 : 0) + expansionPulse) * finalOpacity
+          0.86,
+          ((isFocused || isHovered || isFlying ? 0.44 : 0) + expansionPulse + goldenHaloBoost) *
+            finalOpacity
+        );
+        node.haloMesh.scale.setScalar(
+          isZoomHero ? 1 + growOpenT * 0.55 + partT * 0.25 : 1
         );
         if (node.haloMat.opacity > 0.01) {
           node.haloMesh.lookAt(camera.position);
@@ -4340,7 +4133,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           curStage === 'exploded' &&
           !isIntermediaryFocus &&
           explodeProgress > 0.65 &&
-          !curFlyingId &&
+          growOpenT < 0.6 &&
           !isFocused
         ) {
           node.group.updateMatrixWorld();
@@ -4374,12 +4167,11 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       const heroWorldZ = 1.0;
       const heroDist = 5.2 - heroWorldZ;
       const heroHalfVisH = heroDist * halfFovTan;
-      const heroScreenFrac = activeCanvasH <= 520 ? 0.22 : 0.215;
-      const heroWorldY = (1 - 2 * heroScreenFrac) * heroHalfVisH;
-      const heroScale =
+      const baseHeroScreenFrac = activeCanvasH <= 520 ? 0.215 : 0.245;
+      const baseHeroScale =
         activeCanvasH <= 520
-          ? 0.88
-          : THREE.MathUtils.clamp(activeCanvasW / 320, 1.04, 1.32);
+          ? 0.84
+          : THREE.MathUtils.clamp(activeCanvasW / 350, 0.96, 1.18);
 
       for (let i = 0; i < intermediaryNodes.length; i++) {
         const node = intermediaryNodes[i];
@@ -4389,13 +4181,26 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         node.group.visible = nodeAlpha > 0.02;
         if (!node.group.visible) continue;
 
-        const ty = heroWorldY + Math.sin(elapsedSec * 1.25 + node.phase) * 0.018;
+        const formScaleFactor =
+          node.artifactForm === 'papyrus-scroll-bundle'
+            ? 0.88
+            : node.artifactForm === 'jar-scrolls'
+              ? 0.92
+              : 1.0;
+        const formScreenFrac =
+          node.artifactForm === 'papyrus-scroll-bundle' || node.artifactForm === 'jar-scrolls'
+            ? baseHeroScreenFrac - 0.005
+            : baseHeroScreenFrac;
+        const nodeHeroScale = baseHeroScale * formScaleFactor;
+        const heroWorldY = (1 - 2 * formScreenFrac) * heroHalfVisH;
+
+        const ty = heroWorldY + Math.sin(elapsedSec * 1.25 + node.phase) * 0.016;
         if (intermediaryFocusBlend < 0.08) {
-          node.currentPos.set(heroCamX, heroWorldY - 0.16, heroWorldZ - 0.5);
-          node.group.scale.setScalar(heroScale * 0.86);
+          node.currentPos.set(heroCamX, heroWorldY - 0.14, heroWorldZ - 0.5);
+          node.group.scale.setScalar(nodeHeroScale * 0.86);
         } else {
           node.currentPos.lerp(tempVec.set(heroCamX, ty, heroWorldZ), 1 - Math.exp(-10.5 * dt));
-          scratchTargetScale.set(heroScale, heroScale, heroScale);
+          scratchTargetScale.set(nodeHeroScale, nodeHeroScale, nodeHeroScale);
           node.group.scale.lerp(scratchTargetScale, 1 - Math.exp(-10.5 * dt));
         }
         node.group.position.copy(node.currentPos);
@@ -4433,11 +4238,12 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       }
 
       // 8. Position Neighbor Abbreviation Pills cleanly inside the safe open band
+      const pillGrowFade = 1 - THREE.MathUtils.smoothstep(growOpenT, 0.08, 0.58);
       if (
         curStage === 'exploded' &&
         !isIntermediaryFocus &&
         abbrCandidates.length > 0 &&
-        !curFlyingId
+        pillGrowFade > 0.02
       ) {
         abbrCandidates.sort((a, b) => a.distFromCenter - b.distFromCenter);
         const picked: CandidateAbbr[] = [];
@@ -4472,7 +4278,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         for (const p of picked) {
           const el = abbrDomRefs.current.get(p.node.book.id);
           if (el) {
-            const edgeFade = THREE.MathUtils.clamp(1.18 - p.distFromCenter * 0.9, 0.35, 0.95);
+            const edgeFade =
+              THREE.MathUtils.clamp(1.18 - p.distFromCenter * 0.9, 0.35, 0.95) * pillGrowFade;
             const pillY = Math.round(THREE.MathUtils.clamp(p.sy + 4, openTop + 6, maxPillY));
             const pillX = Math.round(THREE.MathUtils.clamp(p.sx, 28, activeCanvasW - 28));
             el.style.transform = `translate3d(${pillX}px, ${pillY}px, 0) translate(-50%, 0)`;
@@ -4485,9 +4292,13 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       }
 
       // 9. Update 3D Aurora Projection Beam & Floating Northern-Lights Hologram Overlay
+      const holoGrowFade = 1 - THREE.MathUtils.smoothstep(growOpenT, 0.18, 0.68);
       const holoTargetNode =
-        curStage === 'exploded' && !isIntermediaryFocus && explodeProgress > 0.45 && !curFlyingId
-          ? (hoveredNode ?? activeFocusNode)
+        curStage === 'exploded' &&
+        !isIntermediaryFocus &&
+        explodeProgress > 0.45 &&
+        holoGrowFade > 0.02
+          ? (hoveredNode ?? focusNodeForAnim)
           : null;
 
       if (holoTargetNode) {
@@ -4545,7 +4356,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           auroraRig.group.position.lerp(scratchAuroraPos, 1 - Math.exp(-15 * dt));
         }
 
-        const holoAlpha = THREE.MathUtils.clamp((explodeProgress - 0.5) / 0.32, 0, 1);
+        const holoAlpha = THREE.MathUtils.clamp((explodeProgress - 0.5) / 0.32, 0, 1) * holoGrowFade;
         auroraRig.group.visible = holoAlpha > 0.02;
         auroraRig.beamMat.uniforms.uTime.value = elapsedSec;
         auroraRig.beamMat.uniforms.uOpacity.value = holoAlpha;
@@ -4599,7 +4410,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         !isIntermediaryFocus &&
         explodeProgress > 0.65 &&
         dividerLabelRef.current &&
-        !curFlyingId
+        pillGrowFade > 0.02
       ) {
         tempVec.set(dividerX, LINE_Y - 0.68, -0.04);
         tempVec.project(camera);
@@ -4607,7 +4418,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           const sx = (tempVec.x * 0.5 + 0.5) * activeCanvasW;
           const rawSy = (-tempVec.y * 0.5 + 0.5) * activeCanvasH;
           const sy = THREE.MathUtils.clamp(rawSy, openTop + 8, Math.max(openTop + 12, openBottom - 22));
-          const fade = THREE.MathUtils.clamp(1.1 - Math.abs(tempVec.x) * 1.1, 0, 1);
+          const fade = THREE.MathUtils.clamp(1.1 - Math.abs(tempVec.x) * 1.1, 0, 1) * pillGrowFade;
           dividerLabelRef.current.style.transform = `translate3d(${sx.toFixed(
             1
           )}px, ${sy.toFixed(1)}px, 0) translate(-50%, 0)`;

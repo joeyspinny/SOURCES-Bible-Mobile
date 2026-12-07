@@ -22,13 +22,13 @@ const CATEGORY_GROUPS: Array<{
 }> = [
   {
     category: 'codex',
-    heading: 'Ancient Pandect Codices',
-    subtitle: 'Great surviving parchment & vellum Bible volumes',
+    heading: 'Codices',
+    subtitle: 'Great surviving ancient & medieval vellum codices',
   },
   {
     category: 'corpus',
-    heading: 'Ancient Manuscript Corpora',
-    subtitle: 'Earliest Judean scrolls & pre-Christian Greek translations',
+    heading: 'Qumran & Ancient Scrolls',
+    subtitle: 'Dead Sea Scrolls & pre-Christian Septuagint papyri',
   },
   {
     category: 'critical_edition',
@@ -37,7 +37,7 @@ const CATEGORY_GROUPS: Array<{
   },
   {
     category: 'lexicon',
-    heading: 'Original-Language Lexicons',
+    heading: 'Lexicons',
     subtitle: 'Hebrew, Aramaic & Koine Greek lexical bridges',
   },
   {
@@ -180,7 +180,7 @@ export const IntermediarySourcesSheet: React.FC<IntermediarySourcesSheetProps> =
           <div className="iss-header-top">
             <div className="iss-eyebrow">
               <Library size={12} aria-hidden="true" />
-              <span>{INTERMEDIARY_SOURCES.length} Foundation Volumes</span>
+              <span>{INTERMEDIARY_SOURCES.length} Key Sources</span>
             </div>
 
             <button
@@ -202,7 +202,7 @@ export const IntermediarySourcesSheet: React.FC<IntermediarySourcesSheetProps> =
             Codices, Scrolls &amp; Lexicons
           </h2>
           <p className="iss-subtitle">
-            Tap any source book to inspect its 3D binding and role in how your Bible was transmitted.
+            Explore the codices, Qumran scrolls, critical editions, and lexicons that preserve and transmit your Bible’s text.
           </p>
         </header>
 
