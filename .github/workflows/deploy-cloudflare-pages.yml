@@ -1,0 +1,62 @@
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - main
+      - beta
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: cloudflare-pages-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and build root bundle for Cloudflare Pages
+        env:
+          VITE_BASE_PATH: /
+          VITE_OPS_URL: ${{ vars.VITE_OPS_URL || vars.VITE_OPS_ENDPOINT || 'https://sources-bible-ops.sources-bible.workers.dev' }}
+          VITE_OPS_ENDPOINT: ${{ vars.VITE_OPS_ENDPOINT || vars.VITE_OPS_URL || 'https://sources-bible-ops.sources-bible.workers.dev' }}
+        run: |
+          npx tsc --noEmit
+          npm run build
+
+      - name: Check Cloudflare Pages secrets
+        id: cf_secrets
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CF_API_TOKEN" ] && [ -n "$CF_ACCOUNT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping Cloudflare Pages deploy: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret is not set in GitHub Actions."
+          fi
+
+      - name: Deploy dist to Cloudflare Pages
+        if: steps.cf_secrets.outputs.configured == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=sources-bible-mobile --branch=${{ github.ref_name }}
