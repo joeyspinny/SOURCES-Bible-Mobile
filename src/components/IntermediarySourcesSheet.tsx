@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronRight, Library, X } from 'lucide-react';
 import {
   INTERMEDIARY_SOURCES,
@@ -6,6 +7,7 @@ import {
   type IntermediarySourceCategory,
 } from '../data/intermediarySources';
 import { hapticLight, hapticSelection } from '../utils/haptics';
+import { getModalPortalRoot } from '../utils/portalRoot';
 import { getActiveScreenRotation, toRotatedDelta } from '../utils/screenRotation';
 import '../styles/intermediarySheet.css';
 
@@ -71,14 +73,21 @@ export const IntermediarySourcesSheet: React.FC<IntermediarySourcesSheetProps> =
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (
+          event.defaultPrevented ||
+          document.querySelector('.fb-backdrop, .gt-layer, .ws-backdrop, .isv-overlay')
+        ) {
+          return;
+        }
         event.preventDefault();
+        event.stopImmediatePropagation();
         void hapticLight();
         onClose();
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -136,7 +145,7 @@ export const IntermediarySourcesSheet: React.FC<IntermediarySourcesSheetProps> =
     onSelectSource(source.id);
   };
 
-  return (
+  return createPortal(
     <div
       className="iss-backdrop"
       data-testid="intermediary-sources-backdrop"
@@ -243,7 +252,17 @@ export const IntermediarySourcesSheet: React.FC<IntermediarySourcesSheetProps> =
 
                     <span className="iss-row-main">
                       <span className="iss-row-title-row">
-                        <span className="iss-row-title">{source.title}</span>
+                        <span className="iss-row-title">
+                          {source.title
+                            .split(/([\u0590-\u05FF\u0600-\u06FF\u0700-\u074F]+)/g)
+                            .map((part, idx) =>
+                              /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F]/.test(part) ? (
+                                <bdi key={idx}>{part}</bdi>
+                              ) : (
+                                part
+                              ),
+                            )}
+                        </span>
                       </span>
                       <span className="iss-row-meta">
                         <span
@@ -268,7 +287,8 @@ export const IntermediarySourcesSheet: React.FC<IntermediarySourcesSheetProps> =
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    getModalPortalRoot(),
   );
 };
 

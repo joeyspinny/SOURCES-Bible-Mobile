@@ -25,12 +25,25 @@ function safeSetSessionItem(key: string, value: string): void {
 function stripVersionParamFromAddressBar(): string | null {
   try {
     const url = new URL(window.location.href);
-    const landedWithVersion = url.searchParams.get('v');
-    if (url.searchParams.has('v')) {
+    const landedWithBuildParam = url.searchParams.get('_bv');
+    if (url.searchParams.has('_bv')) {
+      url.searchParams.delete('_bv');
+      window.history.replaceState(window.history.state, '', url.toString());
+      return landedWithBuildParam;
+    }
+    const legacyV = url.searchParams.get('v');
+    if (
+      legacyV &&
+      !url.searchParams.has('book') &&
+      !url.searchParams.has('ch') &&
+      !url.searchParams.has('chapter') &&
+      /^\d{8,}$/.test(legacyV)
+    ) {
       url.searchParams.delete('v');
       window.history.replaceState(window.history.state, '', url.toString());
+      return legacyV;
     }
-    return landedWithVersion;
+    return null;
   } catch {
     return null;
   }
@@ -61,7 +74,7 @@ export function initAutoUpdate(): void {
 
   initialized = true;
 
-  // Strip any stale or one-shot ?v= query param immediately so share links stay clean.
+  // Strip any stale or one-shot ?_bv= query param immediately so share links stay clean.
   const landedWithVersion = stripVersionParamFromAddressBar();
 
   const currentBuildId =
@@ -107,7 +120,7 @@ export function initAutoUpdate(): void {
       await clearCacheStorage();
 
       const nextUrl = new URL(window.location.href);
-      nextUrl.searchParams.set('v', remoteBuildId);
+      nextUrl.searchParams.set('_bv', remoteBuildId);
       window.location.replace(nextUrl.toString());
     } catch {
       // Ignore transient network / offline errors

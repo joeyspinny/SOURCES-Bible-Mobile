@@ -24,7 +24,7 @@ export function getIntermediaryArtifactForm(
     case 'leningrad-codex':
       return 'masoretic-codex';
     case 'codex-alexandrinus':
-    case 'peshitta-syriac':
+    case 'syriac-peshitta':
     case 'latin-vulgate':
       return 'monastic-codex';
     case 'bhs':

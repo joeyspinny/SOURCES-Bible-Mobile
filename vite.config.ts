@@ -32,6 +32,21 @@ export default defineConfig({
   define: {
     __APP_BUILD_ID__: JSON.stringify(BUILD_ID),
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three') || id.includes('node_modules\\three')) {
+            return 'vendor-three';
+          }
+          if (id.includes('src/data/bibleDataset.json') || id.includes('src\\data\\bibleDataset.json')) {
+            return 'bible-dataset';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     port: 5174,
     host: true,

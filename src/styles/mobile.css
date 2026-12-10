@@ -286,10 +286,15 @@ body,
 }
 
 .desktop-tester-bar--full {
-  right: 14px;
-  opacity: 0.56;
-  background: rgba(8, 12, 24, 0.52);
-  border-color: rgba(244, 236, 224, 0.1);
+  top: auto;
+  right: auto;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 80;
+  opacity: 0.62;
+  background: rgba(8, 12, 24, 0.58);
+  border-color: rgba(244, 236, 224, 0.12);
   box-shadow: none;
 }
 
@@ -363,111 +368,7 @@ body,
 }
 
 /* ==========================================================================
-   Landing Page Floating Intro + How to Use Pills (Stage 0, Airy & Non-Overlapping)
-   ========================================================================== */
-
-.landing-journey-cta-wrap {
-  position: absolute;
-  top: calc(var(--safe-top) + 88px);
-  left: 0;
-  right: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 0 56px;
-  pointer-events: none;
-}
-
-.landing-journey-btn,
-.landing-nav-pill {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: 31px;
-  padding: 5px 13px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(246, 200, 95, 0.36);
-  background: rgba(8, 12, 24, 0.46);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: rgba(248, 213, 126, 0.94);
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.015em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  box-shadow: none;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease,
-    color 160ms ease,
-    transform 120ms ease;
-}
-
-.landing-howto-btn {
-  border-color: rgba(244, 236, 224, 0.24);
-  color: rgba(244, 236, 224, 0.9);
-}
-
-.landing-journey-btn:hover,
-.landing-nav-pill:hover {
-  border-color: rgba(246, 200, 95, 0.72);
-  background: rgba(16, 22, 42, 0.68);
-  color: #ffefc2;
-}
-
-.landing-howto-btn:hover {
-  border-color: rgba(244, 236, 224, 0.56);
-  color: #f9f2e4;
-}
-
-.landing-journey-btn:active,
-.landing-nav-pill:active {
-  transform: scale(0.96);
-}
-
-.landing-journey-btn-sparkle {
-  color: #f6c85f;
-  flex-shrink: 0;
-  font-size: 11px;
-  line-height: 1;
-}
-
-.landing-howto-btn-icon {
-  color: rgba(246, 200, 95, 0.85);
-  flex-shrink: 0;
-}
-
-@container app-shell (min-width: 560px) {
-  .landing-journey-cta-wrap {
-    top: calc(var(--safe-top) + 102px);
-  }
-}
-
-@container app-shell (max-height: 520px) {
-  .landing-journey-cta-wrap {
-    top: calc(var(--safe-top) + 42px);
-  }
-
-  .landing-journey-btn,
-  .landing-nav-pill {
-    min-height: 28px;
-    padding: 4px 12px;
-    font-size: 11px;
-  }
-}
-
-/* ==========================================================================
-   Stage 0 & Stage 1 Simplified HUD Chrome (overrides cosmicScene.css)
-   Let 3D Leather Bible, 66 Blender scrolls & Northern-Lights hologram breathe
+   Stage 0 & Stage 1 Refined Cosmic HUD Chrome
    ========================================================================== */
 
 .mobile-app-shell .cosmic-primary-cta {
@@ -497,29 +398,6 @@ body,
   border-top-color: rgba(246, 200, 95, 0.48);
 }
 
-/* Stage 1: Whisper-quiet top bar & unboxed labels */
-.mobile-app-shell .cosmic-pill-btn {
-  min-height: 32px;
-  padding: 5px 11px;
-  border-color: rgba(244, 236, 224, 0.14);
-  background: rgba(6, 9, 20, 0.46);
-}
-
-.mobile-app-shell .cosmic-arc-badge {
-  border: none;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  padding: 4px 6px;
-  font-size: 10.5px;
-  color: rgba(244, 236, 224, 0.68);
-}
-
-/* Remove redundant Stage 1 scale helper pill */
-.mobile-app-shell .cosmic-scale-legend {
-  display: none;
-}
-
 /* Unbox floating 3D scroll abbreviation labels & OT|NT divider */
 .mobile-app-shell .cosmic-book-abbr {
   border: none;
@@ -541,57 +419,12 @@ body,
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 
-/* Calm, open Stage 1 bottom stack */
-.mobile-app-shell .cosmic-bottom-stack {
-  gap: 6px;
-  padding: 8px 0 calc(var(--safe-bottom) + 8px);
-  background: linear-gradient(
-    180deg,
-    rgba(2, 3, 8, 0) 0%,
-    rgba(2, 3, 8, 0.62) 28%,
-    rgba(2, 3, 8, 0.92) 100%
-  );
-}
-
-.mobile-app-shell .cosmic-focused-bar {
-  margin: 0 14px;
-  padding: 2px 2px 4px;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: none;
-}
-
-.mobile-app-shell .cosmic-focused-cat,
-.mobile-app-shell .cosmic-focused-motif {
-  display: none;
-}
-
 .mobile-app-shell .cosmic-focused-open-btn {
   min-height: 34px;
   padding: 6px 14px;
-  border-color: rgba(246, 200, 95, 0.52);
-  background: rgba(246, 200, 95, 0.14);
+  border-color: rgba(246, 200, 95, 0.56);
+  background: rgba(246, 200, 95, 0.16);
   box-shadow: none;
-}
-
-.mobile-app-shell .cosmic-search-pill,
-.mobile-app-shell .cosmic-filter-group {
-  background: rgba(8, 12, 24, 0.48);
-  border-color: rgba(244, 236, 224, 0.11);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-/* Hide redundant 66-chip pill strip at rest; reveal when actively searching */
-.mobile-app-shell .cosmic-book-strip {
-  display: none;
-}
-
-.mobile-app-shell .cosmic-bottom-stack:has(.cosmic-search-clear) .cosmic-book-strip {
-  display: flex;
 }
 
 /* ==========================================================================
@@ -611,13 +444,17 @@ body,
 }
 
 .mobile-app-shell .cosmic-stage0-header {
-  padding: calc(var(--safe-top) + 15px) 16px 6px;
+  padding: calc(var(--safe-top) + 48px) 12px 4px;
 }
 
 .mobile-app-shell .cosmic-subtitle {
-  margin-top: 5px;
-  font-size: 11.5px;
-  line-height: 1.25;
+  margin-top: 3px;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mobile-app-shell .cosmic-title.sources-wordmark {
@@ -722,11 +559,9 @@ body,
 }
 
 .mobile-app-shell .cosmic-scene-root--compact .cosmic-stage0-header {
-  padding: calc(var(--safe-top) + 6px) 16px 2px;
+  padding: calc(var(--safe-top) + 52px) 16px 2px;
 }
 
 .mobile-app-shell .cosmic-scene-root--compact .cosmic-title.sources-wordmark {
   font-size: 19px;
 }
-
-

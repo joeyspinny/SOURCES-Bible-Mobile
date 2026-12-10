@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { BookOpen, ChevronLeft, ChevronUp, Search, X } from 'lucide-react';
+import { BookOpen, ChevronUp, X } from 'lucide-react';
 import type { BookAnalysis, ManuscriptTradition } from '../types/bible';
 import type { CosmicStage } from '../types/mobile';
 import { TRADITION_META } from '../constants/traditions';
+import { MANUSCRIPTS_BY_ID } from '../data/sharedData';
 import { getBookHologram, buildScopedHologramSvgString } from '../data/holograms';
 import { INTERMEDIARY_SOURCES } from '../data/intermediarySources';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
@@ -23,9 +24,9 @@ export interface CosmicBibleSceneProps {
   selectedBookId: string | null;
   onChangeStage: (stage: CosmicStage) => void;
   onSelectBook: (bookId: string | null) => void;
-  onOpenBookScroll: (bookId: string) => void;
+  onOpenBookOverview: (bookId: string) => void;
+  onInspectTradition?: (tradition: ManuscriptTradition) => void;
   activeIntermediarySourceId?: string | null;
-  onSelectIntermediarySource?: (sourceId: string) => void;
   onOpenSourcesList?: () => void;
 }
 
@@ -34,6 +35,180 @@ interface ProjectedAbbrMeta {
   abbr: string;
   name: string;
   color: string;
+}
+
+interface ProjectedBeaconPillMeta {
+  tradition: ManuscriptTradition;
+  label: string;
+  shortLabel: string;
+  color: string;
+  percentage: number | null;
+  isSecondary: boolean;
+  isFilterActive: boolean;
+  bookCount: number;
+}
+
+interface TraditionBeaconDef {
+  tradition: ManuscriptTradition;
+  label: string;
+  shortLabel: string;
+  era: string;
+}
+
+const TRADITION_BEACONS: TraditionBeaconDef[] = [
+  { tradition: 'pre_dss_hebrew', label: 'Pre-DSS Hebrew', shortLabel: 'Pre-DSS', era: 'c. 600–150 BCE' },
+  { tradition: 'dead_sea_scrolls', label: 'Dead Sea Scrolls', shortLabel: 'DSS', era: '3rd c. BCE–1st c. CE' },
+  { tradition: 'samaritan_pentateuch', label: 'Samaritan Pentateuch', shortLabel: 'SP', era: 'Paleo-Hebrew' },
+  { tradition: 'septuagint', label: 'Septuagint (LXX)', shortLabel: 'LXX', era: '3rd c. BCE–4th c. CE' },
+  { tradition: 'masoretic', label: 'Masoretic Text', shortLabel: 'MT', era: '9th–11th c. CE' },
+  { tradition: 'syriac_peshitta', label: 'Syriac Peshitta', shortLabel: 'Syriac', era: '464 CE–7th c.' },
+  { tradition: 'latin_vulgate', label: 'Latin Vulgate', shortLabel: 'Vulgate', era: '4th–8th c. CE' },
+  { tradition: 'nt_papyri', label: 'Early NT Papyri', shortLabel: 'Papyri', era: '2nd–4th c. CE' },
+  { tradition: 'alexandrian_uncials', label: 'Alexandrian Uncials', shortLabel: 'Uncials', era: '4th–5th c. CE' },
+  { tradition: 'byzantine_western', label: 'Byzantine & Western', shortLabel: 'Byz/West', era: '5th–15th c. CE' },
+];
+
+const TRADITION_BEACON_SET = new Set<ManuscriptTradition>(
+  TRADITION_BEACONS.map((b) => b.tradition)
+);
+
+interface BookSourceConnection {
+  tradition: ManuscriptTradition;
+  weight: number;
+  percentage: number | null;
+  isSecondary: boolean;
+}
+
+function getCosmicTraditionHex(
+  tradition: ManuscriptTradition | 'editorial_assumption' | 'translation'
+): string {
+  const baseHex = TRADITION_META[tradition]?.color ?? '#D4AF63';
+  const base = new THREE.Color(baseHex);
+  const liftTarget =
+    tradition === 'masoretic'
+      ? new THREE.Color('#6BB8EC')
+      : tradition === 'alexandrian_uncials'
+        ? new THREE.Color('#E07898')
+        : tradition === 'byzantine_western'
+          ? new THREE.Color('#9AAEC8')
+          : tradition === 'latin_vulgate'
+            ? new THREE.Color('#8FA2E8')
+            : tradition === 'syriac_peshitta'
+              ? new THREE.Color('#E28AB8')
+              : tradition === 'septuagint'
+                ? new THREE.Color('#74C686')
+                : tradition === 'samaritan_pentateuch'
+                  ? new THREE.Color('#D6BE74')
+                  : tradition === 'pre_dss_hebrew'
+                    ? new THREE.Color('#E88C54')
+                    : tradition === 'dead_sea_scrolls'
+                      ? new THREE.Color('#F29A52')
+                      : tradition === 'nt_papyri'
+                        ? new THREE.Color('#F6C85F')
+                        : new THREE.Color('#F27868');
+  return `#${base.lerp(liftTarget, 0.42).getHexString()}`;
+}
+
+function formatBasisPct(pct: number): string {
+  if (pct > 0 && pct < 1) return '<1%';
+  return `${Math.round(pct)}%`;
+}
+
+function getBookSourceConnections(book: BookAnalysis): BookSourceConnection[] {
+  const connections: BookSourceConnection[] = [];
+  const seen = new Set<ManuscriptTradition>();
+
+  for (const item of book.sourcePercentages ?? []) {
+    if (
+      item.tradition !== 'editorial_assumption' &&
+      item.percentage > 0 &&
+      TRADITION_BEACON_SET.has(item.tradition)
+    ) {
+      connections.push({
+        tradition: item.tradition,
+        weight: item.percentage,
+        percentage: item.percentage,
+        isSecondary: false,
+      });
+      seen.add(item.tradition);
+    }
+  }
+
+  for (const cov of book.witnessCoveragePercentages ?? []) {
+    if (
+      cov.percentage > 0 &&
+      !seen.has(cov.tradition) &&
+      TRADITION_BEACON_SET.has(cov.tradition)
+    ) {
+      connections.push({
+        tradition: cov.tradition,
+        weight: cov.percentage * 0.4,
+        percentage: null,
+        isSecondary: true,
+      });
+      seen.add(cov.tradition);
+    }
+  }
+
+  if (!seen.has('pre_dss_hebrew')) {
+    const hasPreDss = (book.manuscriptIds ?? []).some(
+      (id) =>
+        id === 'ketef-hinnom' ||
+        id === 'nash-papyrus' ||
+        MANUSCRIPTS_BY_ID.get(id)?.tradition === 'pre_dss_hebrew'
+    );
+    if (hasPreDss) {
+      connections.push({
+        tradition: 'pre_dss_hebrew',
+        weight: 28,
+        percentage: null,
+        isSecondary: true,
+      });
+      seen.add('pre_dss_hebrew');
+    }
+  }
+
+  return connections;
+}
+
+function getBookTraditionConnection(
+  book: BookAnalysis,
+  tradition: ManuscriptTradition
+): { connected: boolean; weight: number; percentage: number | null; isSecondary: boolean } {
+  const sourceItem = book.sourcePercentages?.find(
+    (s) => s.tradition === tradition && s.percentage > 0
+  );
+  if (sourceItem) {
+    return {
+      connected: true,
+      weight: sourceItem.percentage,
+      percentage: sourceItem.percentage,
+      isSecondary: false,
+    };
+  }
+  const witnessItem = book.witnessCoveragePercentages?.find(
+    (w) => w.tradition === tradition && w.percentage > 0
+  );
+  if (witnessItem) {
+    return {
+      connected: true,
+      weight: witnessItem.percentage * 0.4,
+      percentage: null,
+      isSecondary: true,
+    };
+  }
+  if (
+    tradition === 'pre_dss_hebrew' &&
+    (book.manuscriptIds ?? []).some(
+      (id) =>
+        id === 'ketef-hinnom' ||
+        id === 'nash-papyrus' ||
+        MANUSCRIPTS_BY_ID.get(id)?.tradition === 'pre_dss_hebrew'
+    )
+  ) {
+    return { connected: true, weight: 28, percentage: null, isSecondary: true };
+  }
+  return { connected: false, weight: 0, percentage: null, isSecondary: false };
 }
 
 type ScrollArchetype = 'slender' | 'classic' | 'great';
@@ -55,18 +230,6 @@ function getScrollArchetype(book: BookAnalysis): ScrollArchetype {
   if (book.testament === 'OT') return 'great';
   // New Testament (Koine Greek): clean Greco-Roman turned umbilicus rods (slender for <= 4 ch letters, classic otherwise), zero disc wheels
   return book.chapterCount <= 4 ? 'slender' : 'classic';
-}
-
-function getScrollFormLabel(book: BookAnalysis): string {
-  if (book.testament === 'OT') {
-    const hasSignificantAramaic = book.languages?.some(
-      (l) => l.language.toLowerCase().includes('aramaic') && l.percentage >= 5
-    );
-    return hasSignificantAramaic
-      ? 'Hebrew/Aramaic · Torah Rollers'
-      : 'Hebrew Scroll · Torah Rollers';
-  }
-  return 'Greek Scroll · Greco-Roman Rods';
 }
 
 type ScreenRotationDeg = 0 | 90 | 180 | 270;
@@ -165,17 +328,7 @@ function getBookPrimaryTradition(book: BookAnalysis): ManuscriptTradition | unde
 function getBookAccentHex(book: BookAnalysis): string {
   const tradition = getBookPrimaryTradition(book);
   if (!tradition) return '#D4AF63';
-  const baseHex = TRADITION_META[tradition]?.color ?? '#D4AF63';
-  const base = new THREE.Color(baseHex);
-  const cosmicLift =
-    tradition === 'nt_papyri' || tradition === 'pre_dss_hebrew' || tradition === 'samaritan_pentateuch'
-      ? new THREE.Color('#F6C85F')
-      : tradition === 'dead_sea_scrolls'
-        ? new THREE.Color('#EC944A')
-        : tradition === 'alexandrian_uncials' || tradition === 'masoretic'
-          ? new THREE.Color('#5EC2E6')
-          : new THREE.Color('#B6C6EC');
-  return `#${base.lerp(cosmicLift, 0.36).getHexString()}`;
+  return getCosmicTraditionHex(tradition);
 }
 
 function seededRand(seed: number): () => number {
@@ -1551,9 +1704,9 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   selectedBookId,
   onChangeStage,
   onSelectBook,
-  onOpenBookScroll,
+  onOpenBookOverview,
+  onInspectTradition,
   activeIntermediarySourceId = null,
-  onSelectIntermediarySource,
   onOpenSourcesList,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -1566,8 +1719,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   const activeIntermediarySourceIdRef = useRef<string | null>(activeIntermediarySourceId);
   const onChangeStageRef = useRef(onChangeStage);
   const onSelectBookRef = useRef(onSelectBook);
-  const onOpenBookScrollRef = useRef(onOpenBookScroll);
-  const onSelectIntermediarySourceRef = useRef(onSelectIntermediarySource);
+  const onOpenBookOverviewRef = useRef(onOpenBookOverview);
+  const onInspectTraditionRef = useRef(onInspectTradition);
   const onOpenSourcesListRef = useRef(onOpenSourcesList);
 
   stageRef.current = stage;
@@ -1575,8 +1728,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   activeIntermediarySourceIdRef.current = activeIntermediarySourceId;
   onChangeStageRef.current = onChangeStage;
   onSelectBookRef.current = onSelectBook;
-  onOpenBookScrollRef.current = onOpenBookScroll;
-  onSelectIntermediarySourceRef.current = onSelectIntermediarySource;
+  onOpenBookOverviewRef.current = onOpenBookOverview;
+  onInspectTraditionRef.current = onInspectTradition;
   onOpenSourcesListRef.current = onOpenSourcesList;
 
   const sortedBooks = useMemo(
@@ -1589,9 +1742,22 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     [sortedBooks.length]
   );
 
-  // Stage 1 bottom quick-book filter, search & focus state
-  const [searchTerm, setSearchTerm] = useState('');
-  const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'OT' | 'NT'>('ALL');
+  const traditionBookCounts = useMemo(() => {
+    const counts = new Map<ManuscriptTradition, number>();
+    for (const def of TRADITION_BEACONS) {
+      let c = 0;
+      for (const b of sortedBooks) {
+        if (getBookTraditionConnection(b, def.tradition).connected) c += 1;
+      }
+      counts.set(def.tradition, c);
+    }
+    return counts;
+  }, [sortedBooks]);
+
+  const traditionBookCountsRef = useRef(traditionBookCounts);
+  traditionBookCountsRef.current = traditionBookCounts;
+
+  // Stage 1 focus, source constellation & tradition filter state
   const [focusedBookId, setFocusedBookId] = useState<string>(
     () => selectedBookId ?? sortedBooks[middleBookIndex]?.id ?? sortedBooks[0]?.id ?? 'genesis'
   );
@@ -1599,20 +1765,24 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     () => selectedBookId ?? sortedBooks[middleBookIndex]?.id ?? sortedBooks[0]?.id ?? 'genesis'
   );
   const [visibleAbbrs, setVisibleAbbrs] = useState<ProjectedAbbrMeta[]>([]);
+  const [visibleBeaconPills, setVisibleBeaconPills] = useState<ProjectedBeaconPillMeta[]>([]);
+  const [activeTraditionFilter, setActiveTraditionFilter] = useState<ManuscriptTradition | null>(null);
+  const [highlightedTradition, setHighlightedTradition] = useState<ManuscriptTradition | null>(null);
   const [isCompactHeight, setIsCompactHeight] = useState<boolean>(false);
 
   const abbrDomRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const beaconDomRefs = useRef<Map<ManuscriptTradition, HTMLButtonElement>>(new Map());
   const holoStageRef = useRef<HTMLDivElement | null>(null);
-  const explodedTopRef = useRef<HTMLDivElement | null>(null);
-  const scaleLegendRef = useRef<HTMLDivElement | null>(null);
   const bottomStackRef = useRef<HTMLDivElement | null>(null);
   const dividerLabelRef = useRef<HTMLDivElement | null>(null);
   const trackElRef = useRef<HTMLDivElement | null>(null);
   const trackThumbRef = useRef<HTMLDivElement | null>(null);
   const trackCounterRef = useRef<HTMLSpanElement | null>(null);
-  const stripRef = useRef<HTMLDivElement | null>(null);
-  const chipDomRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const searchInputFocusedRef = useRef<boolean>(false);
+
+  const activeTraditionFilterRef = useRef<ManuscriptTradition | null>(activeTraditionFilter);
+  const highlightedTraditionRef = useRef<ManuscriptTradition | null>(highlightedTradition);
+  activeTraditionFilterRef.current = activeTraditionFilter;
+  highlightedTraditionRef.current = highlightedTradition;
 
   const safeBoundsRef = useRef<{
     topSafePx: number;
@@ -1620,8 +1790,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     canvasW: number;
     canvasH: number;
   }>({
-    topSafePx: 76,
-    bottomSafePx: 204,
+    topSafePx: 56,
+    bottomSafePx: 158,
     canvasW: 390,
     canvasH: 844,
   });
@@ -1632,24 +1802,14 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     const canvasW = Math.max(260, Math.round(hostEl.clientWidth));
     const canvasH = Math.max(220, Math.round(hostEl.clientHeight));
 
-    let topSafePx = canvasH <= 520 ? 48 : 74;
-    const legendEl = scaleLegendRef.current;
-    const topEl = explodedTopRef.current;
-    if (legendEl && topEl) {
-      const legendBottom = legendEl.offsetTop + legendEl.offsetHeight;
-      const topBottom = topEl.offsetTop + topEl.offsetHeight;
-      const maxTopBottom = Math.max(legendBottom, topBottom);
-      if (maxTopBottom > 0) {
-        topSafePx = Math.max(40, Math.round(maxTopBottom + 8));
-      }
-    } else if (topEl) {
-      const topBottom = topEl.offsetTop + topEl.offsetHeight;
-      if (topBottom > 0) {
-        topSafePx = Math.max(40, Math.round(topBottom + 8));
-      }
+    let topSafePx = canvasH <= 520 ? 50 : 56;
+    const rootEl = sceneRootRef.current?.parentElement ?? document;
+    const navEl = rootEl.querySelector<HTMLElement>('[data-testid="top-nav-bar"], .top-nav-bar');
+    if (navEl && navEl.offsetHeight > 0) {
+      topSafePx = Math.max(48, Math.round(navEl.offsetTop + navEl.offsetHeight + 6));
     }
 
-    let bottomSafePx = canvasH <= 520 ? 112 : 204;
+    let bottomSafePx = canvasH <= 520 ? 118 : 158;
     const botEl = bottomStackRef.current;
     if (botEl && botEl.offsetHeight > 0) {
       bottomSafePx = Math.max(88, Math.round(botEl.offsetHeight + 6));
@@ -1681,6 +1841,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   const scrubToProgressRef = useRef<((t: number, immediate?: boolean) => void) | null>(null);
   const startExplodeExpandRef = useRef<((now: number) => void) | null>(null);
   const resetStage0ControlsRef = useRef<(() => void) | null>(null);
+  const resumeLoopRef = useRef<(() => void) | null>(null);
 
   // Triggered internally to tell the Three.js loop a stage transition happened
   const stageEnteredAtRef = useRef<number>(performance.now());
@@ -1697,19 +1858,6 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   const stage1MustReleaseTouchRef = useRef<boolean>(false);
   const stage1WheelBurstActiveRef = useRef<boolean>(false);
   const lastStage1WheelAtRef = useRef<number>(0);
-
-  const filteredBooks = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    return sortedBooks.filter((b) => {
-      if (testamentFilter !== 'ALL' && b.testament !== testamentFilter) return false;
-      if (!q) return true;
-      return (
-        b.name.toLowerCase().includes(q) ||
-        b.abbreviation.toLowerCase().includes(q) ||
-        b.category.toLowerCase().includes(q)
-      );
-    });
-  }, [sortedBooks, testamentFilter, searchTerm]);
 
   const focusedBook = useMemo(() => {
     return (
@@ -1755,7 +1903,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       flyTimerRef.current = window.setTimeout(() => {
         flyTimerRef.current = null;
         flyingBookIdRef.current = null;
-        onOpenBookScrollRef.current(bookId);
+        onOpenBookOverviewRef.current(bookId);
       }, effectiveDuration);
     },
     []
@@ -1764,19 +1912,6 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   const handleOpenExploded = useCallback(() => {
     void hapticLight();
     onChangeStageRef.current('exploded');
-  }, []);
-
-  const handleCloseToBible = useCallback(() => {
-    void hapticLight();
-    if (flyTimerRef.current !== null) {
-      window.clearTimeout(flyTimerRef.current);
-      flyTimerRef.current = null;
-    }
-    flyingBookIdRef.current = null;
-    openBurstStartTRef.current = 0;
-    currentGrowOpenTRef.current = 0;
-    onSelectBookRef.current(null);
-    onChangeStageRef.current('bible');
   }, []);
 
   // Track stage changes for camera glide, hard-stop gesture lock & middle-of-Bible landing
@@ -1796,6 +1931,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         stage0ReturnedFromExplodedRef.current = true;
         openBurstStartTRef.current = 0;
         currentGrowOpenTRef.current = 0;
+        setActiveTraditionFilter(null);
+        setHighlightedTradition(null);
         resetStage0ControlsRef.current?.();
       } else if (stage === 'exploded') {
         stage0AutoGlidingRef.current = false;
@@ -1842,9 +1979,11 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         }
       } else {
         pendingBibleToExplodedRef.current = false;
+        setActiveTraditionFilter(null);
+        setHighlightedTradition(null);
       }
 
-      if (stage !== 'scroll') {
+      if (stage !== 'exploded') {
         if (flyTimerRef.current !== null) {
           window.clearTimeout(flyTimerRef.current);
           flyTimerRef.current = null;
@@ -1853,6 +1992,19 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       }
     }
   }, [stage, sortedBooks, middleBookIndex]);
+
+  // Resume Three.js RAF loop cleanly whenever leaving paused 'overview' stage or entering 3D artifact focus
+  useEffect(() => {
+    if (!webglReady) return;
+    if (stage !== 'overview' || activeIntermediarySourceId) {
+      resumeLoopRef.current?.();
+    }
+  }, [stage, activeIntermediarySourceId, webglReady]);
+
+  // Reset highlighted source arc when focused book changes
+  useEffect(() => {
+    setHighlightedTradition(null);
+  }, [focusedBookId]);
 
   // Reset hero 3D book orbit on focus change & smoothly glide camera back on exit
   useEffect(() => {
@@ -1869,31 +2021,12 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     }
   }, [activeIntermediarySourceId]);
 
-  // Auto-glide to first search match when user types a search query
-  useEffect(() => {
-    if (stage !== 'exploded') return;
-    const q = searchTerm.trim();
-    if (!q || filteredBooks.length === 0) return;
-    const stillVisible = filteredBooks.some((b) => b.id === focusedBookIdRef.current);
-    if (!stillVisible) {
-      glideToBookRef.current?.(filteredBooks[0].id);
-    }
-  }, [searchTerm, filteredBooks, stage]);
-
-  // Keep bottom chip strip gently centered on the focused book
-  useEffect(() => {
-    if (stage !== 'exploded' || searchInputFocusedRef.current || searchTerm.trim()) return;
-    const chip = chipDomRefs.current.get(focusedBookId);
-    if (chip && typeof chip.scrollIntoView === 'function') {
-      chip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-  }, [focusedBookId, stage, searchTerm, testamentFilter]);
-
   // Keyboard Left/Right/Enter navigation in Stage 1
   useEffect(() => {
     if (stage !== 'exploded') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (searchInputFocusedRef.current) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         const idx = sortedBooks.findIndex((b) => b.id === focusedBookIdRef.current);
         if (idx === -1) return;
@@ -1914,8 +2047,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         ) {
           return;
         }
-        const activeTag = document.activeElement?.tagName;
-        if (activeTag === 'BODY' || activeTag === 'CANVAS') {
+        if (tag === 'BODY' || tag === 'CANVAS') {
           openBookWithFlight(focusedBookIdRef.current);
         }
       }
@@ -1933,7 +2065,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     };
   }, []);
 
-  // Re-measure safe top/bottom HUD bounds whenever Stage 1 stack resizes or updates
+  // Re-measure safe top/bottom HUD bounds whenever Stage 1 dock resizes or updates
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
       measureSafeBounds();
@@ -1948,7 +2080,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       window.cancelAnimationFrame(raf);
       ro?.disconnect();
     };
-  }, [measureSafeBounds, stage, isCompactHeight, searchTerm, focusedBookId]);
+  }, [measureSafeBounds, stage, isCompactHeight, focusedBookId, activeTraditionFilter, highlightedTradition]);
 
   // Stage 0 Whole-Bible Luminous Light Tendrils & Swipe-Up Sources Dock
   const landingCtaRef = useRef<HTMLButtonElement | null>(null);
@@ -2823,6 +2955,311 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     dividerMesh.position.set(dividerX, LINE_Y, -0.04);
     scene.add(dividerMesh);
 
+    // 10 Tradition Source Constellation Beacons + Weighted 3D Flow Arcs (Stage 1)
+    interface BeaconNode3D {
+      def: TraditionBeaconDef;
+      index: number;
+      group: THREE.Group;
+      coreMesh: THREE.Mesh;
+      coreMat: THREE.MeshStandardMaterial;
+      ringMesh: THREE.Mesh;
+      ringMat: THREE.MeshBasicMaterial;
+      haloSprite: THREE.Sprite;
+      haloMat: THREE.SpriteMaterial;
+      hitMesh: THREE.Mesh;
+      color: THREE.Color;
+      worldPos: THREE.Vector3;
+      screenX: number;
+      screenY: number;
+      isActive: boolean;
+    }
+
+    interface FlowArcEntry {
+      tradition: ManuscriptTradition;
+      tubeMesh: THREE.Mesh;
+      tubeMat: THREE.MeshStandardMaterial;
+      beadMesh: THREE.Mesh;
+      beadMat: THREE.MeshBasicMaterial;
+      curve: THREE.CatmullRomCurve3;
+      speed: number;
+      phase: number;
+      baseOpacity: number;
+      baseBeadOpacity: number;
+    }
+
+    const constellationGroup = new THREE.Group();
+    constellationGroup.visible = false;
+    scene.add(constellationGroup);
+
+    const flowGroup = new THREE.Group();
+    flowGroup.visible = false;
+    scene.add(flowGroup);
+
+    const beaconCoreGeo = new THREE.OctahedronGeometry(0.064, 0);
+    const beaconRingGeo = new THREE.RingGeometry(0.092, 0.11, 24);
+    const beaconHitGeo = new THREE.SphereGeometry(0.26, 8, 8);
+    const sharedBeadGeo = new THREE.SphereGeometry(1, 10, 10);
+
+    const beaconNodes: BeaconNode3D[] = TRADITION_BEACONS.map((def, index) => {
+      const hex = getCosmicTraditionHex(def.tradition);
+      const color = new THREE.Color(hex);
+      const group = new THREE.Group();
+
+      const coreMat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+        metalness: 0.35,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const coreMesh = new THREE.Mesh(beaconCoreGeo, coreMat);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ringMesh = new THREE.Mesh(beaconRingGeo, ringMat);
+
+      const haloMat = new THREE.SpriteMaterial({
+        map: softGlowTexture,
+        color,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      });
+      const haloSprite = new THREE.Sprite(haloMat);
+      haloSprite.scale.set(0.36, 0.36, 1);
+
+      const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+      const hitMesh = new THREE.Mesh(beaconHitGeo, hitMat);
+      hitMesh.userData = { tradition: def.tradition };
+
+      group.add(coreMesh, ringMesh, haloSprite, hitMesh);
+      constellationGroup.add(group);
+
+      return {
+        def,
+        index,
+        group,
+        coreMesh,
+        coreMat,
+        ringMesh,
+        ringMat,
+        haloSprite,
+        haloMat,
+        hitMesh,
+        color,
+        worldPos: new THREE.Vector3(0, 2.5, -1.25),
+        screenX: 0,
+        screenY: 0,
+        isActive: false,
+      };
+    });
+
+    const beaconByTradition = new Map<ManuscriptTradition, BeaconNode3D>(
+      beaconNodes.map((b) => [b.def.tradition, b])
+    );
+    const beaconHitObjects: THREE.Object3D[] = beaconNodes.map((b) => b.hitMesh);
+
+    let activeFlowArcs: FlowArcEntry[] = [];
+    let flowBuiltForBookId: string | null = null;
+    let flowBuiltForTradition: ManuscriptTradition | null = null;
+    let flowBuiltCamX = Number.NaN;
+    let flowBuiltViewportKey = '';
+    let lastFlowRebuildAt = 0;
+
+    const clearFlowArcs = () => {
+      for (const arc of activeFlowArcs) {
+        arc.tubeMesh.geometry.dispose();
+        arc.tubeMat.dispose();
+        arc.beadMat.dispose();
+        flowGroup.remove(arc.tubeMesh);
+        flowGroup.remove(arc.beadMesh);
+      }
+      activeFlowArcs = [];
+      flowBuiltForBookId = null;
+      flowBuiltForTradition = null;
+      flowBuiltCamX = Number.NaN;
+      flowBuiltViewportKey = '';
+    };
+
+    const rebuildFlowArcs = (
+      focusNode: BookNode3D | null,
+      traditionFilter: ManuscriptTradition | null,
+      camX: number,
+      viewportKey: string,
+      cullSpan: number
+    ) => {
+      clearFlowArcs();
+      flowBuiltCamX = camX;
+      flowBuiltViewportKey = viewportKey;
+      lastFlowRebuildAt = performance.now();
+
+      if (traditionFilter) {
+        const beacon = beaconByTradition.get(traditionFilter);
+        if (!beacon) return;
+        flowBuiltForTradition = traditionFilter;
+
+        const startPt = beacon.worldPos.clone().add(new THREE.Vector3(0, -0.08, 0.04));
+        const color = beacon.color;
+        let arcIdx = 0;
+
+        for (const node of bookNodes) {
+          if (Math.abs(node.lineX - camX) > cullSpan + 3.0) continue;
+          const conn = getBookTraditionConnection(node.book, traditionFilter);
+          if (!conn.connected) continue;
+
+          const endPt = new THREE.Vector3(
+            node.currentPos.x,
+            node.currentPos.y + node.topTipLocalY * Math.max(0.85, node.group.scale.y) + 0.04,
+            node.currentPos.z
+          );
+          const dx = startPt.x - endPt.x;
+          const p1 = startPt.clone().lerp(endPt, 0.28);
+          p1.y += 0.24;
+          p1.x += dx * 0.08;
+          p1.z += 0.22;
+          const p2 = startPt.clone().lerp(endPt, 0.72);
+          p2.y += 0.42;
+          p2.z += 0.18;
+
+          const curve = new THREE.CatmullRomCurve3([startPt, p1, p2, endPt]);
+          const normWeight = THREE.MathUtils.clamp(conn.weight / 100, 0.06, 1);
+          const radius = conn.isSecondary
+            ? 0.008 + normWeight * 0.01
+            : 0.012 + normWeight * 0.022;
+          const opacity = conn.isSecondary
+            ? 0.28 + normWeight * 0.2
+            : 0.44 + normWeight * 0.38;
+
+          const tubeGeo = new THREE.TubeGeometry(curve, 20, radius, 6, false);
+          const tubeMat = new THREE.MeshStandardMaterial({
+            color,
+            emissive: color,
+            emissiveIntensity: conn.isSecondary ? 0.28 : 0.48,
+            roughness: 0.35,
+            metalness: 0.08,
+            transparent: true,
+            opacity,
+            depthWrite: false,
+          });
+          const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+          flowGroup.add(tubeMesh);
+
+          const beadOpacity = Math.min(0.96, opacity + 0.25);
+          const beadMat = new THREE.MeshBasicMaterial({
+            color: '#FFF9EA',
+            transparent: true,
+            opacity: beadOpacity,
+          });
+          const beadMesh = new THREE.Mesh(sharedBeadGeo, beadMat);
+          const beadScale = radius * 2.1;
+          beadMesh.scale.set(beadScale, beadScale, beadScale);
+          beadMesh.position.copy(startPt);
+          flowGroup.add(beadMesh);
+
+          activeFlowArcs.push({
+            tradition: traditionFilter,
+            tubeMesh,
+            tubeMat,
+            beadMesh,
+            beadMat,
+            curve,
+            speed: conn.isSecondary ? 0.21 : 0.28 + normWeight * 0.14,
+            phase: (arcIdx * 0.13) % 1,
+            baseOpacity: opacity,
+            baseBeadOpacity: beadOpacity,
+          });
+          arcIdx += 1;
+        }
+        return;
+      }
+
+      if (!focusNode) return;
+      flowBuiltForBookId = focusNode.book.id;
+
+      const connections = getBookSourceConnections(focusNode.book);
+      if (connections.length === 0) return;
+
+      const bookTop = new THREE.Vector3(
+        focusNode.currentPos.x,
+        focusNode.currentPos.y + focusNode.topTipLocalY * Math.max(1.0, focusNode.group.scale.y) + 0.05,
+        focusNode.currentPos.z
+      );
+
+      connections.forEach((conn, idx) => {
+        const beacon = beaconByTradition.get(conn.tradition);
+        if (!beacon) return;
+
+        const startPt = beacon.worldPos.clone().add(new THREE.Vector3(0, -0.08, 0.04));
+        const endPt = bookTop.clone();
+        const dx = startPt.x - endPt.x;
+
+        const p1 = startPt.clone().lerp(endPt, 0.28);
+        p1.y += 0.16;
+        p1.x += dx * 0.12;
+        p1.z += 0.22;
+        const p2 = startPt.clone().lerp(endPt, 0.72);
+        p2.y += 0.44;
+        p2.x += dx * 0.06;
+        p2.z += 0.26;
+
+        const curve = new THREE.CatmullRomCurve3([startPt, p1, p2, endPt]);
+        const normWeight = THREE.MathUtils.clamp(conn.weight / 100, 0.05, 1);
+        const radius = conn.isSecondary
+          ? 0.009 + normWeight * 0.011
+          : 0.014 + normWeight * 0.028;
+        const opacity = conn.isSecondary
+          ? 0.28 + normWeight * 0.18
+          : 0.46 + normWeight * 0.42;
+
+        const tubeGeo = new THREE.TubeGeometry(curve, 28, radius, 7, false);
+        const tubeMat = new THREE.MeshStandardMaterial({
+          color: beacon.color,
+          emissive: beacon.color,
+          emissiveIntensity: conn.isSecondary ? 0.3 : 0.56,
+          roughness: 0.34,
+          metalness: 0.06,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+        });
+        const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+        flowGroup.add(tubeMesh);
+
+        const beadOpacity = Math.min(0.98, opacity + 0.24);
+        const beadMat = new THREE.MeshBasicMaterial({
+          color: '#FFF9EA',
+          transparent: true,
+          opacity: beadOpacity,
+        });
+        const beadMesh = new THREE.Mesh(sharedBeadGeo, beadMat);
+        const beadScale = radius * 2.15;
+        beadMesh.scale.set(beadScale, beadScale, beadScale);
+        beadMesh.position.copy(startPt);
+        flowGroup.add(beadMesh);
+
+        activeFlowArcs.push({
+          tradition: conn.tradition,
+          tubeMesh,
+          tubeMat,
+          beadMesh,
+          beadMat,
+          curve,
+          speed: conn.isSecondary ? 0.2 : 0.26 + normWeight * 0.2,
+          phase: (idx * 0.27) % 1,
+          baseOpacity: opacity,
+          baseBeadOpacity: beadOpacity,
+        });
+      });
+    };
+
     // Stage 1 horizontal rail camera state (defaults to middle of the 66-book Bible)
     const middleBookNode =
       bookNodes[bookNodes.length <= 1 ? 0 : Math.floor(bookNodes.length / 2)] ?? bookNodes[0];
@@ -2869,14 +3306,23 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
     scrubToProgressRef.current = (t: number, immediate = false) => {
       const clampedT = THREE.MathUtils.clamp(t, 0, 1);
-      const targetX = THREE.MathUtils.lerp(minBookX, maxBookX, clampedT);
-      railVelX = 0;
-      if (immediate) {
-        railGlideX = null;
-        railCamX = targetX;
-      } else {
-        railGlideX = targetX;
+      const rawTargetX = THREE.MathUtils.lerp(minBookX, maxBookX, clampedT);
+      let nearestNode = bookNodes[0];
+      let bestDist = Infinity;
+      for (const n of bookNodes) {
+        const d = Math.abs(n.lineX - rawTargetX);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestNode = n;
+        }
       }
+      railVelX = 0;
+      dragVelX = 0;
+      railGlideX = null;
+      userZoomedInExploded = false;
+      railTargetZ = EXPLODED_CAM_Z;
+      stage1EntryBlendRef.current = 1;
+      railCamX = immediate ? rawTargetX : (nearestNode?.lineX ?? rawTargetX);
     };
 
     startExplodeExpandRef.current = (now: number) => {
@@ -3242,6 +3688,13 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       }
       updateNdc(e.clientX, e.clientY);
       raycaster.setFromCamera(pointerNdc, camera);
+      const beaconHits = raycaster.intersectObjects(beaconHitObjects, false);
+      if (beaconHits.length > 0) {
+        hoveredBookIdRef.current = null;
+        hoveredIntermediaryIdRef.current = null;
+        renderer.domElement.style.cursor = 'pointer';
+        return;
+      }
       const hits = raycaster.intersectObjects(bookHitObjects, false);
       const hitBookId = (hits[0]?.object?.userData?.bookId as string | undefined) ?? null;
       hoveredBookIdRef.current = hitBookId;
@@ -3363,6 +3816,17 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           }
           updateNdc(e.clientX, e.clientY);
           raycaster.setFromCamera(pointerNdc, camera);
+          const beaconHits = raycaster.intersectObjects(beaconHitObjects, false);
+          const hitTradition = beaconHits[0]?.object?.userData?.tradition as
+            | ManuscriptTradition
+            | undefined;
+          if (hitTradition) {
+            void hapticSelection();
+            setHighlightedTradition(null);
+            setActiveTraditionFilter((prev) => (prev === hitTradition ? null : hitTradition));
+            return;
+          }
+
           const hits = raycaster.intersectObjects(bookHitObjects, false);
           const hitBookId = hits[0]?.object?.userData?.bookId as string | undefined;
           if (hitBookId) {
@@ -3433,10 +3897,12 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
     // Animation loop state
     let rafId = 0;
     let lastTime = performance.now();
-    let scrollDimProgress = stageRef.current === 'scroll' ? 1 : 0;
+    let scrollDimProgress =
+      stageRef.current === 'scroll' || stageRef.current === 'overview' ? 1 : 0;
     let intermediaryFocusBlend = activeIntermediarySourceIdRef.current ? 1 : 0;
     let heroAutoYaw = 0;
     let lastAbbrSignature = '';
+    let lastBeaconSignature = '';
     let auroraSnapNeeded = true;
     let currentExplodedLookY = EXPLODED_LOOK_Y;
     let currentExplodedCamY = EXPLODED_CAM_Y;
@@ -3454,18 +3920,23 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const animate = (now: number) => {
+      const rawStage = stageRef.current;
+      const curIntermediaryId = activeIntermediarySourceIdRef.current;
+      const isIntermediaryFocus = Boolean(curIntermediaryId);
+      if (rawStage === 'overview' && !isIntermediaryFocus) {
+        rafId = 0;
+        return;
+      }
+
       rafId = window.requestAnimationFrame(animate);
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
       const elapsedSec = now * 0.001;
 
-      const rawStage = stageRef.current;
       const curStage: CosmicStage =
         pendingBibleToExplodedRef.current && rawStage === 'bible' ? 'exploded' : rawStage;
       const curSelectedId = selectedBookIdRef.current;
       const curFlyingId = flyingBookIdRef.current;
-      const curIntermediaryId = activeIntermediarySourceIdRef.current;
-      const isIntermediaryFocus = Boolean(curIntermediaryId);
 
       // Clear Stage 0 -> Stage 1 wheel burst gate automatically once quiet window elapses
       if (
@@ -3613,7 +4084,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         if (explodeProgress > 0.995) explodeProgress = 1;
       }
 
-      const targetScrollDim = curStage === 'scroll' ? 1 : 0;
+      const targetScrollDim = curStage === 'scroll' || curStage === 'overview' ? 1 : 0;
       scrollDimProgress += (targetScrollDim - scrollDimProgress) * (1 - Math.exp(-5.0 * dt));
 
       const targetFocus = isIntermediaryFocus ? 1 : 0;
@@ -3865,8 +4336,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         THREE.MathUtils.clamp(1 - explodeProgress * 2.1, 0, 1) *
         Math.max(0, 1 - intermediaryFocusBlend * 1.8);
       bibleRig.root.visible = bibleOpacity > 0.015 && intermediaryFocusBlend <= 0.55;
-      const bibleBaseY = activeCanvasH <= 520 ? 0.44 : 0.56;
-      const bibleBaseScale = activeCanvasH <= 520 ? 0.68 : 0.76;
+      const bibleBaseY = activeCanvasH <= 520 ? 0.28 : 0.42;
+      const bibleBaseScale = activeCanvasH <= 520 ? 0.6 : 0.74;
       if (bibleRig.root.visible) {
         bibleRig.root.position.y = bibleBaseY + Math.sin(elapsedSec * 1.15) * 0.065;
         bibleRig.root.position.z = -intermediaryFocusBlend * 3.6;
@@ -3936,6 +4407,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       }
       const abbrCandidates: CandidateAbbr[] = [];
 
+      const curTradFilter = activeTraditionFilterRef.current;
+      const curHighlightTrad = highlightedTraditionRef.current;
+      const filterBeaconColor = curTradFilter ? beaconByTradition.get(curTradFilter)?.color : undefined;
+
       const booksVisible = explodeProgress > 0.03;
       const focusNodeForAnim = curFlyingId
         ? bookNodes.find((n) => n.book.id === curFlyingId) ?? activeFocusNode
@@ -3959,6 +4434,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             : curSelectedId === node.book.id;
         const isHovered = !isIntermediaryFocus && curHoveredId === node.book.id;
         const isZoomHero = (isFocused || isFlying) && curStage === 'exploded' && !isIntermediaryFocus;
+
+        const isTradMatch = curTradFilter
+          ? getBookTraditionConnection(node.book, curTradFilter).connected
+          : true;
 
         // Smooth center-outward fan-out from Bible core (x=0) during Bible -> Exploded
         const distIdx = Math.min(26, Math.abs(i - focusIdx));
@@ -4060,10 +4539,12 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           !isZoomHero && curStage === 'exploded' && growOpenT > 0.001
             ? (1 - growOpenT * 0.68) * (1 - partT * 0.45)
             : 1;
+        const tradFilterFade = curTradFilter && !isTradMatch && !isZoomHero ? 0.32 : 1;
         const finalOpacity =
           THREE.MathUtils.lerp(baseAlpha, scrollAlpha, scrollDimProgress) *
           (1 - intermediaryFocusBlend * 0.92) *
-          neighborZoomFade;
+          neighborZoomFade *
+          tradFilterFade;
         const useTransparent = finalOpacity < 0.99;
 
         const goldStrength =
@@ -4113,12 +4594,15 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             ? Math.sin(localT * Math.PI) * 0.28 * Math.max(0.25, 1 - distIdx / 20)
             : 0;
         const goldenHaloBoost = isZoomHero ? growOpenT * (0.3 + 0.12 * rimPulse) : 0;
+        const tradMatchGlow = curTradFilter && isTradMatch ? 0.3 : 0;
         node.haloMat.color
-          .copy(node.accentColor)
+          .copy(filterBeaconColor && curTradFilter && isTradMatch && !isZoomHero ? filterBeaconColor : node.accentColor)
           .lerp(goldRimColor, isZoomHero ? THREE.MathUtils.clamp(growOpenT * 1.15, 0, 1) : 0);
         node.haloMat.opacity = Math.min(
           0.86,
-          ((isFocused || isHovered || isFlying ? 0.44 : 0) + expansionPulse + goldenHaloBoost) *
+          ((isFocused || isHovered || isFlying ? 0.44 : tradMatchGlow) +
+            expansionPulse +
+            goldenHaloBoost) *
             finalOpacity
         );
         node.haloMesh.scale.setScalar(
@@ -4134,7 +4618,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           !isIntermediaryFocus &&
           explodeProgress > 0.65 &&
           growOpenT < 0.6 &&
-          !isFocused
+          !isFocused &&
+          isTradMatch
         ) {
           node.group.updateMatrixWorld();
           tempVec.set(0, node.bottomTipLocalY, 0);
@@ -4291,6 +4776,284 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         setVisibleAbbrs([]);
       }
 
+      // 8b. Update 10 Tradition Source Constellation Beacons, Projected Pills & Weighted 3D Flow Arcs
+      const isNarrowPortrait = activeCanvasW < 520;
+      const constellationReservePx = activeCanvasH <= 520 ? 48 : isNarrowPortrait ? 92 : 76;
+      const holoOpenTop = Math.min(openBottom - 70, openTop + constellationReservePx);
+
+      const constellationAlpha =
+        curStage === 'exploded' && !isIntermediaryFocus
+          ? THREE.MathUtils.clamp((explodeProgress - 0.45) / 0.38, 0, 1) * pillGrowFade
+          : 0;
+
+      if (constellationAlpha > 0.02) {
+        constellationGroup.visible = true;
+        flowGroup.visible = true;
+
+        const focusBookForFlow = focusNodeForAnim?.book ?? null;
+        const connsByTradition = new Map<ManuscriptTradition, BookSourceConnection>();
+        if (focusBookForFlow) {
+          for (const c of getBookSourceConnections(focusBookForFlow)) {
+            connsByTradition.set(c.tradition, c);
+          }
+        }
+
+        const pillNodes: Array<{
+          beacon: BeaconNode3D;
+          conn: BookSourceConnection | undefined;
+          row: 0 | 1;
+          sx: number;
+          sy: number;
+        }> = [];
+
+        camera.updateMatrixWorld();
+
+        const marginX = isNarrowPortrait
+          ? Math.max(54, activeCanvasW * 0.14)
+          : Math.max(64, activeCanvasW * 0.085);
+        const row0Y = openTop + (activeCanvasH <= 520 ? 10 : 12);
+        const row1Y = row0Y + (activeCanvasH <= 520 ? 22 : 32);
+        const midY = (row0Y + row1Y) * 0.5;
+        let activeTierCounter = 0;
+
+        for (let i = 0; i < beaconNodes.length; i++) {
+          const beacon = beaconNodes[i];
+          const conn = connsByTradition.get(beacon.def.tradition);
+          const isFilterSelected = curTradFilter === beacon.def.tradition;
+          const isConnected = curTradFilter ? isFilterSelected : Boolean(conn);
+          const isEmphasized = isFilterSelected || curHighlightTrad === beacon.def.tradition;
+
+          const showPill = isNarrowPortrait
+            ? curTradFilter
+              ? isFilterSelected
+              : Boolean(conn)
+            : true;
+
+          const t = i / (beaconNodes.length - 1);
+          const baseSx = THREE.MathUtils.lerp(marginX, activeCanvasW - marginX, t);
+          const archOffset = Math.sin(t * Math.PI) * (activeCanvasH <= 520 ? -2 : -5);
+
+          let row: 0 | 1 = (i % 2) as 0 | 1;
+          let targetSy = midY + archOffset;
+          if (showPill) {
+            if (isNarrowPortrait) {
+              row = (activeTierCounter % 2) as 0 | 1;
+              activeTierCounter += 1;
+            }
+            targetSy = (row === 0 ? row0Y : row1Y) + archOffset;
+          }
+
+          // Unproject screen position onto 3D plane z = -1.25
+          const ndcX = (baseSx / activeCanvasW) * 2 - 1;
+          const ndcY = 1 - (targetSy / activeCanvasH) * 2;
+          tempVec.set(ndcX, ndcY, 0.5).unproject(camera);
+          tempVec.sub(camera.position).normalize();
+          const zPlane = -1.25;
+          const denomZ = Math.abs(tempVec.z) < 0.0001 ? -1 : tempVec.z;
+          const tPlane = (zPlane - camera.position.z) / denomZ;
+          beacon.worldPos.copy(camera.position).addScaledVector(tempVec, tPlane);
+          beacon.group.position.copy(beacon.worldPos);
+
+          beacon.coreMesh.rotation.y += dt * (isConnected ? 0.95 : 0.35);
+          beacon.coreMesh.rotation.x = 0.25 + Math.sin(elapsedSec * 1.1 + i) * 0.12;
+          beacon.ringMesh.lookAt(camera.position);
+
+          const targetScale = isEmphasized ? 1.42 : isConnected ? 1.16 : 0.72;
+          beacon.group.scale.setScalar(targetScale);
+
+          const hasDimmingFocus = Boolean(curTradFilter) || Boolean(curHighlightTrad);
+          const orbOpacity =
+            (isEmphasized ? 1.0 : isConnected ? (hasDimmingFocus ? 0.55 : 0.92) : 0.42) *
+            constellationAlpha;
+          beacon.coreMat.opacity = orbOpacity;
+          beacon.coreMat.emissiveIntensity = isEmphasized ? 0.95 : isConnected ? 0.62 : 0.28;
+          beacon.ringMat.opacity =
+            (isEmphasized ? 0.85 : isConnected ? 0.46 : 0.16) * constellationAlpha;
+          beacon.haloMat.opacity =
+            (isEmphasized ? 0.64 : isConnected ? 0.42 : 0.16) * constellationAlpha;
+
+          beacon.screenX = baseSx;
+          beacon.screenY = targetSy;
+          beacon.isActive = isConnected;
+
+          if (showPill) {
+            pillNodes.push({
+              beacon,
+              conn,
+              row,
+              sx: baseSx,
+              sy: targetSy,
+            });
+          }
+        }
+
+        // Width-aware 1D non-overlap horizontal relaxation per row tier (0.0px bounding-box overlap)
+        const countsMap = traditionBookCountsRef.current;
+        const measurePillWidth = (p: {
+          beacon: BeaconNode3D;
+          conn: BookSourceConnection | undefined;
+        }): number => {
+          const domEl = beaconDomRefs.current.get(p.beacon.def.tradition);
+          if (domEl && domEl.offsetWidth > 0) {
+            return domEl.offsetWidth;
+          }
+          const isFilterSel = curTradFilter === p.beacon.def.tradition;
+          const badgeStr = isFilterSel
+            ? `${countsMap.get(p.beacon.def.tradition) ?? 0} books`
+            : p.conn?.percentage !== null && p.conn?.percentage !== undefined
+              ? formatBasisPct(p.conn.percentage)
+              : p.conn?.isSecondary
+                ? 'Witness'
+                : '';
+          const charCount = p.beacon.def.shortLabel.length + badgeStr.length;
+          return Math.max(70, Math.ceil(charCount * 6.2 + (badgeStr ? 32 : 20)));
+        };
+
+        const edgePad = 12;
+        const rightBound = activeCanvasW - edgePad;
+        for (const r of [0, 1] as const) {
+          const rowItems = pillNodes.filter((p) => p.row === r).sort((a, b) => a.sx - b.sx);
+          if (rowItems.length === 0) continue;
+          const halfWidths = rowItems.map((item) => measurePillWidth(item) * 0.5);
+          const sumWidths = halfWidths.reduce((sum, hw) => sum + hw * 2, 0);
+          const gaps = Math.max(1, rowItems.length - 1);
+          const maxAvailFor10 = rightBound - (isNarrowPortrait && r === 0 && activeCanvasH > 520 ? 54 : edgePad);
+          const leftClear =
+            isNarrowPortrait && r === 0 && activeCanvasH > 520 && sumWidths + gaps * 10 <= maxAvailFor10
+              ? 54
+              : edgePad;
+          const availSpan = Math.max(40, rightBound - leftClear);
+          const gutterPx =
+            sumWidths + gaps * 10 <= availSpan
+              ? 10
+              : Math.max(4, Math.floor((availSpan - sumWidths) / gaps));
+
+          rowItems[0].sx = Math.max(rowItems[0].sx, leftClear + halfWidths[0]);
+          for (let j = 1; j < rowItems.length; j++) {
+            const reqDist = halfWidths[j - 1] + halfWidths[j] + gutterPx;
+            if (rowItems[j].sx - rowItems[j - 1].sx < reqDist) {
+              rowItems[j].sx = rowItems[j - 1].sx + reqDist;
+            }
+          }
+          const lastIdx = rowItems.length - 1;
+          if (rowItems[lastIdx].sx + halfWidths[lastIdx] > rightBound) {
+            rowItems[lastIdx].sx = rightBound - halfWidths[lastIdx];
+            for (let j = lastIdx - 1; j >= 0; j--) {
+              const reqDist = halfWidths[j] + halfWidths[j + 1] + gutterPx;
+              if (rowItems[j + 1].sx - rowItems[j].sx < reqDist) {
+                rowItems[j].sx = rowItems[j + 1].sx - reqDist;
+              }
+            }
+          }
+          for (let j = 0; j < rowItems.length; j++) {
+            rowItems[j].sx = THREE.MathUtils.clamp(
+              rowItems[j].sx,
+              leftClear + halfWidths[j],
+              rightBound - halfWidths[j]
+            );
+          }
+        }
+
+        const beaconSig = pillNodes
+          .map((p) => {
+            const pct =
+              p.conn?.percentage !== null && p.conn?.percentage !== undefined
+                ? formatBasisPct(p.conn.percentage)
+                : p.conn?.isSecondary
+                  ? 'w'
+                  : 'n';
+            const f = curTradFilter === p.beacon.def.tradition ? 'f' : '0';
+            return `${p.beacon.def.tradition}:${pct}:${f}`;
+          })
+          .join('|');
+
+        if (beaconSig !== lastBeaconSignature) {
+          lastBeaconSignature = beaconSig;
+          setVisibleBeaconPills(
+            pillNodes.map((p) => ({
+              tradition: p.beacon.def.tradition,
+              label: p.beacon.def.label,
+              shortLabel: p.beacon.def.shortLabel,
+              color: `#${p.beacon.color.getHexString()}`,
+              percentage: p.conn?.percentage ?? null,
+              isSecondary: Boolean(p.conn?.isSecondary),
+              isFilterActive: curTradFilter === p.beacon.def.tradition,
+              bookCount: countsMap.get(p.beacon.def.tradition) ?? 0,
+            }))
+          );
+        }
+
+        for (const p of pillNodes) {
+          const el = beaconDomRefs.current.get(p.beacon.def.tradition);
+          if (!el) continue;
+          const isFilterMatch = curTradFilter === p.beacon.def.tradition;
+          const isHigh = curHighlightTrad === p.beacon.def.tradition;
+          const isActivePill = isFilterMatch || Boolean(p.conn);
+          const pillOpacity =
+            (isFilterMatch || isHigh
+              ? 1.0
+              : isActivePill
+                ? curHighlightTrad
+                  ? 0.56
+                  : 0.96
+                : curTradFilter
+                  ? 0.34
+                  : 0.58) * constellationAlpha;
+          el.style.transform = `translate3d(${p.sx.toFixed(1)}px, ${(p.sy + 9).toFixed(1)}px, 0) translate(-50%, 0)`;
+          el.style.opacity = pillOpacity.toFixed(2);
+        }
+
+        // Rebuild weighted 3D CatmullRom flow arcs when book/filter/viewport settles or moves
+        const viewportKey = `${Math.round(activeCanvasW / 40)}x${Math.round(activeCanvasH / 40)}`;
+        const camMovedDelta = Number.isNaN(flowBuiltCamX)
+          ? Infinity
+          : Math.abs(camera.position.x - flowBuiltCamX);
+        const settled = railVelX === 0 && railGlideX === null;
+        const needsRebuild =
+          curTradFilter !== flowBuiltForTradition ||
+          (!curTradFilter && focusNodeForAnim?.book.id !== flowBuiltForBookId) ||
+          viewportKey !== flowBuiltViewportKey ||
+          (camMovedDelta > 0.24 && now - lastFlowRebuildAt > 90) ||
+          (settled && camMovedDelta > 0.015 && now - lastFlowRebuildAt > 120);
+
+        if (needsRebuild) {
+          rebuildFlowArcs(
+            focusNodeForAnim,
+            curTradFilter,
+            camera.position.x,
+            viewportKey,
+            visibleCullSpan
+          );
+        }
+
+        // Animate traveling light beads & highlight emphasis along every 3D flow arc
+        for (const arc of activeFlowArcs) {
+          const tBead = (elapsedSec * arc.speed + arc.phase) % 1;
+          arc.curve.getPointAt(tBead, tempVec);
+          arc.beadMesh.position.copy(tempVec);
+
+          const isHighlightedArc = curHighlightTrad === arc.tradition;
+          const isDimmedArc = curHighlightTrad !== null && !isHighlightedArc;
+          const highlightMul = isHighlightedArc ? 1.38 : isDimmedArc ? 0.2 : 1.0;
+
+          arc.tubeMat.opacity = Math.min(0.95, arc.baseOpacity * highlightMul * constellationAlpha);
+          arc.beadMat.opacity = Math.min(
+            0.98,
+            arc.baseBeadOpacity * (isDimmedArc ? 0.24 : 1.0) * constellationAlpha
+          );
+        }
+      } else {
+        constellationGroup.visible = false;
+        flowGroup.visible = false;
+        if (lastBeaconSignature !== '') {
+          lastBeaconSignature = '';
+          setVisibleBeaconPills([]);
+        }
+        if (activeFlowArcs.length > 0) {
+          clearFlowArcs();
+        }
+      }
+
       // 9. Update 3D Aurora Projection Beam & Floating Northern-Lights Hologram Overlay
       const holoGrowFade = 1 - THREE.MathUtils.smoothstep(growOpenT, 0.18, 0.68);
       const holoTargetNode =
@@ -4367,7 +5130,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         tempVec.copy(scratchAuroraPos).project(camera);
         const sx = (tempVec.x * 0.5 + 0.5) * activeCanvasW;
         const sy = (-tempVec.y * 0.5 + 0.5) * activeCanvasH;
-        const availableHeightAboveScroll = Math.max(58, sy - 6 - openTop);
+        const availableHeightAboveScroll = Math.max(58, sy - 6 - holoOpenTop);
         const maxHoloH = availableHeightAboveScroll * 0.88;
         const maxHoloWFromHeight = maxHoloH * (240 / 200);
         const holoW = Math.round(
@@ -4382,7 +5145,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         auroraRig.group.scale.setScalar(THREE.MathUtils.clamp(holoW / 220, 0.56, 1.0));
 
         if (holoStageRef.current) {
-          const minBottomY = openTop + holoH;
+          const minBottomY = holoOpenTop + holoH;
           const clampedX = Math.round(
             THREE.MathUtils.clamp(
               sx,
@@ -4433,12 +5196,24 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       renderer.render(scene, camera);
     };
 
-    rafId = window.requestAnimationFrame(animate);
+    resumeLoopRef.current = () => {
+      if (rafId === 0) {
+        lastTime = performance.now();
+        rafId = window.requestAnimationFrame(animate);
+      }
+    };
+
+    if (!(stageRef.current === 'overview' && !activeIntermediarySourceIdRef.current)) {
+      rafId = window.requestAnimationFrame(animate);
+    }
 
     // Clean Three.js disposal on unmount
     return () => {
       glbDisposed = true;
-      window.cancelAnimationFrame(rafId);
+      resumeLoopRef.current = null;
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+      }
       resizeObserver.disconnect();
       controls.removeEventListener('start', handleControlsStart);
       renderer.domElement.removeEventListener('wheel', handleWheel);
@@ -4451,6 +5226,11 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
       glideToBookRef.current = null;
       scrubToProgressRef.current = null;
+      clearFlowArcs();
+      sharedBeadGeo.dispose();
+      beaconCoreGeo.dispose();
+      beaconRingGeo.dispose();
+      beaconHitGeo.dispose();
 
       starTexture.dispose();
       leatherTextures.dispose();
@@ -4540,7 +5320,12 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
   const handleTrackPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Safe fallback
+      }
       void hapticSelection();
       handleTrackPointer(e.clientX, e.clientY, false);
     },
@@ -4549,9 +5334,25 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
   const handleTrackPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      e.stopPropagation();
       if ((e.buttons & 1) === 0 && e.pointerType === 'mouse') return;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         handleTrackPointer(e.clientX, e.clientY, true);
+      }
+    },
+    [handleTrackPointer]
+  );
+
+  const handleTrackPointerUp = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.stopPropagation();
+      handleTrackPointer(e.clientX, e.clientY, false);
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Safe fallback
       }
     },
     [handleTrackPointer]
@@ -4561,28 +5362,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   // Render (WebGL Canvas + Stage Overlays OR CSS 3D Graceful Fallback)
   // ============================================================================
   const isIntermediaryFocus = Boolean(activeIntermediarySourceId);
-  const isPassive = stage === 'scroll' && !isIntermediaryFocus;
-  const focusedAccent = focusedBook ? getBookAccentHex(focusedBook) : '#F6C85F';
-
-  const focusedHologramArt = useMemo(
-    () => (focusedBook ? getBookHologram(focusedBook.id) : undefined),
-    [focusedBook]
-  );
-
-  const focusedMotifLabel = useMemo(() => {
-    if (!focusedBook || !focusedHologramArt) return '';
-    return focusedHologramArt.title.trim().toLowerCase() ===
-      focusedBook.name.trim().toLowerCase()
-      ? focusedHologramArt.motif
-      : focusedHologramArt.title;
-  }, [focusedBook, focusedHologramArt]);
-
-  const focusedHoloColor = focusedHologramArt?.palette[0] ?? '#8FF7E2';
-
-  const focusedScrollFormLabel = useMemo(
-    () => (focusedBook ? getScrollFormLabel(focusedBook) : ''),
-    [focusedBook]
-  );
+  const isPassive = (stage === 'scroll' || stage === 'overview') && !isIntermediaryFocus;
 
   const activeHologramBook = useMemo(() => {
     return (
@@ -4703,7 +5483,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                 className="cosmic-fallback-book"
                 role="button"
                 tabIndex={0}
-                aria-label="Open 66 Books of the Bible"
+                aria-label="Explore 66 Books of the Bible"
                 onClick={handleOpenExploded}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') handleOpenExploded();
@@ -4747,7 +5527,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
           {stage === 'exploded' && !isIntermediaryFocus && (
             <div className="cosmic-fallback-grid-wrap no-scrollbar">
-              {filteredBooks.map((book) => {
+              {sortedBooks.map((book) => {
                 const accent = getBookAccentHex(book);
                 const isSelected = selectedBookId === book.id;
                 return (
@@ -4788,9 +5568,69 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
       <div className="cosmic-space-vignette" />
 
-      {/* Projected Hologram, Neighbor Abbreviations & OT|NT Divider (Stage 1) */}
+      {/* Projected Tradition Source Constellation, Hologram, Neighbor Abbreviations & OT|NT Divider (Stage 1) */}
       {webglReady && stage === 'exploded' && !isIntermediaryFocus && (
-        <div className="cosmic-labels-layer" aria-label="Linear 66-Scroll Shelf">
+        <div className="cosmic-labels-layer" aria-label="Linear 66-Scroll Shelf and Source Constellation">
+          {visibleBeaconPills.map((pill) => {
+            const isHighlighted = highlightedTradition === pill.tradition;
+            const badgeText = pill.isFilterActive
+              ? `${pill.bookCount} books`
+              : pill.percentage !== null
+                ? formatBasisPct(pill.percentage)
+                : pill.isSecondary
+                  ? 'Witness'
+                  : null;
+            return (
+              <button
+                key={pill.tradition}
+                ref={(el) => {
+                  if (el) {
+                    beaconDomRefs.current.set(pill.tradition, el);
+                  } else {
+                    beaconDomRefs.current.delete(pill.tradition);
+                  }
+                }}
+                type="button"
+                data-tradition={pill.tradition}
+                data-testid={`tradition-pill-${pill.tradition}`}
+                aria-pressed={pill.isFilterActive}
+                aria-label={`${pill.label}${
+                  pill.percentage !== null
+                    ? ` (${formatBasisPct(pill.percentage)} source basis)`
+                    : pill.isSecondary
+                      ? ' (ancient witness)'
+                      : ''
+                } — tap to highlight supported books`}
+                className={`cosmic-tradition-pill${badgeText ? ' is-active' : ' is-quiet'}${
+                  pill.isFilterActive ? ' is-filter-active' : ''
+                }${isHighlighted ? ' is-highlighted' : ''}`}
+                style={
+                  {
+                    opacity: 0,
+                    '--trad-color': pill.color,
+                  } as React.CSSProperties
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void hapticSelection();
+                  setHighlightedTradition(null);
+                  setActiveTraditionFilter((prev) =>
+                    prev === pill.tradition ? null : pill.tradition
+                  );
+                }}
+              >
+                <span
+                  className="cosmic-tradition-pill-dot"
+                  style={{ backgroundColor: pill.color, color: pill.color }}
+                />
+                <span className="cosmic-tradition-pill-label">{pill.shortLabel}</span>
+                {badgeText && (
+                  <span className="cosmic-tradition-pill-badge mono-meta">{badgeText}</span>
+                )}
+              </button>
+            );
+          })}
+
           {activeHologramBook && activeHologramArt && (
             <div
               ref={holoStageRef}
@@ -4957,7 +5797,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
               </span>
             </h1>
             <p className="cosmic-subtitle">
-              66 books · 31,102 verses · traced back to the earliest scrolls
+              66 books · 31,102 verses · earliest scrolls
             </p>
           </header>
 
@@ -4969,8 +5809,9 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
               onClick={handleOpenExploded}
               data-testid="zoom-open-66-books"
             >
-              <BookOpen size={16} />
-              <span>Zoom In to Open 66 Books</span>
+              <BookOpen size={15} />
+              <span>Explore 66 Books</span>
+              <span aria-hidden="true">→</span>
             </button>
 
             <div
@@ -5019,101 +5860,79 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
         </>
       )}
 
-      {/* Stage 1 Overlay: Linear 66-Scroll Shelf Controls & Unified Bottom Stack */}
+      {/* Stage 1 Overlay: Streamlined 2-Tier PreBookSourceDock + Active Tradition Filter Pill */}
       {stage === 'exploded' && !isIntermediaryFocus && (
-        <>
-          <div ref={explodedTopRef} className="cosmic-exploded-top">
-            <button
-              type="button"
-              className="cosmic-pill-btn"
-              onClick={handleCloseToBible}
-              data-testid="close-bible-pill"
+        <div
+          ref={bottomStackRef}
+          className={`cosmic-bottom-stack${
+            isCompactHeight ? ' cosmic-bottom-stack--compact' : ''
+          }`}
+          data-testid="prebook-source-dock"
+          data-tour="stage1-dock"
+        >
+          {activeTraditionFilter && (
+            <div
+              className="cosmic-tradition-filter-pill"
+              data-testid="tradition-filter-pill"
+              role="status"
             >
-              <ChevronLeft size={15} />
-              <span>Close Bible</span>
-            </button>
-
-            <div className="cosmic-arc-badge" aria-label="Old and New Testament linear canon">
-              <span className="cosmic-arc-dot-ot" />
-              <span>39 OT</span>
-              <span style={{ opacity: 0.35 }}>·</span>
-              <span className="cosmic-arc-dot-nt" />
-              <span>27 NT</span>
-            </div>
-          </div>
-
-          <div
-            ref={scaleLegendRef}
-            className="cosmic-scale-legend"
-            aria-label="Scroll proportion legend"
-          >
-            Width = Length · Height = Source Age
-          </div>
-
-          <div
-            ref={bottomStackRef}
-            className={`cosmic-bottom-stack${
-              isCompactHeight ? ' cosmic-bottom-stack--compact' : ''
-            }`}
-          >
-            {/* 1. Unified Horizontal Focused Scroll Bar (Name + Aurora Motif + Ages + Open Scroll CTA) */}
-            {focusedBook && (
-              <div
-                className="cosmic-focused-bar"
-                data-book-id={focusedBook.id}
-                data-scroll-archetype={getScrollArchetype(focusedBook)}
-                data-testid="focused-book-nameplate"
-                style={
-                  {
-                    '--focused-holo-color': focusedHoloColor,
-                  } as React.CSSProperties
-                }
+              <span
+                className="cosmic-tradition-filter-dot"
+                style={{ backgroundColor: getCosmicTraditionHex(activeTraditionFilter) }}
+                aria-hidden="true"
+              />
+              <span className="cosmic-tradition-filter-text">
+                <strong>
+                  {TRADITION_META[activeTraditionFilter]?.label ?? activeTraditionFilter}
+                </strong>
+                <span aria-hidden="true"> · </span>
+                <span className="mono-meta">
+                  {traditionBookCounts.get(activeTraditionFilter) ?? 0} books
+                </span>
+              </span>
+              {onInspectTradition && (
+                <button
+                  type="button"
+                  className="cosmic-tradition-filter-about"
+                  onClick={() => onInspectTradition(activeTraditionFilter)}
+                  data-testid="tradition-filter-about-btn"
+                >
+                  <span>About</span>
+                  <span aria-hidden="true">↗</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="cosmic-tradition-filter-clear"
+                aria-label="Clear tradition filter"
+                onClick={() => {
+                  void hapticLight();
+                  setActiveTraditionFilter(null);
+                }}
               >
-                <div className="cosmic-focused-info">
-                  <div className="cosmic-focused-title-row">
-                    <span
-                      className="cosmic-book-label-dot"
-                      style={{ backgroundColor: focusedAccent, color: focusedAccent }}
-                    />
-                    <span className="cosmic-focused-title">{focusedBook.name}</span>
-                    <span className="cosmic-focused-cat">{focusedBook.category}</span>
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
+          {/* Tier 1: Focused Book Source Preview Card */}
+          {focusedBook && (
+            <div
+              className="cosmic-prebook-card"
+              data-book-id={focusedBook.id}
+              data-scroll-archetype={getScrollArchetype(focusedBook)}
+              data-testid="focused-book-nameplate"
+            >
+              <div className="cosmic-prebook-header">
+                <div className="cosmic-prebook-meta">
+                  <div className="cosmic-prebook-eyebrow mono-meta">
+                    #{focusedBook.order} · {focusedBook.testament} · {focusedBook.category}
                   </div>
-
-                  {focusedMotifLabel && (
-                    <div className="cosmic-focused-motif">
-                      <span className="cosmic-focused-motif-star" aria-hidden="true">
-                        ✦
-                      </span>
-                      <span>{focusedMotifLabel}</span>
-                    </div>
-                  )}
-
-                  <div className="cosmic-focused-ages mono-meta">
-                    {focusedScrollFormLabel && (
-                      <>
-                        <span
-                          data-testid="focused-scroll-form-label"
-                          style={{
-                            color:
-                              focusedBook.testament === 'OT'
-                                ? 'rgba(246, 200, 95, 0.9)'
-                                : 'rgba(130, 214, 244, 0.9)',
-                            fontWeight: 500,
-                          }}
-                        >
-                          {focusedScrollFormLabel}
-                        </span>
-                        <span className="cosmic-focus-sep">·</span>
-                      </>
-                    )}
-                    <span>
-                      Oldest ~{Math.round(focusedBook.oldestSourceAgeYears).toLocaleString()} yrs (
-                      {focusedBook.oldestSourceDateDisplay})
-                    </span>
-                    <span className="cosmic-focus-sep">·</span>
-                    <span>
-                      Median ~{Math.round(focusedBook.medianOldestSourceAgeYears).toLocaleString()}{' '}
-                      yrs
+                  <div className="cosmic-prebook-title-row">
+                    <span className="cosmic-prebook-title">{focusedBook.name}</span>
+                    <span className="cosmic-prebook-sub mono-meta">
+                      Oldest ~{Math.round(focusedBook.oldestSourceAgeYears).toLocaleString()} yrs ·{' '}
+                      {focusedBook.chapterCount} ch
                     </span>
                   </div>
                 </div>
@@ -5121,155 +5940,148 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                 <button
                   type="button"
                   className="cosmic-focused-open-btn"
-                  data-testid="open-focused-scroll-btn"
-                  aria-label={`Open ${focusedBook.name} Scroll`}
+                  data-testid="open-focused-book-btn"
+                  aria-label={`Open ${focusedBook.name}`}
                   onClick={() => openBookWithFlight(focusedBook.id)}
                 >
-                  <span>Open Scroll</span>
+                  <span>Open Book</span>
                   <span aria-hidden="true">→</span>
                 </button>
               </div>
-            )}
 
-            {/* 2. Synced horizontal progress scrubber from Genesis to Revelation */}
-            <div className="cosmic-canon-track-row">
-              <span className="cosmic-canon-edge-label">Gen</span>
-              <div
-                ref={trackElRef}
-                className="cosmic-canon-track"
-                role="slider"
-                aria-label="Canon horizontal position from Genesis to Revelation"
-                aria-valuemin={1}
-                aria-valuemax={sortedBooks.length}
-                aria-valuenow={focusedBook ? focusedBook.order : middleBookIndex + 1}
-                onPointerDown={handleTrackPointerDown}
-                onPointerMove={handleTrackPointerMove}
-              >
-                <div className="cosmic-canon-rail">
-                  <div className="cosmic-canon-ot-nt-tick" />
-                </div>
-                <div ref={trackThumbRef} className="cosmic-canon-thumb" />
-              </div>
-              <span className="cosmic-canon-edge-label">Rev</span>
-              <span ref={trackCounterRef} className="cosmic-canon-counter mono-meta">
-                {`${focusedBook ? focusedBook.order : middleBookIndex + 1}/${sortedBooks.length}`}
-              </span>
-            </div>
-
-            {/* 3. Compact Search + All 66 | OT | NT */}
-            <div className="cosmic-dock-controls">
-              <label className="cosmic-search-pill">
-                <Search size={14} style={{ flexShrink: 0, opacity: 0.7 }} />
-                <input
-                  type="search"
-                  className="cosmic-search-input"
-                  placeholder="Search 66 books..."
-                  aria-label="Search 66 books"
-                  value={searchTerm}
-                  onFocus={() => {
-                    searchInputFocusedRef.current = true;
-                  }}
-                  onBlur={() => {
-                    searchInputFocusedRef.current = false;
-                  }}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    className="cosmic-search-clear"
-                    aria-label="Clear book search"
-                    onClick={() => setSearchTerm('')}
-                  >
-                    <X size={12} />
-                  </button>
-                )}
-              </label>
-
-              <div className="cosmic-filter-group" role="tablist" aria-label="Testament jump and filter">
-                {(['ALL', 'OT', 'NT'] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    role="tab"
-                    aria-selected={testamentFilter === tab}
-                    className={`cosmic-filter-btn${
-                      testamentFilter === tab ? ' cosmic-filter-btn--active' : ''
-                    }`}
-                    onClick={() => {
-                      void hapticSelection();
-                      setTestamentFilter(tab);
-                      if (tab === 'OT') {
-                        const firstOt = sortedBooks.find((b) => b.testament === 'OT');
-                        if (firstOt) glideToBookRef.current?.(firstOt.id);
-                      } else if (tab === 'NT') {
-                        const firstNt = sortedBooks.find((b) => b.testament === 'NT');
-                        if (firstNt) glideToBookRef.current?.(firstNt.id);
-                      }
-                    }}
-                  >
-                    {tab === 'ALL' ? 'All 66' : tab}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Secondary book-chip row auto-hidden on short landscape viewports unless searching */}
-            {(!isCompactHeight || searchTerm.trim().length > 0) && (
-              <div
-                ref={stripRef}
-                className="cosmic-book-strip no-scrollbar"
-                role="list"
-                aria-label="All 66 Books of the Bible"
-              >
-                {filteredBooks.length === 0 ? (
-                  <span className="cosmic-book-empty">
-                    No books match “{searchTerm}”
+              {/* Visual Source Basis Strip */}
+              <div className="cosmic-source-basis">
+                <div className="cosmic-source-basis-head">
+                  <span className="cosmic-source-basis-label">Source Basis</span>
+                  <span className="cosmic-source-basis-median mono-meta">
+                    {highlightedTradition && onInspectTradition ? (
+                      <button
+                        type="button"
+                        className="cosmic-source-inspect-btn"
+                        data-testid="inspect-highlighted-tradition-btn"
+                        onClick={() => onInspectTradition(highlightedTradition)}
+                      >
+                        <span>
+                          About {TRADITION_META[highlightedTradition]?.shortLabel ?? highlightedTradition}
+                        </span>
+                        <span aria-hidden="true">↗</span>
+                      </button>
+                    ) : (
+                      `Median ~${Math.round(focusedBook.medianOldestSourceAgeYears).toLocaleString()} yrs`
+                    )}
                   </span>
-                ) : (
-                  filteredBooks.map((book) => {
-                    const accent = getBookAccentHex(book);
-                    const isFocused = focusedBookId === book.id;
+                </div>
+
+                <div
+                  className="cosmic-source-bar"
+                  role="img"
+                  aria-label={`Source basis breakdown for ${focusedBook.name}`}
+                >
+                  {focusedBook.sourcePercentages.map((item) => {
+                    if (item.percentage <= 0) return null;
+                    const color = getCosmicTraditionHex(item.tradition);
+                    const isDimmed =
+                      highlightedTradition !== null && item.tradition !== highlightedTradition;
+                    return (
+                      <div
+                        key={item.key}
+                        className="cosmic-source-bar-seg"
+                        style={{
+                          width: `${item.percentage}%`,
+                          backgroundColor: color,
+                          opacity: isDimmed ? 0.32 : 1,
+                        }}
+                        title={`${item.label}: ${formatBasisPct(item.percentage)}`}
+                      />
+                    );
+                  })}
+                </div>
+
+                <div
+                  className="cosmic-source-chips no-scrollbar"
+                  role="list"
+                  aria-label="Contributing source traditions"
+                >
+                  {focusedBook.sourcePercentages.map((item) => {
+                    if (item.percentage <= 0) return null;
+                    const isTradition = item.tradition !== 'editorial_assumption';
+                    const shortName = TRADITION_META[item.tradition]?.shortLabel ?? item.label;
+                    const color = getCosmicTraditionHex(item.tradition);
+                    const isSelected = isTradition && highlightedTradition === item.tradition;
+                    const pctLabel = formatBasisPct(item.percentage);
+
+                    if (!isTradition) {
+                      return (
+                        <span key={item.key} className="cosmic-source-chip is-static" role="listitem">
+                          <span
+                            className="cosmic-source-chip-dot"
+                            style={{ backgroundColor: color }}
+                          />
+                          <span>{shortName}</span>
+                          <strong className="mono-meta">{pctLabel}</strong>
+                        </span>
+                      );
+                    }
+
+                    const tradition = item.tradition as ManuscriptTradition;
                     return (
                       <button
-                        key={book.id}
-                        ref={(el) => {
-                          if (el) {
-                            chipDomRefs.current.set(book.id, el);
-                          } else {
-                            chipDomRefs.current.delete(book.id);
-                          }
-                        }}
+                        key={item.key}
                         type="button"
                         role="listitem"
-                        data-book-id={book.id}
-                        className={`cosmic-book-chip${
-                          isFocused ? ' cosmic-book-chip--selected' : ''
-                        }`}
+                        aria-pressed={isSelected}
+                        data-testid={`source-chip-${tradition}`}
+                        className={`cosmic-source-chip${isSelected ? ' is-selected' : ''}`}
+                        style={isSelected ? { borderColor: color } : undefined}
                         onClick={() => {
-                          if (focusedBookIdRef.current === book.id) {
-                            openBookWithFlight(book.id);
-                          } else {
-                            void hapticSelection();
-                            glideToBookRef.current?.(book.id);
-                          }
+                          void hapticSelection();
+                          setActiveTraditionFilter(null);
+                          setHighlightedTradition((prev) =>
+                            prev === tradition ? null : tradition
+                          );
                         }}
-                        onDoubleClick={() => openBookWithFlight(book.id)}
                       >
                         <span
-                          className="cosmic-book-label-dot"
-                          style={{ backgroundColor: accent, color: accent }}
+                          className="cosmic-source-chip-dot"
+                          style={{ backgroundColor: color }}
                         />
-                        <span>{book.name}</span>
-                        <span className="cosmic-book-chip-ch">{book.chapterCount} ch</span>
+                        <span>{shortName}</span>
+                        <strong className="mono-meta">{pctLabel}</strong>
                       </button>
                     );
-                  })
-                )}
+                  })}
+                </div>
               </div>
-            )}
+            </div>
+          )}
+
+          {/* Tier 2: Slim Canon Scrubber */}
+          <div className="cosmic-canon-track-row">
+            <span className="cosmic-canon-edge-label">Gen</span>
+            <div
+              ref={trackElRef}
+              className="cosmic-canon-track"
+              role="slider"
+              aria-label="Canon horizontal position from Genesis to Revelation"
+              aria-valuemin={1}
+              aria-valuemax={sortedBooks.length}
+              aria-valuenow={focusedBook ? focusedBook.order : middleBookIndex + 1}
+              onPointerDown={handleTrackPointerDown}
+              onPointerMove={handleTrackPointerMove}
+              onPointerUp={handleTrackPointerUp}
+              onPointerCancel={handleTrackPointerUp}
+            >
+              <div className="cosmic-canon-rail">
+                <div className="cosmic-canon-ot-nt-tick" />
+              </div>
+              <div ref={trackThumbRef} className="cosmic-canon-thumb" />
+            </div>
+            <span className="cosmic-canon-edge-label">Rev</span>
+            <span ref={trackCounterRef} className="cosmic-canon-counter mono-meta">
+              {`${focusedBook ? focusedBook.order : middleBookIndex + 1}/${sortedBooks.length}`}
+            </span>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

@@ -42,7 +42,7 @@ export interface FloatingScrollReaderProps {
   onInspectWordOnScroll?: (query: WordSearchQuery, verse: number) => void;
   onBackToExploded: () => void;
   onBackToScrolls?: () => void;
-  onOpenEsvKeyModal?: () => void;
+  backLabel?: string;
 }
 
 interface ChapterVerse {
@@ -325,6 +325,7 @@ export function FloatingScrollReader({
   onClickWord,
   onBackToExploded,
   onBackToScrolls,
+  backLabel = 'Overview',
 }: FloatingScrollReaderProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const topBarRef = useRef<HTMLElement>(null);
@@ -501,7 +502,16 @@ export function FloatingScrollReader({
     chapter: number;
     verse: number;
     pulse: boolean;
-  } | null>(null);
+  } | null>(
+    activeVerse > 1
+      ? {
+          bookId: book.id,
+          chapter,
+          verse: activeVerse,
+          pulse: true,
+        }
+      : null,
+  );
 
   const lastDockTriggerRef = useRef<number>(0);
 
@@ -650,14 +660,24 @@ export function FloatingScrollReader({
     };
     const handleDocKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (
+          e.defaultPrevented ||
+          document.querySelector(
+            '.fb-backdrop, .gt-layer, .ws-backdrop, .isv-overlay, .rps-sheet, .ij-overlay, .iss-backdrop',
+          )
+        ) {
+          return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
         setChapterPickerOpen(false);
       }
     };
     document.addEventListener('pointerdown', handleDocPointerDown);
-    window.addEventListener('keydown', handleDocKeyDown);
+    window.addEventListener('keydown', handleDocKeyDown, true);
     return () => {
       document.removeEventListener('pointerdown', handleDocPointerDown);
-      window.removeEventListener('keydown', handleDocKeyDown);
+      window.removeEventListener('keydown', handleDocKeyDown, true);
     };
   }, [chapterPickerOpen]);
 
@@ -1126,11 +1146,12 @@ export function FloatingScrollReader({
         if (e.defaultPrevented || chapterPickerOpen) return;
         const hasHigherOverlay = Boolean(
           document.querySelector(
-            '.rps-sheet, .fb-backdrop, .ws-backdrop, .ij-overlay, .htu-overlay, .isv-overlay, .iss-backdrop'
+            '.rps-sheet, .fb-backdrop, .gt-layer, .ws-backdrop, .ij-overlay, .isv-overlay, .iss-backdrop, .bo-lightbox-backdrop'
           )
         );
         if (hasHigherOverlay) return;
         e.preventDefault();
+        e.stopImmediatePropagation();
         void hapticLight();
         triggerRollUpExit();
         return;
@@ -1768,10 +1789,13 @@ export function FloatingScrollReader({
               void hapticLight();
               triggerRollUpExit();
             }}
-            aria-label="Back to 66 Scrolls"
+            aria-label={`Back to ${backLabel}`}
           >
             <ArrowLeft size={14} aria-hidden="true" />
-            <span>Scrolls</span>
+            <span className="scroll-back-label">{backLabel}</span>
+            <span className="scroll-back-label-compact" aria-hidden="true">
+              Back
+            </span>
           </button>
 
           <button
@@ -2152,6 +2176,11 @@ export function FloatingScrollReader({
                                         }
                                         data-testid={
                                           isCurrentSlot ? `scroll-verse-${v.verse}` : undefined
+                                        }
+                                        data-tour={
+                                          isCurrentSlot && isActive
+                                            ? 'scroll-reader-verse'
+                                            : undefined
                                         }
                                         data-verse-num={isCurrentSlot ? v.verse : undefined}
                                         data-verse-number={v.verse}

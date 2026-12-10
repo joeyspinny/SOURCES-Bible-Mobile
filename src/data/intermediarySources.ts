@@ -256,6 +256,68 @@ export const INTERMEDIARY_SOURCES: IntermediarySourceBook[] = [
     sampleImagePath: '/images/manuscripts/p-fouad-266.jpg',
   },
   {
+    id: 'syriac-peshitta',
+    shortTitle: 'Syriac Peshitta',
+    spineLabel: 'SYR · PESHITTA',
+    title: 'The Syriac Peshitta (MS 5b1 & Ambrosianus)',
+    subtitle: 'Eastern Christian Aramaic Bible & Oldest Dated Biblical Codex',
+    category: 'codex',
+    dateDisplay: '464 CE – 7th c. CE',
+    language: 'Classical Syriac (Estrangelo Script)',
+    location: 'London (BL Add. 14,425) · Milan (Ambrosiana)',
+    spineColor: '#6f3b56',
+    coverColor: '#4e273c',
+    accentColor: '#9A5A7B',
+    bookWidth: 0.54,
+    bookHeight: 0.78,
+    bookDepth: 0.22,
+    summary:
+      'Known as the Peshitta (“Simple” or “Clear” version), this authoritative Syriac Bible of Eastern Christianity includes MS 5b1 (464 CE)—the oldest explicitly dated biblical manuscript in any language—and the complete Codex Ambrosianus.',
+    history:
+      'Translated directly from early Hebrew scrolls in the 2nd–3rd centuries CE (and later aligned in the NT across a 22-book Syriac canon), sturdy parchment Peshitta codices survived in desert monasteries such as Dayr al-Suryan in Egypt. British Library Add MS 14,425 (MS 5b1) bears a scribe’s dated colophon from 463/464 CE in Amid, while the 6th–7th century Codex Ambrosianus preserves the entire Old Testament.',
+    uniqueInsights: [
+      'MS 5b1 (BL Add. 14,425) ends with an explicit Seleucid-era colophon pinpointing its completion to 463/464 CE.',
+      'Because Classical Syriac is a sister Semitic language to Biblical Hebrew, Peshitta translators often preserved authentic early Semitic idioms lost in Greek.',
+      'Codex Ambrosianus (7a1) serves as the diplomatic base for the modern Leiden critical edition of the Syriac Old Testament.',
+      'Regularly corroborates Dead Sea Scroll and Septuagint readings in Samuel, Kings, Chronicles, and the Prophets.',
+    ],
+    roleInTranslation:
+      'Translators and critical editions (BHS/BHQ) consult the Peshitta whenever the Masoretic Hebrew is obscure or damaged—providing independent 2nd–5th century Semitic attestation.',
+    archiveUrl: 'https://www.bl.uk/manuscripts/FullDisplay.aspx?ref=Add_MS_14425',
+    sampleImagePath: '/images/manuscripts/peshitta-5b1.jpg',
+  },
+  {
+    id: 'latin-vulgate',
+    shortTitle: 'Latin Vulgate',
+    spineLabel: 'VG · VULGATE',
+    title: 'The Latin Vulgate (Codex Amiatinus)',
+    subtitle: 'Jerome’s Bethlehem Translation from Hebrew & Greek',
+    category: 'codex',
+    dateDisplay: 'c. 382 – 716 CE',
+    language: 'Late Classical / Ecclesiastical Latin',
+    location: 'Bethlehem · Wearmouth–Jarrow · Florence (Laurentian)',
+    spineColor: '#3f4970',
+    coverColor: '#2b3350',
+    accentColor: '#5A6594',
+    bookWidth: 0.58,
+    bookHeight: 0.84,
+    bookDepth: 0.27,
+    summary:
+      'Commissioned by Pope Damasus I in 382 CE, Jerome’s Latin Vulgate broke convention by translating the Old Testament straight from Hebrew manuscripts (Hebraica veritas)—anchored by the monumental 75-pound Codex Amiatinus (c. 700–716 CE).',
+    history:
+      'After revising the Old Latin Gospels against early Greek codices, Jerome moved to Bethlehem and studied Hebrew with local Jewish teachers so he could translate the Old Testament directly from 4th-century Hebrew scrolls. Copied in Northumbria, England around 700–716 CE as a gift for Rome, Codex Amiatinus spans 1,030 vellum leaves and stands as the oldest complete Latin Vulgate Bible.',
+    uniqueInsights: [
+      'Preserves a direct 4th-century witness to pre-Masoretic Hebrew texts, famously corroborating 1 Samuel 14:41 alongside the Septuagint.',
+      'Early Vulgate manuscripts like Codex Amiatinus and Codex Fuldensis lack later medieval glosses such as the Comma Johanneum (1 John 5:7–8).',
+      'Shaped Western theology, liturgy, and biblical vocabulary (grace, justification, sacrament, testament) for over a thousand years.',
+      'Provides critical Old Testament and New Testament apparatus cross-checks in both BHS and Nestle-Aland NA28.',
+    ],
+    roleInTranslation:
+      'Scholars weigh the Vulgate as a primary early witness to 4th-century Hebrew and Greek exemplars—especially where Jerome independently confirms Qumran or Septuagint readings.',
+    archiveUrl: 'https://en.wikipedia.org/wiki/Codex_Amiatinus',
+    sampleImagePath: '/images/manuscripts/codex-amiatinus.jpg',
+  },
+  {
     id: 'bhs',
     shortTitle: 'BHS Critical OT',
     spineLabel: 'BHS · HEBREW OT',
@@ -582,6 +644,12 @@ function mapExactWitnessToIntermediaryId(witnessId: string): string | null {
   ) {
     return 'septuagint-lxx';
   }
+  if (id === 'peshitta-5b1' || id === 'codex-ambrosianus-syriac' || id === 'syriac-peshitta') {
+    return 'syriac-peshitta';
+  }
+  if (id === 'codex-amiatinus' || id === 'latin-vulgate') {
+    return 'latin-vulgate';
+  }
   return null;
 }
 
@@ -625,6 +693,12 @@ export function getContributingBookshelfForVerse(
       push('dead-sea-scrolls');
     }
     push('septuagint-lxx');
+    if (exactIntermediaryIds.has('syriac-peshitta')) {
+      push('syriac-peshitta');
+    }
+    if (exactIntermediaryIds.has('latin-vulgate')) {
+      push('latin-vulgate');
+    }
     push('bhs');
     push('hebrew-lexicon');
     push('english-lineage');
@@ -647,6 +721,12 @@ export function getContributingBookshelfForVerse(
       exactIntermediaryIds.has('codex-alexandrinus')
     ) {
       push('codex-alexandrinus');
+    }
+    if (exactIntermediaryIds.has('syriac-peshitta')) {
+      push('syriac-peshitta');
+    }
+    if (exactIntermediaryIds.has('latin-vulgate')) {
+      push('latin-vulgate');
     }
     push('na28');
     push('greek-lexicon');

@@ -197,8 +197,59 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+.scroll-back-label-compact {
+  display: none;
+}
+
 .scroll-search-icon-btn:active {
   transform: scale(0.94);
+}
+
+@container app-shell (max-width: 430px) {
+  .scroll-top-bar {
+    padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 10px) 6px
+      calc(var(--safe-left) + 10px);
+  }
+  .scroll-top-row {
+    gap: 4px;
+  }
+  .scroll-back-btn {
+    padding: 4px 6px 4px 2px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .scroll-back-label {
+    display: none;
+  }
+  .scroll-back-label-compact {
+    display: inline;
+  }
+  .scroll-book-picker-btn {
+    flex: 1 1 auto;
+    min-width: 96px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .scroll-book-title {
+    font-size: 16.5px;
+  }
+  .scroll-book-chapter-num {
+    font-size: 16px;
+  }
+  .scroll-top-right {
+    gap: 4px;
+  }
+  .scroll-translation-toggle {
+    gap: 2px;
+  }
+  .scroll-trans-btn {
+    font-size: 10.5px;
+    padding: 3px 2px;
+  }
+  .scroll-search-icon-btn {
+    width: 26px;
+    height: 26px;
+  }
 }
 
 /* Tap-to-open Chapter Picker Popover */
@@ -1033,14 +1084,14 @@
   top: 50%;
   transform: translateY(-50%);
   z-index: 9;
-  width: 22px;
-  height: 44px;
+  width: 19px;
+  height: 40px;
   padding: 0;
-  border: 1px solid rgba(112, 82, 46, 0.22);
-  background: rgba(244, 236, 224, 0.62);
+  border: 1px solid rgba(112, 82, 46, 0.2);
+  background: rgba(244, 236, 224, 0.56);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  color: rgba(58, 36, 16, 0.78);
+  color: rgba(58, 36, 16, 0.74);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1052,18 +1103,18 @@
     transform 120ms ease,
     left 300ms cubic-bezier(0.22, 1, 0.36, 1),
     right 300ms cubic-bezier(0.22, 1, 0.36, 1);
-  opacity: 0.72;
+  opacity: 0.58;
 }
 
 .scroll-edge-arrow--left {
-  left: 18px;
-  border-radius: 0 10px 10px 0;
+  left: 12px;
+  border-radius: 0 9px 9px 0;
   border-left: 0;
 }
 
 .scroll-edge-arrow--right {
-  right: 18px;
-  border-radius: 10px 0 0 10px;
+  right: 12px;
+  border-radius: 9px 0 0 9px;
   border-right: 0;
 }
 
@@ -1121,7 +1172,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 20px 28px 20px;
+  padding: 20px 42px 20px;
 }
 
 /* Per-Sheet Ancient Imperfections & Stitched Kollemata Seams */
@@ -1618,7 +1669,7 @@
     height: min(650px, calc(100% - 14px));
   }
   .scroll-chapter-inner {
-    padding: 22px 34px 24px;
+    padding: 22px 42px 24px;
   }
   .scroll-verse-text {
     font-size: 20px;
@@ -1663,7 +1714,7 @@
     height: 30px;
   }
   .scroll-chapter-inner {
-    padding: 16px 26px 12px;
+    padding: 16px 40px 12px;
   }
   .scroll-parchment-footer {
     padding: 4px 22px 14px;
@@ -1734,15 +1785,15 @@
 
 .floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-edge-arrow--left,
 .floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-edge-arrow--left {
-  left: 6px;
+  left: 4px;
 }
 
 .floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-edge-arrow--right,
 .floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-edge-arrow--right {
-  right: 6px;
+  right: 4px;
 }
 
 .floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-chapter-inner,
 .floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-chapter-inner {
-  padding: 18px 22px 18px;
+  padding: 18px 34px 18px;
 }
