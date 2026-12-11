@@ -70,24 +70,58 @@ import { getCollectionForManuscript, getTraditionLabel } from '../constants/trad
 import '../styles/reverseStack.css';
 import '../styles/reverseProvenance.css';
 
+type UserWordVerdict = 'yes' | 'down' | 'fix';
+type WordBoxVisualState = 'confirmed' | 'user-validated' | 'flagged' | 'ai';
+
 interface WordValidationRecord {
   wordKey: string;
   manuscriptId: string;
   wordIdx: number;
   status: string;
+  validatedBy?: string | null;
+  yesVotes?: number;
+  noVotes?: number;
+  flagged?: boolean;
+  userVerdict?: UserWordVerdict | null;
+  userProposedBoxPct?: PixelBox | null;
   aiBoxPct: PixelBox | null;
   validatedBoxPct: PixelBox | null;
   effectiveBoxPct: PixelBox | null;
 }
 
 interface LocalViewerVote {
-  verdict: 'yes' | 'fix';
-  boxPct: PixelBox;
+  verdict: UserWordVerdict;
+  proposedBoxPct?: PixelBox | null;
+  boxPct?: PixelBox | null;
   xpEarned: number;
+  updatedAt?: number;
 }
 
-const VIEWER_VOTES_STORAGE_KEY = 'scrollseek_viewer_voted_v1';
+const USER_VOTES_STORAGE_KEY = 'sources_word_user_votes_v1';
+const LEGACY_VIEWER_VOTES_STORAGE_KEY = 'scrollseek_viewer_voted_v1';
+const VOTER_UID_STORAGE_KEY = 'scrollseek_voter_uid_v1';
 const EXPEDITION_XP_STORAGE_KEY = 'scrollseek_expedition_xp';
+
+function getScrollSeekVoterUid(): string {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return 'voter_anon_ssr';
+  }
+  try {
+    const existing = window.localStorage.getItem(VOTER_UID_STORAGE_KEY);
+    if (existing && existing.trim()) return existing.trim();
+    const fallback = getPlaytestVoterUid();
+    const uid =
+      fallback && fallback !== 'voter_anon_ssr'
+        ? fallback
+        : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `voter_${crypto.randomUUID()}`
+          : `voter_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(VOTER_UID_STORAGE_KEY, uid);
+    return uid;
+  } catch {
+    return getPlaytestVoterUid();
+  }
+}
 
 function clampViewerBoxPct(box: PixelBox): PixelBox {
   const w = Math.max(0.8, Math.min(96, Number(box.w) || 4));
@@ -105,13 +139,81 @@ function clampViewerBoxPct(box: PixelBox): PixelBox {
 function readStoredViewerVotes(): Record<string, LocalViewerVote> {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(VIEWER_VOTES_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(USER_VOTES_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_VIEWER_VOTES_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, LocalViewerVote>;
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     return {};
   }
+}
+
+function resolveWordBoxVisualState(
+  record: WordValidationRecord | null,
+  localVote: LocalViewerVote | null,
+): {
+  state: WordBoxVisualState;
+  stateClass: string;
+  badgeLabel: string;
+  userVerdict: UserWordVerdict | null;
+  isConfirmed: boolean;
+  isFlagged: boolean;
+} {
+  const isConfirmed = Boolean(
+    record?.status === 'validated' &&
+      (!record.validatedBy ||
+        record.validatedBy === 'super_user' ||
+        record.validatedBy === 'community_consensus'),
+  );
+  const userVerdict: UserWordVerdict | null =
+    localVote?.verdict ??
+    (record?.userVerdict === 'yes' || record?.userVerdict === 'down' || record?.userVerdict === 'fix'
+      ? record.userVerdict
+      : null);
+
+  if (isConfirmed) {
+    return {
+      state: 'confirmed',
+      stateClass: 'is-box-confirmed',
+      badgeLabel: 'Confirmed',
+      userVerdict,
+      isConfirmed: true,
+      isFlagged: false,
+    };
+  }
+  if (userVerdict === 'yes' || userVerdict === 'fix') {
+    return {
+      state: 'user-validated',
+      stateClass: 'is-box-user-validated',
+      badgeLabel: 'Validated by you',
+      userVerdict,
+      isConfirmed: false,
+      isFlagged: false,
+    };
+  }
+  const isFlagged = Boolean(
+    userVerdict === 'down' || record?.flagged || Number(record?.noVotes || 0) > 0,
+  );
+  if (isFlagged) {
+    return {
+      state: 'flagged',
+      stateClass: 'is-box-flagged',
+      badgeLabel: 'Flagged',
+      userVerdict,
+      isConfirmed: false,
+      isFlagged: true,
+    };
+  }
+  return {
+    state: 'ai',
+    stateClass: 'is-box-ai',
+    badgeLabel: 'Gemini labeled',
+    userVerdict,
+    isConfirmed: false,
+    isFlagged: false,
+  };
 }
 
 function incrementExpeditionXp(delta: number): void {
@@ -1221,6 +1323,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     saving: boolean;
   } | null>(null);
   const [submittingVoteKey, setSubmittingVoteKey] = useState<string | null>(null);
+  const voteSeqByWordRef = useRef<Record<string, number>>({});
   const pixelViewportRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const boxDragRef = useRef<{
     mode: 'move' | 'nw' | 'ne' | 'sw' | 'se';
@@ -1253,7 +1356,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   useEffect(() => {
     if (!isOpen || !book?.id || !chapter || !verse) return;
     const controller = new AbortController();
-    const url = `${OPS_WORKER_URL}/api/validations/word?book=${encodeURIComponent(book.id)}&chapter=${chapter}&verse=${verse}`;
+    const voterUid = getScrollSeekVoterUid();
+    const url = `${OPS_WORKER_URL}/api/validations/word?book=${encodeURIComponent(book.id)}&chapter=${chapter}&verse=${verse}&voterUid=${encodeURIComponent(voterUid)}`;
     fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { ok?: boolean; items?: WordValidationRecord[] } | null) => {
@@ -2641,41 +2745,48 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     box: PixelBox;
     record: WordValidationRecord | null;
     localVote: LocalViewerVote | null;
+    visualState: WordBoxVisualState;
+    stateClass: string;
+    badgeLabel: string;
+    userVerdict: UserWordVerdict | null;
     isHumanVerified: boolean;
   } => {
     const wordKey = `${manuscriptId}:${book.id}:${chapter}:${verse}:${wordIdx}`;
     const record = validationByKey[wordKey] ?? null;
     const localVote = localVotedByKey[wordKey] ?? null;
+    const resolved = resolveWordBoxVisualState(record, localVote);
+    const userProposedBox =
+      resolved.userVerdict === 'fix'
+        ? (localVote?.proposedBoxPct ??
+            localVote?.boxPct ??
+            record?.userProposedBoxPct ??
+            null)
+        : null;
 
-    if (editingBoxState && editingBoxState.wordKey === wordKey && (!slideKey || editingBoxState.slideKey === slideKey)) {
-      return {
-        box: editingBoxState.boxPct,
-        record,
-        localVote,
-        isHumanVerified: record?.status === 'validated',
-      };
+    let box = fallbackPct;
+    if (
+      editingBoxState &&
+      editingBoxState.wordKey === wordKey &&
+      (!slideKey || editingBoxState.slideKey === slideKey)
+    ) {
+      box = editingBoxState.boxPct;
+    } else if (resolved.isConfirmed && record?.validatedBoxPct) {
+      box = record.validatedBoxPct;
+    } else if (userProposedBox) {
+      box = userProposedBox;
+    } else if (record?.status === 'validated' && record.validatedBoxPct) {
+      box = record.validatedBoxPct;
     }
-    if (localVote?.boxPct) {
-      return {
-        box: localVote.boxPct,
-        record,
-        localVote,
-        isHumanVerified: record?.status === 'validated',
-      };
-    }
-    if (record?.status === 'validated' && record.validatedBoxPct) {
-      return {
-        box: record.validatedBoxPct,
-        record,
-        localVote,
-        isHumanVerified: true,
-      };
-    }
+
     return {
-      box: fallbackPct,
+      box,
       record,
       localVote,
-      isHumanVerified: record?.status === 'validated',
+      visualState: resolved.state,
+      stateClass: resolved.stateClass,
+      badgeLabel: resolved.badgeLabel,
+      userVerdict: resolved.userVerdict,
+      isHumanVerified: resolved.isConfirmed,
     };
   };
 
@@ -2688,7 +2799,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     gloss: string;
     englishPhrase: string;
     baseBoxPct: PixelBox;
-    verdict: 'yes' | 'fix';
+    verdict: UserWordVerdict;
     proposedBoxPct?: PixelBox;
   }) => {
     const {
@@ -2704,26 +2815,50 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       proposedBoxPct,
     } = params;
     const wordKey = `${witness.manuscriptId}:${book.id}:${chapter}:${verse}:${wordIdx}`;
-    const finalBox = clampViewerBoxPct(
-      verdict === 'fix' && proposedBoxPct ? proposedBoxPct : baseBoxPct,
-    );
-    const defaultXp = verdict === 'fix' ? 25 : 15;
+    const proposed =
+      verdict === 'fix' && proposedBoxPct ? clampViewerBoxPct(proposedBoxPct) : null;
+    const defaultXp = verdict === 'fix' ? 25 : verdict === 'down' ? 10 : 15;
+    const seq = (voteSeqByWordRef.current[wordKey] || 0) + 1;
+    voteSeqByWordRef.current[wordKey] = seq;
 
-    setSubmittingVoteKey(wordKey);
-    if (verdict === 'fix') {
-      setEditingBoxState((prev) => (prev ? { ...prev, saving: true } : null));
+    const prevVote = localVotedByKey[wordKey] ?? null;
+    const shouldAwardLocalXp = prevVote?.verdict !== verdict || (verdict === 'fix' && Boolean(proposed));
+
+    // Optimistically persist user vote & proposed box immediately (even offline)
+    if (shouldAwardLocalXp) {
+      incrementExpeditionXp(defaultXp);
     }
+    setLocalVotedByKey((prev) => {
+      const next: Record<string, LocalViewerVote> = {
+        ...prev,
+        [wordKey]: {
+          verdict,
+          proposedBoxPct: proposed,
+          boxPct: proposed ?? undefined,
+          xpEarned: defaultXp,
+          updatedAt: Date.now(),
+        },
+      };
+      try {
+        window.localStorage.setItem(USER_VOTES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+    setEditingBoxState(null);
+    setSubmittingVoteKey(wordKey);
 
-    let earnedXp = defaultXp;
     try {
+      const voterUid = getScrollSeekVoterUid();
       const res = await fetch(`${OPS_WORKER_URL}/api/validations/vote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           wordKey,
           verdict,
-          ...(verdict === 'fix' ? { proposedBoxPct: finalBox } : {}),
-          voterUid: getPlaytestVoterUid(),
+          ...(verdict === 'fix' && proposed ? { proposedBoxPct: proposed } : {}),
+          voterUid,
           source: 'mobile_viewer',
           wordMeta: {
             wordKey,
@@ -2756,13 +2891,18 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         const data = (await res.json()) as {
           ok?: boolean;
           status?: string;
+          validatedBy?: string | null;
+          yesVotes?: number;
+          noVotes?: number;
+          flagged?: boolean;
+          userVerdict?: UserWordVerdict | null;
+          userProposedBoxPct?: PixelBox | null;
           xpEarned?: number;
           validatedBoxPct?: PixelBox | null;
         };
-        if (data?.ok) {
-          if (typeof data.xpEarned === 'number' && data.xpEarned > 0) {
-            earnedXp = data.xpEarned;
-          }
+        if (data?.ok && voteSeqByWordRef.current[wordKey] === seq) {
+          const resolvedXp =
+            typeof data.xpEarned === 'number' && data.xpEarned > 0 ? data.xpEarned : defaultXp;
           setValidationByKey((prev) => ({
             ...prev,
             [wordKey]: {
@@ -2770,36 +2910,46 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
               manuscriptId: witness.manuscriptId,
               wordIdx,
               status: data.status || prev[wordKey]?.status || 'pending_consensus',
+              validatedBy: data.validatedBy ?? prev[wordKey]?.validatedBy ?? null,
+              yesVotes:
+                typeof data.yesVotes === 'number' ? data.yesVotes : prev[wordKey]?.yesVotes,
+              noVotes: typeof data.noVotes === 'number' ? data.noVotes : prev[wordKey]?.noVotes,
+              flagged:
+                typeof data.flagged === 'boolean' ? data.flagged : prev[wordKey]?.flagged,
+              userVerdict: data.userVerdict ?? verdict,
+              userProposedBoxPct:
+                data.userProposedBoxPct ?? proposed ?? prev[wordKey]?.userProposedBoxPct ?? null,
               aiBoxPct: prev[wordKey]?.aiBoxPct || baseBoxPct,
               validatedBoxPct: data.validatedBoxPct ?? prev[wordKey]?.validatedBoxPct ?? null,
-              effectiveBoxPct: data.validatedBoxPct ?? finalBox,
+              effectiveBoxPct:
+                data.validatedBoxPct ?? proposed ?? prev[wordKey]?.effectiveBoxPct ?? baseBoxPct,
             },
           }));
+          if (resolvedXp !== defaultXp) {
+            setLocalVotedByKey((prev) => {
+              const cur = prev[wordKey];
+              if (!cur) return prev;
+              const next = {
+                ...prev,
+                [wordKey]: { ...cur, xpEarned: resolvedXp },
+              };
+              try {
+                window.localStorage.setItem(USER_VOTES_STORAGE_KEY, JSON.stringify(next));
+              } catch {
+                // ignore storage errors
+              }
+              return next;
+            });
+          }
         }
       }
     } catch {
-      // Silent offline fallback: still record local XP and vote state
-    }
-
-    incrementExpeditionXp(earnedXp);
-    setLocalVotedByKey((prev) => {
-      const next: Record<string, LocalViewerVote> = {
-        ...prev,
-        [wordKey]: {
-          verdict,
-          boxPct: finalBox,
-          xpEarned: earnedXp,
-        },
-      };
-      try {
-        window.localStorage.setItem(VIEWER_VOTES_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
+      // Silent offline fallback: optimistic local state already saved
+    } finally {
+      if (voteSeqByWordRef.current[wordKey] === seq) {
+        setSubmittingVoteKey((cur) => (cur === wordKey ? null : cur));
       }
-      return next;
-    });
-    setEditingBoxState(null);
-    setSubmittingVoteKey(null);
+    }
   };
 
   if (!isOpen) return null;
@@ -3137,13 +3287,17 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                           ...w,
                           words: w.words.map((wd) => {
                             const wKey = `${w.manuscriptId}:${book.id}:${chapter}:${verse}:${wd.idx}`;
-                            const rec = validationByKey[wKey];
-                            const lv = localVotedByKey[wKey];
+                            const rec = validationByKey[wKey] ?? null;
+                            const lv = localVotedByKey[wKey] ?? null;
+                            const resState = resolveWordBoxVisualState(rec, lv);
+                            const userFixed =
+                              resState.userVerdict === 'fix'
+                                ? (lv?.proposedBoxPct ?? lv?.boxPct ?? rec?.userProposedBoxPct ?? null)
+                                : null;
                             const steadyPct =
-                              lv?.boxPct ??
-                              (rec?.status === 'validated' && rec.validatedBoxPct
-                                ? rec.validatedBoxPct
-                                : wd.pct);
+                              (resState.isConfirmed && rec?.validatedBoxPct ? rec.validatedBoxPct : null) ??
+                              userFixed ??
+                              wd.pct;
                             return steadyPct === wd.pct ? wd : { ...wd, pct: steadyPct };
                           }),
                         };
@@ -3210,8 +3364,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                             editingBoxState.slideKey === slide.key &&
                             editingBoxState.wordKey === verifyWordKey,
                         );
-                        const isSlideVerified = Boolean(verifyEffective?.isHumanVerified);
-                        const localVoteForSlide = verifyEffective?.localVote ?? null;
                         const isSubmittingVote = Boolean(
                           verifyWordKey && submittingVoteKey === verifyWordKey,
                         );
@@ -3294,7 +3446,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                 />
 
                                 {(slideViewMode === 'full' || slideMatchedIndices.length === 0) &&
-                                  w.verseBoxPct && (
+                                  w.verseBoxPct &&
+                                  w.words.length > 0 && (
                                     <div
                                       className="rps-pixel-verse-frame"
                                       style={{
@@ -3308,8 +3461,27 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                   )}
 
                                 <div className="rps-pixel-overlay">
+                                  {w.words.length === 0 && w.verseBoxPct && verifyEffective && (
+                                    <div
+                                      className={`rps-pixel-word-box is-matched ${verifyEffective.stateClass} ${
+                                        verifyEffective.isHumanVerified ? 'is-human-verified' : ''
+                                      } ${isEditingThisSlide ? 'is-editing-hidden' : ''}`}
+                                      style={{
+                                        left: `${verifyEffective.box.x}%`,
+                                        top: `${verifyEffective.box.y}%`,
+                                        width: `${verifyEffective.box.w}%`,
+                                        height: `${verifyEffective.box.h}%`,
+                                      }}
+                                      data-matched="true"
+                                      data-validation-state={verifyEffective.visualState}
+                                      data-human-verified={verifyEffective.isHumanVerified ? 'true' : 'false'}
+                                    />
+                                  )}
                                   {w.words.map((wd, wIdx) => {
                                     const isMatched = slideMatchedIndices.includes(wIdx);
+                                    const isPrimaryFallback =
+                                      slideMatchedIndices.length === 0 && wIdx === 0;
+                                    const isActiveWordBox = isMatched || isPrimaryFallback;
                                     const eff = getEffectiveWordBox(
                                       w.manuscriptId,
                                       wd.idx,
@@ -3327,16 +3499,23 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                       w.manuscriptId,
                                       w.language,
                                     );
+                                    const isBeingEditedWord =
+                                      isEditingThisSlide &&
+                                      verifyTarget &&
+                                      wd.idx === verifyTarget.wordIdx;
                                     return (
                                       <button
                                         key={`${wd.idx}-${wIdx}-${wd.line ?? 0}`}
                                         type="button"
-                                        className={`rps-pixel-word-box ${isMatched ? 'is-matched' : ''} ${
-                                          eff.isHumanVerified ? 'is-human-verified' : ''
+                                        className={`rps-pixel-word-box ${
+                                          isActiveWordBox ? `is-matched ${eff.stateClass}` : ''
+                                        } ${eff.isHumanVerified ? 'is-human-verified' : ''} ${
+                                          isBeingEditedWord ? 'is-editing-hidden' : ''
                                         }`}
                                         style={boxStyle}
                                         data-word-idx={wIdx}
-                                        data-matched={isMatched ? 'true' : 'false'}
+                                        data-matched={isActiveWordBox ? 'true' : 'false'}
+                                        data-validation-state={isActiveWordBox ? eff.visualState : undefined}
                                         data-ancient={formatManuscriptWordScript(
                                           wd.ancient,
                                           w.manuscriptId,
@@ -3362,6 +3541,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                   <div
                                     className="rps-verify-edit-overlay"
                                     data-testid="rps-verify-edit-overlay"
+                                    onTouchStart={(e) => e.stopPropagation()}
+                                    onTouchMove={(e) => e.stopPropagation()}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       if (boxDragRef.current) return;
@@ -3451,23 +3632,23 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
                             {verifyTarget && verifyWordKey && verifyEffective && (
                               <div
-                                className={`rps-verify-bar ${
-                                  isSlideVerified || localVoteForSlide ? 'is-verified' : ''
-                                }`}
+                                className={`rps-validation-wrap is-state-${verifyEffective.visualState}`}
                                 data-testid={
-                                  isActiveSlide ? 'rps-verify-bar' : `rps-verify-bar-${sIdx}`
+                                  isActiveSlide ? 'rps-validation-bar' : `rps-validation-bar-${sIdx}`
                                 }
+                                data-validation-state={verifyEffective.visualState}
+                                data-user-verdict={verifyEffective.userVerdict ?? 'none'}
                               >
                                 {isEditingThisSlide && editingBoxState ? (
-                                  <>
-                                    <span className="rps-verify-badge">
-                                      <span>✎ Drag box or tap word</span>
+                                  <div className="rps-validation-bar is-editing">
+                                    <span className="rps-val-edit-hint">
+                                      <span>✎ Drag box or corners</span>
                                     </span>
-                                    <div className="rps-verify-actions">
+                                    <div className="rps-val-actions">
                                       <button
                                         type="button"
-                                        className="rps-verify-pill is-save"
-                                        data-testid="rps-verify-save-fix-btn"
+                                        className="rps-val-pill is-save"
+                                        data-testid="rps-save-fix-btn"
                                         disabled={editingBoxState.saving}
                                         onClick={() => {
                                           void hapticSelection();
@@ -3489,8 +3670,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                       </button>
                                       <button
                                         type="button"
-                                        className="rps-verify-pill is-cancel"
-                                        data-testid="rps-verify-cancel-fix-btn"
+                                        className="rps-val-pill is-cancel"
+                                        data-testid="rps-cancel-fix-btn"
                                         disabled={editingBoxState.saving}
                                         onClick={() => {
                                           void hapticLight();
@@ -3500,60 +3681,129 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                         Cancel
                                       </button>
                                     </div>
-                                  </>
-                                ) : localVoteForSlide ? (
-                                  <span
-                                    className="rps-verify-badge is-verified"
-                                    data-testid="rps-verify-checked-badge"
-                                  >
-                                    {localVoteForSlide.verdict === 'fix'
-                                      ? `✓ Fix saved (+${localVoteForSlide.xpEarned} XP)`
-                                      : `✓ Checked by you (+${localVoteForSlide.xpEarned} XP)`}
-                                  </span>
-                                ) : isSlideVerified ? (
-                                  <span
-                                    className="rps-verify-badge is-verified"
-                                    data-testid="rps-verify-human-badge"
-                                  >
-                                    ✓ Human Verified
-                                  </span>
+                                  </div>
                                 ) : (
                                   <>
-                                    <span
-                                      className="rps-verify-badge"
-                                      data-testid="rps-verify-ai-badge"
-                                    >
-                                      <span className="rps-verify-dot" aria-hidden="true" />
-                                      <span>AI Box · Help verify</span>
-                                    </span>
-                                    <div className="rps-verify-actions">
-                                      <button
-                                        type="button"
-                                        className="rps-verify-pill is-yes"
-                                        data-testid="rps-verify-yes-btn"
-                                        disabled={isSubmittingVote}
-                                        onClick={() => {
-                                          void hapticSelection();
-                                          void submitViewerValidationVote({
-                                            witness: w,
-                                            wordIdx: verifyTarget.wordIdx,
-                                            origWord: verifyTarget.origWord,
-                                            ancientWord: verifyTarget.ancientWord,
-                                            translit: verifyTarget.translit,
-                                            gloss: verifyTarget.gloss,
-                                            englishPhrase: verifyTarget.englishPhrase,
-                                            baseBoxPct: verifyTarget.basePct,
-                                            verdict: 'yes',
-                                          });
-                                        }}
+                                    <div className="rps-validation-bar">
+                                      <span
+                                        className={`rps-val-status-pill is-state-${verifyEffective.visualState}`}
+                                        data-testid={
+                                          isActiveSlide
+                                            ? 'rps-validation-status-badge'
+                                            : undefined
+                                        }
                                       >
-                                        ✓ Looks right (+15 XP)
-                                      </button>
+                                        <span
+                                          className={`rps-val-dot is-${verifyEffective.visualState}`}
+                                          aria-hidden="true"
+                                        />
+                                        <span>{verifyEffective.badgeLabel}</span>
+                                      </span>
+
+                                      <div className="rps-val-actions">
+                                        <button
+                                          type="button"
+                                          className={`rps-val-thumb is-up ${
+                                            verifyEffective.userVerdict === 'yes' ? 'is-active' : ''
+                                          }`}
+                                          data-testid={
+                                            isActiveSlide
+                                              ? 'rps-thumbs-up-btn'
+                                              : `rps-thumbs-up-btn-${sIdx}`
+                                          }
+                                          aria-label="Confirm box is accurate (+15 XP)"
+                                          aria-pressed={verifyEffective.userVerdict === 'yes'}
+                                          disabled={isSubmittingVote}
+                                          onClick={() => {
+                                            void hapticSelection();
+                                            void submitViewerValidationVote({
+                                              witness: w,
+                                              wordIdx: verifyTarget.wordIdx,
+                                              origWord: verifyTarget.origWord,
+                                              ancientWord: verifyTarget.ancientWord,
+                                              translit: verifyTarget.translit,
+                                              gloss: verifyTarget.gloss,
+                                              englishPhrase: verifyTarget.englishPhrase,
+                                              baseBoxPct: verifyTarget.basePct,
+                                              verdict: 'yes',
+                                            });
+                                          }}
+                                        >
+                                          <span aria-hidden="true">👍</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          className={`rps-val-thumb is-down ${
+                                            verifyEffective.userVerdict === 'down'
+                                              ? 'is-active'
+                                              : ''
+                                          }`}
+                                          data-testid={
+                                            isActiveSlide
+                                              ? 'rps-thumbs-down-btn'
+                                              : `rps-thumbs-down-btn-${sIdx}`
+                                          }
+                                          aria-label="Flag box as inaccurate"
+                                          aria-pressed={verifyEffective.userVerdict === 'down'}
+                                          disabled={isSubmittingVote}
+                                          onClick={() => {
+                                            void hapticSelection();
+                                            void submitViewerValidationVote({
+                                              witness: w,
+                                              wordIdx: verifyTarget.wordIdx,
+                                              origWord: verifyTarget.origWord,
+                                              ancientWord: verifyTarget.ancientWord,
+                                              translit: verifyTarget.translit,
+                                              gloss: verifyTarget.gloss,
+                                              englishPhrase: verifyTarget.englishPhrase,
+                                              baseBoxPct: verifyTarget.basePct,
+                                              verdict: 'down',
+                                            });
+                                          }}
+                                        >
+                                          <span aria-hidden="true">👎</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          className={`rps-val-pill is-suggest-fix ${
+                                            verifyEffective.userVerdict === 'fix' ? 'is-active' : ''
+                                          } ${
+                                            verifyEffective.userVerdict === 'down' ||
+                                            verifyEffective.visualState === 'flagged'
+                                              ? 'is-highlighted'
+                                              : ''
+                                          }`}
+                                          data-testid={
+                                            isActiveSlide
+                                              ? 'rps-suggest-fix-btn'
+                                              : `rps-suggest-fix-btn-${sIdx}`
+                                          }
+                                          disabled={isSubmittingVote}
+                                          onClick={() => {
+                                            void hapticSelection();
+                                            setEditingBoxState({
+                                              slideKey: slide.key,
+                                              wordKey: verifyWordKey,
+                                              boxPct: clampViewerBoxPct(verifyEffective.box),
+                                              saving: false,
+                                            });
+                                          }}
+                                        >
+                                          <span>✎ Suggest Fix</span>
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {(verifyEffective.userVerdict === 'down' ||
+                                      verifyEffective.visualState === 'flagged') && (
                                       <button
                                         type="button"
-                                        className="rps-verify-pill is-fix"
-                                        data-testid="rps-verify-fix-btn"
-                                        disabled={isSubmittingVote}
+                                        className="rps-val-flag-prompt"
+                                        data-testid={
+                                          isActiveSlide ? 'rps-flag-prompt' : undefined
+                                        }
                                         onClick={() => {
                                           void hapticSelection();
                                           setEditingBoxState({
@@ -3564,8 +3814,53 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                           });
                                         }}
                                       >
-                                        ✎ Fix box (+25 XP)
+                                        <span>
+                                          Box flagged — drag to suggest the right spot?
+                                        </span>
                                       </button>
+                                    )}
+
+                                    <div
+                                      className="rps-val-legend"
+                                      data-testid={
+                                        isActiveSlide ? 'rps-validation-legend' : undefined
+                                      }
+                                      aria-label="Box color key: Green Confirmed, Purple Yours, Yellow AI, Dotted Flagged"
+                                    >
+                                      <span className="rps-val-legend-item">
+                                        <span
+                                          className="rps-val-dot is-confirmed"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Confirmed</span>
+                                      </span>
+                                      <span className="rps-val-legend-sep" aria-hidden="true">
+                                        ·
+                                      </span>
+                                      <span className="rps-val-legend-item">
+                                        <span
+                                          className="rps-val-dot is-user-validated"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Yours</span>
+                                      </span>
+                                      <span className="rps-val-legend-sep" aria-hidden="true">
+                                        ·
+                                      </span>
+                                      <span className="rps-val-legend-item">
+                                        <span className="rps-val-dot is-ai" aria-hidden="true" />
+                                        <span>AI</span>
+                                      </span>
+                                      <span className="rps-val-legend-sep" aria-hidden="true">
+                                        ·
+                                      </span>
+                                      <span className="rps-val-legend-item">
+                                        <span
+                                          className="rps-val-dot is-flagged"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Flagged</span>
+                                      </span>
                                     </div>
                                   </>
                                 )}
