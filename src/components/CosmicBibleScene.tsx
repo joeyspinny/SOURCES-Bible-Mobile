@@ -21,6 +21,8 @@ import '../styles/cosmicScene.css';
 export interface DailyGamesCardSummary {
   scrollSeekCompleted: boolean;
   scrollSeekScore: number | null;
+  expeditionCompleted?: boolean;
+  expeditionScore?: number | null;
   rootBranchStreak: number;
   rootBranchDoneToday: boolean;
   playtestCompletedCount?: number;
@@ -5593,14 +5595,14 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
           <footer className="cosmic-stage0-footer">
             {onOpenDailyGame && (
-              <section className="daily-games-home-section" aria-label="Daily Scroll Lab">
+              <section className="daily-games-home-section" aria-label="Scroll Seek Alexandria Expedition">
                 <button
                   type="button"
                   className="daily-run-home-card"
                   data-testid="home-card-daily-run"
                   onClick={() => {
                     void hapticSelection();
-                    onOpenDailyGame('scroll-seek');
+                    onOpenDailyGame('expedition');
                   }}
                 >
                   <span className="daily-run-home-emblem" aria-hidden="true">
@@ -5623,23 +5625,25 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                   </span>
 
                   <span className="daily-run-home-main">
-                    <span className="daily-run-home-title">Daily Scroll Lab · 3 Modes</span>
+                    <span className="daily-run-home-title">Scroll Seek · Alexandria Expedition</span>
                     <span className="daily-run-home-word-pill">
-                      Seek · Journey · Witness
+                      5 Ancient Scrolls · Map &amp; Guide
                     </span>
                   </span>
 
                   <span className="daily-run-home-badges">
                     <span className="daily-game-home-pill is-try-vote">
-                      {dailyGamesSummary?.votedChoice ? 'Voted ✓' : 'Try & Vote'}
+                      New
                     </span>
                     <span
                       className={`daily-game-home-pill${
-                        (dailyGamesSummary?.playtestCompletedCount ?? 0) >= 3 ? ' is-done' : ''
+                        dailyGamesSummary?.expeditionCompleted ? ' is-done' : ''
                       }`}
                       data-testid="home-card-tried-badge"
                     >
-                      {dailyGamesSummary?.playtestCompletedCount ?? 0} / 3 tried
+                      {dailyGamesSummary?.expeditionCompleted
+                        ? `${dailyGamesSummary.expeditionScore ?? 0} / 1,000 ✓`
+                        : 'Play Now'}
                     </span>
                   </span>
                 </button>

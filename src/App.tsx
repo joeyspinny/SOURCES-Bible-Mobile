@@ -30,6 +30,10 @@ import { TopNavBar } from './components/TopNavBar';
 import { WordSearchSheet } from './components/WordSearchSheet';
 import { RootBranchGame, type RootBranchStreakInfo } from './components/RootBranchGame';
 import { DailyPlaytestHub } from './components/DailyPlaytestHub';
+import {
+  ScrollSeekExpedition,
+  type ExpeditionCompletePayload,
+} from './components/ScrollSeekExpedition';
 import { INTRO_JOURNEY_STEPS } from './data/introJourney';
 import {
   INTERMEDIARY_SOURCES_BY_ID,
@@ -46,6 +50,7 @@ import {
   getDailyGamesSummary,
   getTodayDateStr,
   parseChallengeFromUrl,
+  saveExpeditionResult,
   saveRootBranchDailyResult,
 } from './utils/dailyGamesApi';
 
@@ -259,6 +264,7 @@ export function App() {
   const [dailyBundleError, setDailyBundleError] = useState<string | null>(null);
   const [dailySummaryRevision, setDailySummaryRevision] = useState<number>(0);
   const [dailyFlight, setDailyFlight] = useState<DailyFlightSpec | null>(null);
+  const [feedbackOpenNonce, setFeedbackOpenNonce] = useState<number>(0);
 
   // Fetch daily puzzle bundle for active day (eagerly on mount & when day changes)
   useEffect(() => {
@@ -1046,6 +1052,8 @@ export function App() {
     return {
       scrollSeekCompleted: s.scrollSeek.completed,
       scrollSeekScore: s.scrollSeek.score,
+      expeditionCompleted: s.expedition.completed,
+      expeditionScore: s.expedition.score,
       rootBranchStreak: s.rootAndBranch.streak,
       rootBranchDoneToday: s.rootAndBranch.completedToday,
       playtestCompletedCount: s.playtestCompletedCount,
@@ -1080,11 +1088,13 @@ export function App() {
         const params = new URLSearchParams(window.location.search);
         if (
           params.has('game') ||
+          params.has('expedition') ||
           params.has('run') ||
           params.has('challengeScore') ||
           params.has('challengeStreak')
         ) {
           params.delete('game');
+          params.delete('expedition');
           params.delete('run');
           params.delete('challengeScore');
           params.delete('challengeStreak');
@@ -1096,6 +1106,15 @@ export function App() {
         // Ignore history errors
       }
     }
+  }, []);
+
+  const handleExpeditionComplete = useCallback((payload: ExpeditionCompletePayload) => {
+    saveExpeditionResult(payload.score, payload.rank, payload.pioneerXp);
+    setDailySummaryRevision((v) => v + 1);
+  }, []);
+
+  const handleOpenFeedbackFromExpedition = useCallback(() => {
+    setFeedbackOpenNonce((n) => n + 1);
   }, []);
 
   const handleStartDailyFlight = useCallback((spec: Omit<DailyFlightSpec, 'active'>) => {
@@ -1232,6 +1251,14 @@ export function App() {
         />
       )}
 
+      {activeDailyGame === 'expedition' && (
+        <ScrollSeekExpedition
+          onClose={handleCloseDailyGame}
+          onComplete={handleExpeditionComplete}
+          onOpenFeedback={handleOpenFeedbackFromExpedition}
+        />
+      )}
+
       {activeDailyGame === 'root-and-branch' && (
         <RootBranchGame
           bundle={dailyBundle}
@@ -1361,7 +1388,12 @@ export function App() {
       <FeedbackComposer
         app="mobile"
         captureRootSelector=".mobile-app-shell"
-        triggerPosition={feedbackPositionHint}
+        openRequestNonce={feedbackOpenNonce}
+        triggerPosition={
+          activeDailyGame === 'expedition' && !wordSearchQuery
+            ? 'expedition'
+            : feedbackPositionHint
+        }
         context={{
           stage,
           screen: activeTelemetryScreen,

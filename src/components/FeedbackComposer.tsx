@@ -38,6 +38,7 @@ export interface FeedbackComposerProps {
   context: FeedbackContextInfo;
   captureRootSelector?: string;
   triggerPosition?: string;
+  openRequestNonce?: number;
 }
 
 interface CapturedScreenshot {
@@ -1239,6 +1240,7 @@ export function FeedbackComposer({
   context,
   captureRootSelector,
   triggerPosition,
+  openRequestNonce,
 }: FeedbackComposerProps) {
   const [isCapturing, setIsCapturing] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -1430,6 +1432,14 @@ export function FeedbackComposer({
     stopRecordingInternal();
     setIsOpen(false);
   }, [stopRecordingInternal]);
+
+  const lastOpenNonceRef = useRef<number>(openRequestNonce ?? 0);
+  useEffect(() => {
+    if (typeof openRequestNonce === 'number' && openRequestNonce > lastOpenNonceRef.current) {
+      lastOpenNonceRef.current = openRequestNonce;
+      void handleOpenComposer();
+    }
+  }, [openRequestNonce, handleOpenComposer]);
 
   useEffect(() => {
     if (!isOpen) return;

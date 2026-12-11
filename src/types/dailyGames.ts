@@ -338,6 +338,7 @@ export interface DailyPuzzleManifest {
 export type PlaytestModeId = 'scroll-seek' | 'daily-run' | 'witness';
 
 export type DailyGameId =
+  | 'expedition'
   | 'daily-run'
   | 'scroll-seek'
   | 'witness'

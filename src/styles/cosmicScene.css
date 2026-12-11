@@ -211,8 +211,8 @@
   max-height: 70px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: 9px;
+  padding: 9px 11px;
   border-radius: 15px;
   border: 1px solid rgba(246, 200, 95, 0.34);
   background: linear-gradient(
@@ -273,7 +273,7 @@
 
 .daily-run-home-title {
   font-family: var(--font-serif);
-  font-size: 14.5px;
+  font-size: clamp(12.5px, 3.45cqw, 14.5px);
   font-weight: 600;
   line-height: 1.15;
   color: #f8f1e4;

@@ -58,11 +58,20 @@ export interface UnifiedDailyRunSummary {
   todayTitle: string;
 }
 
+export interface ExpeditionDailySummary {
+  completed: boolean;
+  score: number | null;
+  bestScore: number | null;
+  rank: string | null;
+  pioneerXp: number | null;
+}
+
 export interface DailyGamesSummary {
   day: string;
   scrollSeek: ScrollSeekDailySummary;
   rootAndBranch: RootBranchDailySummary;
   dailyRun: UnifiedDailyRunSummary;
+  expedition: ExpeditionDailySummary;
   playtestCompletedCount: number;
   playtestModes: PlaytestProgress['modes'];
   votedChoice: GameVoteChoice | null;
@@ -99,6 +108,14 @@ interface StoredDailyState {
       updatedAt: string;
     }
   >;
+  expedition?: {
+    completed: boolean;
+    latestScore: number;
+    bestScore: number;
+    rank: string;
+    pioneerXp: number;
+    updatedAt: string;
+  };
   unifiedRunStreak?: number;
   rootBranchStreak: number;
   rootBranchCompletedDays: number;
@@ -417,17 +434,23 @@ export function parseChallengeFromUrl(search?: string): ChallengeContext | null 
     const clean = rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch;
     const params = new URLSearchParams(clean);
     const gameParam = params.get('game');
-    if (
-      gameParam !== 'daily-run' &&
-      gameParam !== 'scroll-seek' &&
-      gameParam !== 'witness' &&
-      gameParam !== 'vote' &&
-      gameParam !== 'root-and-branch'
-    ) {
+    const expeditionFlag = params.get('expedition') === '1';
+    const resolvedGame: DailyGameId | null =
+      gameParam === 'expedition' ||
+      gameParam === 'daily-run' ||
+      gameParam === 'scroll-seek' ||
+      gameParam === 'witness' ||
+      gameParam === 'vote' ||
+      gameParam === 'root-and-branch'
+        ? gameParam
+        : expeditionFlag
+          ? 'expedition'
+          : null;
+    if (!resolvedGame) {
       return null;
     }
 
-    const game: DailyGameId = gameParam;
+    const game: DailyGameId = resolvedGame;
     const dayParam = params.get('day') || params.get('date');
     const day = isValidDateStr(dayParam) ? dayParam.trim() : getTodayDateStr();
 
@@ -512,6 +535,7 @@ function readDailyState(): StoredDailyState {
       scrollSeekByDay: parsed.scrollSeekByDay ?? {},
       rootBranchByDay: parsed.rootBranchByDay ?? {},
       unifiedRunByDay: parsed.unifiedRunByDay ?? {},
+      expedition: parsed.expedition,
       unifiedRunStreak: typeof parsed.unifiedRunStreak === 'number' ? parsed.unifiedRunStreak : 0,
       rootBranchStreak: typeof parsed.rootBranchStreak === 'number' ? parsed.rootBranchStreak : 0,
       rootBranchCompletedDays:
@@ -542,6 +566,7 @@ export function getDailyGamesSummary(day?: string): DailyGamesSummary {
   const ss = state.scrollSeekByDay[targetDay];
   const rb = state.rootBranchByDay[targetDay];
   const ur = state.unifiedRunByDay?.[targetDay];
+  const exp = state.expedition;
   const firstRun = FALLBACK_UNIFIED_RUNS[0];
 
   const completedDaysCount = Math.max(
@@ -582,10 +607,37 @@ export function getDailyGamesSummary(day?: string): DailyGamesSummary {
       todayPhonetic: firstRun?.phonetic ?? 'na-SĀ',
       todayTitle: firstRun?.title ?? 'The Weight Lifter',
     },
+    expedition: {
+      completed: Boolean(exp?.completed),
+      score: typeof exp?.latestScore === 'number' ? exp.latestScore : null,
+      bestScore: typeof exp?.bestScore === 'number' ? exp.bestScore : null,
+      rank: typeof exp?.rank === 'string' ? exp.rank : null,
+      pioneerXp: typeof exp?.pioneerXp === 'number' ? exp.pioneerXp : null,
+    },
     playtestCompletedCount: playtest.completedCount,
     playtestModes: playtest.modes,
     votedChoice: playtest.votedChoice,
   };
+}
+
+export function saveExpeditionResult(
+  score: number,
+  rank: string,
+  pioneerXp: number,
+): DailyGamesSummary {
+  const state = readDailyState();
+  const prevBest = state.expedition?.bestScore ?? 0;
+  const cleanScore = Math.max(0, Math.round(score));
+  state.expedition = {
+    completed: true,
+    latestScore: cleanScore,
+    bestScore: Math.max(prevBest, cleanScore),
+    rank: rank || 'Apprentice Scribe',
+    pioneerXp: Math.max(0, Math.round(pioneerXp)),
+    updatedAt: new Date().toISOString(),
+  };
+  writeDailyState(state);
+  return getDailyGamesSummary();
 }
 
 export function saveUnifiedDailyRunResult(

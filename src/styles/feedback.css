@@ -84,6 +84,11 @@
   pointer-events: none;
 }
 
+.fb-trigger-btn[data-pos='expedition'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Modal Backdrop & Studio Panel */
 .fb-backdrop {
   position: fixed;
