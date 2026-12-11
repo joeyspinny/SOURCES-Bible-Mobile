@@ -43,6 +43,7 @@ import {
   findBestMatchingWordIndices,
   resolveSplitWordIndices,
   useVersePixels,
+  type PixelBox,
   type PixelLookupQuery,
   type PixelWitnessEntry,
   type PixelWordEntry,
@@ -50,6 +51,7 @@ import {
 import { useLexiconEntry, normalizeStrongs } from '../hooks/useLexicon';
 import { useHistoricalVerseExamples } from '../hooks/useHistoricalTranslations';
 import { hapticLight, hapticSelection } from '../utils/haptics';
+import { getPlaytestVoterUid, OPS_WORKER_URL } from '../utils/dailyGamesApi';
 import {
   extractQumranCaveLabel,
   formatManuscriptCoverageForBook,
@@ -67,6 +69,61 @@ import {
 import { getCollectionForManuscript, getTraditionLabel } from '../constants/traditions';
 import '../styles/reverseStack.css';
 import '../styles/reverseProvenance.css';
+
+interface WordValidationRecord {
+  wordKey: string;
+  manuscriptId: string;
+  wordIdx: number;
+  status: string;
+  aiBoxPct: PixelBox | null;
+  validatedBoxPct: PixelBox | null;
+  effectiveBoxPct: PixelBox | null;
+}
+
+interface LocalViewerVote {
+  verdict: 'yes' | 'fix';
+  boxPct: PixelBox;
+  xpEarned: number;
+}
+
+const VIEWER_VOTES_STORAGE_KEY = 'scrollseek_viewer_voted_v1';
+const EXPEDITION_XP_STORAGE_KEY = 'scrollseek_expedition_xp';
+
+function clampViewerBoxPct(box: PixelBox): PixelBox {
+  const w = Math.max(0.8, Math.min(96, Number(box.w) || 4));
+  const h = Math.max(0.8, Math.min(96, Number(box.h) || 2.5));
+  const x = Math.max(0, Math.min(100 - w, Number(box.x) || 0));
+  const y = Math.max(0, Math.min(100 - h, Number(box.y) || 0));
+  return {
+    x: Math.round(x * 100) / 100,
+    y: Math.round(y * 100) / 100,
+    w: Math.round(w * 100) / 100,
+    h: Math.round(h * 100) / 100,
+  };
+}
+
+function readStoredViewerVotes(): Record<string, LocalViewerVote> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(VIEWER_VOTES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, LocalViewerVote>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function incrementExpeditionXp(delta: number): void {
+  if (!delta || typeof window === 'undefined') return;
+  try {
+    const prev = Number(window.localStorage.getItem(EXPEDITION_XP_STORAGE_KEY) || '0');
+    const safePrev = Number.isFinite(prev) ? prev : 0;
+    window.localStorage.setItem(EXPEDITION_XP_STORAGE_KEY, String(safePrev + delta));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export interface ReverseProvenanceSheetProps {
   isOpen: boolean;
@@ -1101,6 +1158,29 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   } | null>(null);
   const [qumranLightboxZoomed, setQumranLightboxZoomed] = useState(false);
 
+  const [validationByKey, setValidationByKey] = useState<Record<string, WordValidationRecord>>({});
+  const [localVotedByKey, setLocalVotedByKey] = useState<Record<string, LocalViewerVote>>(() =>
+    readStoredViewerVotes(),
+  );
+  const [editingBoxState, setEditingBoxState] = useState<{
+    slideKey: string;
+    wordKey: string;
+    boxPct: PixelBox;
+    saving: boolean;
+  } | null>(null);
+  const [submittingVoteKey, setSubmittingVoteKey] = useState<string | null>(null);
+  const pixelViewportRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const boxDragRef = useRef<{
+    mode: 'move' | 'nw' | 'ne' | 'sw' | 'se';
+    startX: number;
+    startY: number;
+    startBox: PixelBox;
+    viewportW: number;
+    viewportH: number;
+    cropW: number;
+    cropH: number;
+  } | null>(null);
+
   const qumranLightboxOpenRef = useRef(false);
   qumranLightboxOpenRef.current = Boolean(qumranLightbox);
 
@@ -1117,6 +1197,29 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     [rawPixelWitnesses, isOT],
   );
 
+  // Fetch live human-validation statuses for the current verse (graceful silent fallback offline)
+  useEffect(() => {
+    if (!isOpen || !book?.id || !chapter || !verse) return;
+    const controller = new AbortController();
+    const url = `${OPS_WORKER_URL}/api/validations/word?book=${encodeURIComponent(book.id)}&chapter=${chapter}&verse=${verse}`;
+    fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; items?: WordValidationRecord[] } | null) => {
+        if (!data || !data.ok || !Array.isArray(data.items)) return;
+        const nextMap: Record<string, WordValidationRecord> = {};
+        for (const item of data.items) {
+          if (item && item.wordKey) {
+            nextMap[item.wordKey] = item;
+          }
+        }
+        setValidationByKey(nextMap);
+      })
+      .catch(() => {
+        // Silent offline fallback
+      });
+    return () => controller.abort();
+  }, [isOpen, book?.id, chapter, verse]);
+
   // Reset per-verse state when opened, verse changes, or initialSelectedWord changes
   useEffect(() => {
     if (!isOpen) {
@@ -1132,6 +1235,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       setIsPinchingOut(false);
       setPinchScale(1);
       setPinchOpacity(1);
+      setEditingBoxState(null);
       return;
     }
     setDragY(0);
@@ -1156,6 +1260,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     setExpandedLexiconDef(false);
     setQumranLightbox(null);
     setQumranLightboxZoomed(false);
+    setEditingBoxState(null);
+    setSubmittingVoteKey(null);
     programmaticScrollTargetRef.current = null;
     if (carouselRef.current) {
       carouselRef.current.scrollLeft = 0;
@@ -1177,6 +1283,10 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       setShowAllWords(false);
     }
   }, [isOpen, book.id, chapter, verse, initialSelectedWord]);
+
+  useEffect(() => {
+    setEditingBoxState(null);
+  }, [activeSlideIndex, selectedWordIdx, selectedTokenIndex]);
 
   // 2-finger pinch-in & Ctrl+wheel zoom-out back to zoomed-in scroll
   useEffect(() => {
@@ -1328,7 +1438,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     };
   }, [isOpen]);
 
-  // Escape key dismissal (closes Qumran lightbox first if open, otherwise closes sheet)
+  // Escape key dismissal (cancels box editor or Qumran lightbox first if open, otherwise closes sheet)
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1341,7 +1451,9 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         }
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (qumranLightbox) {
+        if (editingBoxState) {
+          setEditingBoxState(null);
+        } else if (qumranLightbox) {
           setQumranLightbox(null);
           setQumranLightboxZoomed(false);
         } else {
@@ -1351,7 +1463,56 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isOpen, onClose, qumranLightbox]);
+  }, [isOpen, onClose, qumranLightbox, editingBoxState]);
+
+  // Global pointer drag/resize handling for inline box editor
+  useEffect(() => {
+    if (!editingBoxState) {
+      boxDragRef.current = null;
+      return;
+    }
+
+    const onPointerMove = (e: PointerEvent) => {
+      const drag = boxDragRef.current;
+      if (!drag) return;
+      const dxPct = ((e.clientX - drag.startX) / Math.max(1, drag.viewportW)) * drag.cropW;
+      const dyPct = ((e.clientY - drag.startY) / Math.max(1, drag.viewportH)) * drag.cropH;
+      const b = drag.startBox;
+      let next: PixelBox = { ...b };
+
+      if (drag.mode === 'move') {
+        next = { x: b.x + dxPct, y: b.y + dyPct, w: b.w, h: b.h };
+      } else if (drag.mode === 'nw') {
+        const nx = Math.min(b.x + b.w - 0.8, b.x + dxPct);
+        const ny = Math.min(b.y + b.h - 0.8, b.y + dyPct);
+        next = { x: nx, y: ny, w: b.x + b.w - nx, h: b.y + b.h - ny };
+      } else if (drag.mode === 'ne') {
+        const ny = Math.min(b.y + b.h - 0.8, b.y + dyPct);
+        next = { x: b.x, y: ny, w: Math.max(0.8, b.w + dxPct), h: b.y + b.h - ny };
+      } else if (drag.mode === 'sw') {
+        const nx = Math.min(b.x + b.w - 0.8, b.x + dxPct);
+        next = { x: nx, y: b.y, w: b.x + b.w - nx, h: Math.max(0.8, b.h + dyPct) };
+      } else if (drag.mode === 'se') {
+        next = { x: b.x, y: b.y, w: Math.max(0.8, b.w + dxPct), h: Math.max(0.8, b.h + dyPct) };
+      }
+
+      const clamped = clampViewerBoxPct(next);
+      setEditingBoxState((prev) => (prev ? { ...prev, boxPct: clamped } : null));
+    };
+
+    const onPointerUp = () => {
+      boxDragRef.current = null;
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [Boolean(editingBoxState)]);
 
   const curatedProvenance = useMemo(() => {
     return (
@@ -2419,6 +2580,176 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     [book.id, chapter, verse],
   );
 
+  const getEffectiveWordBox = (
+    manuscriptId: string,
+    wordIdx: number,
+    fallbackPct: PixelBox,
+    slideKey?: string,
+  ): {
+    box: PixelBox;
+    record: WordValidationRecord | null;
+    localVote: LocalViewerVote | null;
+    isHumanVerified: boolean;
+  } => {
+    const wordKey = `${manuscriptId}:${book.id}:${chapter}:${verse}:${wordIdx}`;
+    const record = validationByKey[wordKey] ?? null;
+    const localVote = localVotedByKey[wordKey] ?? null;
+
+    if (editingBoxState && editingBoxState.wordKey === wordKey && (!slideKey || editingBoxState.slideKey === slideKey)) {
+      return {
+        box: editingBoxState.boxPct,
+        record,
+        localVote,
+        isHumanVerified: record?.status === 'validated',
+      };
+    }
+    if (localVote?.boxPct) {
+      return {
+        box: localVote.boxPct,
+        record,
+        localVote,
+        isHumanVerified: record?.status === 'validated',
+      };
+    }
+    if (record?.status === 'validated' && record.validatedBoxPct) {
+      return {
+        box: record.validatedBoxPct,
+        record,
+        localVote,
+        isHumanVerified: true,
+      };
+    }
+    return {
+      box: fallbackPct,
+      record,
+      localVote,
+      isHumanVerified: record?.status === 'validated',
+    };
+  };
+
+  const submitViewerValidationVote = async (params: {
+    witness: PixelWitnessEntry;
+    wordIdx: number;
+    origWord: string;
+    ancientWord: string;
+    translit: string;
+    gloss: string;
+    englishPhrase: string;
+    baseBoxPct: PixelBox;
+    verdict: 'yes' | 'fix';
+    proposedBoxPct?: PixelBox;
+  }) => {
+    const {
+      witness,
+      wordIdx,
+      origWord,
+      ancientWord,
+      translit,
+      gloss,
+      englishPhrase,
+      baseBoxPct,
+      verdict,
+      proposedBoxPct,
+    } = params;
+    const wordKey = `${witness.manuscriptId}:${book.id}:${chapter}:${verse}:${wordIdx}`;
+    const finalBox = clampViewerBoxPct(
+      verdict === 'fix' && proposedBoxPct ? proposedBoxPct : baseBoxPct,
+    );
+    const defaultXp = verdict === 'fix' ? 25 : 15;
+
+    setSubmittingVoteKey(wordKey);
+    if (verdict === 'fix') {
+      setEditingBoxState((prev) => (prev ? { ...prev, saving: true } : null));
+    }
+
+    let earnedXp = defaultXp;
+    try {
+      const res = await fetch(`${OPS_WORKER_URL}/api/validations/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          wordKey,
+          verdict,
+          ...(verdict === 'fix' ? { proposedBoxPct: finalBox } : {}),
+          voterUid: getPlaytestVoterUid(),
+          source: 'mobile_viewer',
+          wordMeta: {
+            wordKey,
+            manuscriptId: witness.manuscriptId,
+            manuscriptName: witness.manuscriptName,
+            siglum: witness.siglum || '',
+            dateDisplay: witness.dateDisplay || '',
+            language: witness.language || (isHebrewOrAramaic ? 'Hebrew' : 'Greek'),
+            folio: witness.folio || '',
+            imagePath: witness.imagePath,
+            imageWidth: witness.imageWidth || 1200,
+            imageHeight: witness.imageHeight || 800,
+            bookId: book.id,
+            bookName: book.name,
+            chapter,
+            verse,
+            wordIdx,
+            origWord: origWord || verseRef,
+            ancientWord: ancientWord || origWord || '',
+            translit: translit || '',
+            gloss: gloss || '',
+            fullVerseEn: primaryEnglishDisplay || '',
+            englishPhrase: englishPhrase || '',
+            precisionSource: witness.precision || 'ai',
+            aiBoxPct: baseBoxPct,
+          },
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          status?: string;
+          xpEarned?: number;
+          validatedBoxPct?: PixelBox | null;
+        };
+        if (data?.ok) {
+          if (typeof data.xpEarned === 'number' && data.xpEarned > 0) {
+            earnedXp = data.xpEarned;
+          }
+          setValidationByKey((prev) => ({
+            ...prev,
+            [wordKey]: {
+              wordKey,
+              manuscriptId: witness.manuscriptId,
+              wordIdx,
+              status: data.status || prev[wordKey]?.status || 'pending_consensus',
+              aiBoxPct: prev[wordKey]?.aiBoxPct || baseBoxPct,
+              validatedBoxPct: data.validatedBoxPct ?? prev[wordKey]?.validatedBoxPct ?? null,
+              effectiveBoxPct: data.validatedBoxPct ?? finalBox,
+            },
+          }));
+        }
+      }
+    } catch {
+      // Silent offline fallback: still record local XP and vote state
+    }
+
+    incrementExpeditionXp(earnedXp);
+    setLocalVotedByKey((prev) => {
+      const next: Record<string, LocalViewerVote> = {
+        ...prev,
+        [wordKey]: {
+          verdict,
+          boxPct: finalBox,
+          xpEarned: earnedXp,
+        },
+      };
+      try {
+        window.localStorage.setItem(VIEWER_VOTES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+    setEditingBoxState(null);
+    setSubmittingVoteKey(null);
+  };
+
   if (!isOpen) return null;
 
   const searchDisplayWord =
@@ -2749,8 +3080,23 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                           useCuratedRegionsForKeyWords,
                           clickedCropWord,
                         );
+                        // Use persisted/validated boxes (not in-flight drag box) so viewport stays steady while dragging
+                        const cropWitness: PixelWitnessEntry = {
+                          ...w,
+                          words: w.words.map((wd) => {
+                            const wKey = `${w.manuscriptId}:${book.id}:${chapter}:${verse}:${wd.idx}`;
+                            const rec = validationByKey[wKey];
+                            const lv = localVotedByKey[wKey];
+                            const steadyPct =
+                              lv?.boxPct ??
+                              (rec?.status === 'validated' && rec.validatedBoxPct
+                                ? rec.validatedBoxPct
+                                : wd.pct);
+                            return steadyPct === wd.pct ? wd : { ...wd, pct: steadyPct };
+                          }),
+                        };
                         const slideCrop = computePixelCropViewport(
-                          w,
+                          cropWitness,
                           slideMatchedIndices,
                           slideViewMode,
                           imgAspectMap[w.imagePath],
@@ -2760,6 +3106,90 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                             ? w.words[slideMatchedIndices[0]] ?? null
                             : null;
                         const cleanCredit = stripDatesFromText(w.imageCredit);
+
+                        const verifyTarget = slidePrimaryWord
+                          ? {
+                              wordIdx: slidePrimaryWord.idx,
+                              basePct: slidePrimaryWord.pct,
+                              origWord: slidePrimaryWord.orig,
+                              ancientWord:
+                                slidePrimaryWord.fullAncient || slidePrimaryWord.ancient || '',
+                              translit: slidePrimaryWord.translit || '',
+                              gloss: slidePrimaryWord.gloss || '',
+                              englishPhrase: slidePrimaryWord.englishPhraseMatch || '',
+                            }
+                          : w.words.length > 0
+                            ? {
+                                wordIdx: w.words[0].idx,
+                                basePct: w.words[0].pct,
+                                origWord: w.words[0].orig,
+                                ancientWord: w.words[0].fullAncient || w.words[0].ancient || '',
+                                translit: w.words[0].translit || '',
+                                gloss: w.words[0].gloss || '',
+                                englishPhrase: w.words[0].englishPhraseMatch || '',
+                              }
+                            : w.verseBoxPct
+                              ? {
+                                  wordIdx: 0,
+                                  basePct: w.verseBoxPct,
+                                  origWord: ancientScriptDisplay || verseRef,
+                                  ancientWord: ancientScriptDisplay || '',
+                                  translit: '',
+                                  gloss: primaryEnglishDisplay || verseRef,
+                                  englishPhrase: '',
+                                }
+                              : null;
+
+                        const verifyWordKey = verifyTarget
+                          ? `${w.manuscriptId}:${book.id}:${chapter}:${verse}:${verifyTarget.wordIdx}`
+                          : null;
+                        const verifyEffective =
+                          verifyTarget && verifyWordKey
+                            ? getEffectiveWordBox(
+                                w.manuscriptId,
+                                verifyTarget.wordIdx,
+                                verifyTarget.basePct,
+                                slide.key,
+                              )
+                            : null;
+                        const isEditingThisSlide = Boolean(
+                          editingBoxState &&
+                            verifyWordKey &&
+                            editingBoxState.slideKey === slide.key &&
+                            editingBoxState.wordKey === verifyWordKey,
+                        );
+                        const isSlideVerified = Boolean(verifyEffective?.isHumanVerified);
+                        const localVoteForSlide = verifyEffective?.localVote ?? null;
+                        const isSubmittingVote = Boolean(
+                          verifyWordKey && submittingVoteKey === verifyWordKey,
+                        );
+
+                        const startEditDrag = (
+                          e: React.PointerEvent<HTMLElement>,
+                          mode: 'move' | 'nw' | 'ne' | 'sw' | 'se',
+                        ) => {
+                          if (!editingBoxState) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const vpEl = pixelViewportRefs.current[slide.key];
+                          const rect = vpEl?.getBoundingClientRect();
+                          if (!rect || !rect.width || !rect.height) return;
+                          boxDragRef.current = {
+                            mode,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            startBox: { ...editingBoxState.boxPct },
+                            viewportW: rect.width,
+                            viewportH: rect.height,
+                            cropW: slideCrop.cropW,
+                            cropH: slideCrop.cropH,
+                          };
+                          try {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          } catch {
+                            // ignore
+                          }
+                        };
 
                         return (
                           <article
@@ -2781,6 +3211,9 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                             </div>
 
                             <div
+                              ref={(el) => {
+                                pixelViewportRefs.current[slide.key] = el;
+                              }}
                               className="rps-pixel-viewport"
                               data-testid={
                                 isActiveSlide ? 'rps-pixel-viewport' : `rps-pixel-viewport-${sIdx}`
@@ -2788,7 +3221,9 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                               data-view-mode={slideViewMode}
                               data-manuscript-id={w.manuscriptId}
                               style={{ aspectRatio: String(slideCrop.viewportAspect) }}
-                              onClick={toggleSlideViewMode}
+                              onClick={() => {
+                                if (!isEditingThisSlide) toggleSlideViewMode();
+                              }}
                             >
                               <div
                                 className="rps-pixel-stage"
@@ -2823,23 +3258,33 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                 <div className="rps-pixel-overlay">
                                   {w.words.map((wd, wIdx) => {
                                     const isMatched = slideMatchedIndices.includes(wIdx);
+                                    const eff = getEffectiveWordBox(
+                                      w.manuscriptId,
+                                      wd.idx,
+                                      wd.pct,
+                                      slide.key,
+                                    );
                                     const boxStyle: React.CSSProperties = {
-                                      left: `${wd.pct.x}%`,
-                                      top: `${wd.pct.y}%`,
-                                      width: `${wd.pct.w}%`,
-                                      height: `${wd.pct.h}%`,
+                                      left: `${eff.box.x}%`,
+                                      top: `${eff.box.y}%`,
+                                      width: `${eff.box.w}%`,
+                                      height: `${eff.box.h}%`,
                                     };
                                     return (
                                       <button
                                         key={`${wd.idx}-${wIdx}-${wd.line ?? 0}`}
                                         type="button"
-                                        className={`rps-pixel-word-box ${isMatched ? 'is-matched' : ''}`}
+                                        className={`rps-pixel-word-box ${isMatched ? 'is-matched' : ''} ${
+                                          eff.isHumanVerified ? 'is-human-verified' : ''
+                                        }`}
                                         style={boxStyle}
                                         data-word-idx={wIdx}
                                         data-matched={isMatched ? 'true' : 'false'}
                                         data-ancient={wd.ancient}
+                                        data-human-verified={eff.isHumanVerified ? 'true' : 'false'}
                                         onClick={(e) => {
                                           e.stopPropagation();
+                                          if (isEditingThisSlide) return;
                                           if (!isActiveSlide) scrollToSlide(sIdx);
                                           handleSelectCropWord(w, wIdx);
                                         }}
@@ -2851,6 +3296,67 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                     );
                                   })}
                                 </div>
+
+                                {isEditingThisSlide && editingBoxState && (
+                                  <div
+                                    className="rps-verify-edit-overlay"
+                                    data-testid="rps-verify-edit-overlay"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (boxDragRef.current) return;
+                                      const vpEl = pixelViewportRefs.current[slide.key];
+                                      const rect = vpEl?.getBoundingClientRect();
+                                      if (!rect || !rect.width || !rect.height) return;
+                                      const rx = (e.clientX - rect.left) / rect.width;
+                                      const ry = (e.clientY - rect.top) / rect.height;
+                                      const fullX = slideCrop.cropX + rx * slideCrop.cropW;
+                                      const fullY = slideCrop.cropY + ry * slideCrop.cropH;
+                                      setEditingBoxState((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              boxPct: clampViewerBoxPct({
+                                                x: fullX - prev.boxPct.w / 2,
+                                                y: fullY - prev.boxPct.h / 2,
+                                                w: prev.boxPct.w,
+                                                h: prev.boxPct.h,
+                                              }),
+                                            }
+                                          : null,
+                                      );
+                                    }}
+                                  >
+                                    <div
+                                      className="rps-verify-edit-box"
+                                      data-testid="rps-verify-edit-box"
+                                      style={{
+                                        left: `${editingBoxState.boxPct.x}%`,
+                                        top: `${editingBoxState.boxPct.y}%`,
+                                        width: `${editingBoxState.boxPct.w}%`,
+                                        height: `${editingBoxState.boxPct.h}%`,
+                                      }}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onPointerDown={(e) => startEditDrag(e, 'move')}
+                                    >
+                                      <div
+                                        className="rps-verify-corner is-nw"
+                                        onPointerDown={(e) => startEditDrag(e, 'nw')}
+                                      />
+                                      <div
+                                        className="rps-verify-corner is-ne"
+                                        onPointerDown={(e) => startEditDrag(e, 'ne')}
+                                      />
+                                      <div
+                                        className="rps-verify-corner is-sw"
+                                        onPointerDown={(e) => startEditDrag(e, 'sw')}
+                                      />
+                                      <div
+                                        className="rps-verify-corner is-se"
+                                        onPointerDown={(e) => startEditDrag(e, 'se')}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
                               </div>
 
                               <button
@@ -2881,6 +3387,129 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                 )}
                               </button>
                             </div>
+
+                            {verifyTarget && verifyWordKey && verifyEffective && (
+                              <div
+                                className={`rps-verify-bar ${
+                                  isSlideVerified || localVoteForSlide ? 'is-verified' : ''
+                                }`}
+                                data-testid={
+                                  isActiveSlide ? 'rps-verify-bar' : `rps-verify-bar-${sIdx}`
+                                }
+                              >
+                                {isEditingThisSlide && editingBoxState ? (
+                                  <>
+                                    <span className="rps-verify-badge">
+                                      <span>✎ Drag box or tap word</span>
+                                    </span>
+                                    <div className="rps-verify-actions">
+                                      <button
+                                        type="button"
+                                        className="rps-verify-pill is-save"
+                                        data-testid="rps-verify-save-fix-btn"
+                                        disabled={editingBoxState.saving}
+                                        onClick={() => {
+                                          void hapticSelection();
+                                          void submitViewerValidationVote({
+                                            witness: w,
+                                            wordIdx: verifyTarget.wordIdx,
+                                            origWord: verifyTarget.origWord,
+                                            ancientWord: verifyTarget.ancientWord,
+                                            translit: verifyTarget.translit,
+                                            gloss: verifyTarget.gloss,
+                                            englishPhrase: verifyTarget.englishPhrase,
+                                            baseBoxPct: verifyTarget.basePct,
+                                            verdict: 'fix',
+                                            proposedBoxPct: editingBoxState.boxPct,
+                                          });
+                                        }}
+                                      >
+                                        {editingBoxState.saving ? 'Saving…' : 'Save Fix (+25 XP)'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="rps-verify-pill is-cancel"
+                                        data-testid="rps-verify-cancel-fix-btn"
+                                        disabled={editingBoxState.saving}
+                                        onClick={() => {
+                                          void hapticLight();
+                                          setEditingBoxState(null);
+                                        }}
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  </>
+                                ) : localVoteForSlide ? (
+                                  <span
+                                    className="rps-verify-badge is-verified"
+                                    data-testid="rps-verify-checked-badge"
+                                  >
+                                    {localVoteForSlide.verdict === 'fix'
+                                      ? `✓ Fix saved (+${localVoteForSlide.xpEarned} XP)`
+                                      : `✓ Checked by you (+${localVoteForSlide.xpEarned} XP)`}
+                                  </span>
+                                ) : isSlideVerified ? (
+                                  <span
+                                    className="rps-verify-badge is-verified"
+                                    data-testid="rps-verify-human-badge"
+                                  >
+                                    ✓ Human Verified
+                                  </span>
+                                ) : (
+                                  <>
+                                    <span
+                                      className="rps-verify-badge"
+                                      data-testid="rps-verify-ai-badge"
+                                    >
+                                      <span className="rps-verify-dot" aria-hidden="true" />
+                                      <span>AI Box · Help verify</span>
+                                    </span>
+                                    <div className="rps-verify-actions">
+                                      <button
+                                        type="button"
+                                        className="rps-verify-pill is-yes"
+                                        data-testid="rps-verify-yes-btn"
+                                        disabled={isSubmittingVote}
+                                        onClick={() => {
+                                          void hapticSelection();
+                                          void submitViewerValidationVote({
+                                            witness: w,
+                                            wordIdx: verifyTarget.wordIdx,
+                                            origWord: verifyTarget.origWord,
+                                            ancientWord: verifyTarget.ancientWord,
+                                            translit: verifyTarget.translit,
+                                            gloss: verifyTarget.gloss,
+                                            englishPhrase: verifyTarget.englishPhrase,
+                                            baseBoxPct: verifyTarget.basePct,
+                                            verdict: 'yes',
+                                          });
+                                        }}
+                                      >
+                                        ✓ Looks right (+15 XP)
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="rps-verify-pill is-fix"
+                                        data-testid="rps-verify-fix-btn"
+                                        disabled={isSubmittingVote}
+                                        onClick={() => {
+                                          void hapticSelection();
+                                          setEditingBoxState({
+                                            slideKey: slide.key,
+                                            wordKey: verifyWordKey,
+                                            boxPct: clampViewerBoxPct(verifyEffective.box),
+                                            saving: false,
+                                          });
+                                        }}
+                                      >
+                                        ✎ Fix box (+25 XP)
+                                      </button>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            )}
 
                             {slidePrimaryWord ? (
                               <div

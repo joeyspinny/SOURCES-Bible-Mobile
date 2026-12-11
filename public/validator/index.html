@@ -1,0 +1,1978 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Scroll Seek · Super-User Batch Validator</title>
+  <style>
+    :root {
+      --bg-deep: #0b0907;
+      --bg-panel: #14100c;
+      --bg-elevated: #1c1611;
+      --bg-glass: rgba(20, 16, 12, 0.92);
+      --border-subtle: rgba(244, 232, 208, 0.11);
+      --border-gold: rgba(242, 196, 100, 0.36);
+      --text-primary: #f5ecdc;
+      --text-muted: rgba(245, 236, 220, 0.66);
+      --text-dim: rgba(245, 236, 220, 0.44);
+      --gold: #f2c464;
+      --gold-bright: #ffe39b;
+      --amber: #f59e0b;
+      --emerald: #34d399;
+      --emerald-bg: rgba(52, 211, 153, 0.14);
+      --cyan: #38bdf8;
+      --danger: #f87171;
+      --danger-bg: rgba(248, 113, 113, 0.14);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --font-serif: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-hebrew: "SBL Hebrew", "Ezra SIL", "Frank Ruhl Libre", "Times New Roman", serif;
+      --font-greek: "Gentium Plus", "SBL Greek", Georgia, "Times New Roman", serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      background: radial-gradient(circle at 18% 0%, #1d150e 0%, var(--bg-deep) 58%);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    .app-shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 100dvh;
+    }
+
+    /* Top Header & Pool Health Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-seal {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(242, 196, 100, 0.24), rgba(217, 119, 6, 0.14));
+      border: 1px solid var(--border-gold);
+      display: grid;
+      place-items: center;
+      color: var(--gold);
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .health-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .stat-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .stat-pill.is-validated {
+      border-color: rgba(52, 211, 153, 0.36);
+      background: rgba(52, 211, 153, 0.08);
+      color: #a7f3d0;
+    }
+    .stat-pill.is-validated .dot { background: var(--emerald); }
+
+    .stat-pill.is-unvalidated {
+      border-color: rgba(245, 158, 11, 0.34);
+      background: rgba(245, 158, 11, 0.08);
+      color: #fde68a;
+    }
+    .stat-pill.is-unvalidated .dot { background: var(--amber); }
+
+    .stat-pill.is-flagged {
+      border-color: rgba(56, 189, 248, 0.34);
+      background: rgba(56, 189, 248, 0.08);
+      color: #bae6fd;
+    }
+    .stat-pill.is-flagged .dot { background: var(--cyan); }
+
+    .stat-pill.is-rejected {
+      border-color: rgba(248, 113, 113, 0.3);
+      background: rgba(248, 113, 113, 0.07);
+      color: #fecaca;
+    }
+    .stat-pill.is-rejected .dot { background: var(--danger); }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      position: relative;
+    }
+
+    .superuser-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      background: rgba(52, 211, 153, 0.1);
+      color: #a7f3d0;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .superuser-pill.is-off {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.1);
+      color: #fde68a;
+    }
+
+    .superuser-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      z-index: 60;
+      width: 280px;
+      padding: 12px;
+      border-radius: 12px;
+      background: #1a140f;
+      border: 1px solid var(--border-gold);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .superuser-popover.open {
+      display: flex;
+    }
+
+    .superuser-popover label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--gold);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .superuser-popover input {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: #0d0a07;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .superuser-popover-row {
+      display: flex;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+
+    .btn-compact {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-gold);
+      background: rgba(242, 196, 100, 0.12);
+      color: var(--gold-bright);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .btn-compact:hover {
+      background: rgba(242, 196, 100, 0.22);
+      border-color: var(--gold);
+    }
+
+    .btn-compact.is-muted {
+      border-color: var(--border-subtle);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-muted);
+    }
+
+    .btn-compact.is-muted:hover {
+      color: var(--text-primary);
+      border-color: rgba(245, 236, 220, 0.28);
+    }
+
+    /* Filter Toolbar */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .filter-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .filter-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    .filter-select,
+    .filter-input {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: #0d0a07;
+      color: var(--text-primary);
+      font-size: 12.5px;
+      outline: none;
+      max-width: 100%;
+      min-width: 0;
+    }
+
+    .filter-select {
+      text-overflow: ellipsis;
+    }
+
+    .filter-select:focus,
+    .filter-input:focus {
+      border-color: var(--gold);
+    }
+
+    .filter-search-wrap {
+      flex: 1 1 190px;
+      min-width: 160px;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .filter-input {
+      width: 100%;
+      padding-right: 28px;
+    }
+
+    .search-clear-btn {
+      position: absolute;
+      right: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      padding: 2px 4px;
+      display: none;
+    }
+
+    .search-clear-btn.visible {
+      display: inline-block;
+    }
+
+    .queue-nav {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .nav-arrow-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-primary);
+      display: inline-grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .nav-arrow-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.95fr);
+      gap: 12px;
+      flex: 1;
+      min-height: 0;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .app-shell {
+        padding: 8px 10px 20px;
+      }
+      .brand-sub {
+        display: none;
+      }
+      .filter-group {
+        flex: 1 1 100%;
+      }
+      .filter-select {
+        flex: 1 1 auto;
+        width: 100%;
+      }
+    }
+
+    /* Left Visual Review Stage */
+    .stage-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .stage-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: #0d0a07;
+      border: 1px solid var(--border-subtle);
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .seg-btn.active {
+      background: rgba(242, 196, 100, 0.22);
+      color: var(--gold-bright);
+      box-shadow: inset 0 0 0 1px rgba(242, 196, 100, 0.44);
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .legend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 8px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .swatch-ai { border: 1.5px dashed var(--amber); background: rgba(245, 158, 11, 0.12); }
+    .swatch-active { border: 1.5px solid var(--emerald); background: rgba(52, 211, 153, 0.14); }
+    .swatch-community { border: 1.5px dashed var(--cyan); background: rgba(56, 189, 248, 0.12); }
+
+    .stage-viewport-outer {
+      position: relative;
+      width: 100%;
+      min-height: 280px;
+      max-height: 64dvh;
+      border-radius: 12px;
+      background: #060504;
+      border: 1px solid rgba(242, 196, 100, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 6px;
+    }
+
+    .canvas-frame {
+      position: relative;
+      max-width: 100%;
+      max-height: calc(64dvh - 14px);
+      margin: 0 auto;
+      touch-action: none;
+      user-select: none;
+    }
+
+    #stageCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 6px;
+      cursor: crosshair;
+    }
+
+    .box-overlay-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      border-radius: 6px;
+    }
+
+    .ai-box-ghost {
+      position: absolute;
+      border: 1.5px dashed rgba(245, 158, 11, 0.85);
+      background: rgba(245, 158, 11, 0.08);
+      border-radius: 3px;
+      pointer-events: none;
+    }
+
+    .community-box-ghost {
+      position: absolute;
+      border: 1.5px dashed rgba(56, 189, 248, 0.72);
+      background: rgba(56, 189, 248, 0.07);
+      border-radius: 3px;
+      pointer-events: none;
+    }
+
+    .active-box-handle-wrap {
+      position: absolute;
+      border: 2px solid var(--emerald);
+      background: rgba(52, 211, 153, 0.12);
+      border-radius: 4px;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 14px rgba(52, 211, 153, 0.28);
+      pointer-events: auto;
+      cursor: move;
+      touch-action: none;
+    }
+
+    .active-box-handle-wrap.is-adjusted {
+      border-color: var(--gold-bright);
+      background: rgba(242, 196, 100, 0.16);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 0 16px rgba(242, 196, 100, 0.4);
+    }
+
+    .corner-grip {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--bg-deep);
+      border: 2px solid var(--gold-bright);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .corner-grip::after {
+      content: "";
+      position: absolute;
+      inset: -8px;
+    }
+
+    .corner-nw { top: -7px; left: -7px; cursor: nwse-resize; }
+    .corner-ne { top: -7px; right: -7px; cursor: nesw-resize; }
+    .corner-sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+    .corner-se { bottom: -7px; right: -7px; cursor: nwse-resize; }
+
+    .stage-foot-hint {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .coord-readout {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Right Inspector & Action Panel */
+    .inspector-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .zoom-preview-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .zoom-preview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .zoom-canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 6;
+      max-height: 155px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #060504;
+      border: 1px solid var(--border-gold);
+    }
+
+    #zoomPreviewCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .word-meta-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .word-ref-title {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .word-ms-line {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .status-badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .status-unvalidated { background: rgba(245, 158, 11, 0.14); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.38); }
+    .status-pending_consensus { background: rgba(56, 189, 248, 0.14); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.38); }
+    .status-validated { background: var(--emerald-bg); color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.42); }
+    .status-rejected { background: var(--danger-bg); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.38); }
+
+    .target-word-hero {
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(242, 196, 100, 0.06);
+      border: 1px solid rgba(242, 196, 100, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .target-script {
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--gold-bright);
+    }
+
+    .target-script.is-hebrew {
+      font-family: var(--font-hebrew);
+      direction: rtl;
+    }
+
+    .target-script.is-greek {
+      font-family: var(--font-greek);
+    }
+
+    .target-gloss-col {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-align: right;
+      margin-left: auto;
+    }
+
+    .target-translit {
+      font-size: 13px;
+      font-style: italic;
+      color: var(--text-muted);
+    }
+
+    .target-gloss {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .verse-context-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border-subtle);
+      font-family: var(--font-serif);
+      font-size: 15.5px;
+      line-height: 1.5;
+      color: rgba(245, 236, 220, 0.9);
+    }
+
+    .verse-highlight {
+      background: rgba(242, 196, 100, 0.24);
+      color: var(--gold-bright);
+      padding: 0 4px;
+      border-radius: 4px;
+      border-bottom: 1.5px solid var(--gold);
+      font-weight: 600;
+    }
+
+    .community-box-note {
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      font-size: 12px;
+      color: #bae6fd;
+      line-height: 1.4;
+    }
+
+    /* Lightning Action Bar */
+    .action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .action-btn {
+      min-height: 44px;
+      padding: 9px 12px;
+      border-radius: 11px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: transform 90ms ease, filter 130ms ease, opacity 130ms ease;
+    }
+
+    .action-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .action-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .btn-approve {
+      grid-column: 1 / -1;
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #052e16;
+      border-color: rgba(167, 243, 208, 0.5);
+      font-size: 14px;
+    }
+
+    .btn-save-fix {
+      grid-column: 1 / -1;
+      background: linear-gradient(135deg, #f2c464, #d97706);
+      color: #1f1202;
+      border-color: rgba(255, 227, 155, 0.65);
+    }
+
+    .btn-reject {
+      background: rgba(248, 113, 113, 0.14);
+      border-color: rgba(248, 113, 113, 0.42);
+      color: #fecaca;
+    }
+
+    .btn-skip {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    .btn-undo {
+      grid-column: 1 / -1;
+      min-height: 36px;
+      background: transparent;
+      border-color: var(--border-subtle);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .shortcut-footer {
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--text-dim);
+      text-align: center;
+      padding-top: 2px;
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .toast {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      z-index: 120;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: #1c1611;
+      border: 1px solid var(--border-gold);
+      color: var(--gold-bright);
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Top Status & Pool Health Bar -->
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-seal" aria-hidden="true">📜</div>
+        <div>
+          <h1 class="brand-title">Scroll Seek · Batch Validator</h1>
+          <div class="brand-sub">Word-Box QA &amp; Daily Pool Curation</div>
+        </div>
+      </div>
+
+      <div class="health-strip" id="healthStrip" aria-label="Validation pool statistics">
+        <span class="stat-pill is-validated" id="statValidated">
+          <span class="dot"></span>
+          <span>Validated Pool: …</span>
+        </span>
+        <span class="stat-pill is-unvalidated" id="statUnvalidated">
+          <span class="dot"></span>
+          <span>Unvalidated Queue: …</span>
+        </span>
+        <span class="stat-pill is-flagged" id="statFlagged">
+          <span class="dot"></span>
+          <span>Community Flagged: …</span>
+        </span>
+        <span class="stat-pill is-rejected" id="statRejected">
+          <span class="dot"></span>
+          <span>Rejected: …</span>
+        </span>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="superuser-pill" id="superuserPill" aria-expanded="false">
+          <span id="superuserPillText">🔓 Super-User: Active</span>
+        </button>
+
+        <div class="superuser-popover" id="superuserPopover" role="dialog" aria-label="Super-User Mode settings">
+          <label for="superuserKeyInput">Super-User Passphrase (X-Superuser-Key)</label>
+          <input type="text" id="superuserKeyInput" value="scrolls-admin" autocomplete="off" spellcheck="false" />
+          <div class="superuser-popover-row">
+            <button type="button" class="btn-compact is-muted" id="toggleSuperuserBtn">Disable Mode</button>
+            <button type="button" class="btn-compact" id="saveSuperuserBtn">Save Key</button>
+          </div>
+        </div>
+
+        <button type="button" class="btn-compact" id="exportPatchBtn">
+          ⬇ Export Patch JSON
+        </button>
+      </div>
+    </header>
+
+    <!-- Filter Controls -->
+    <section class="filter-bar" aria-label="Queue filters">
+      <div class="filter-group">
+        <label class="filter-label" for="statusFilter">Status</label>
+        <select class="filter-select" id="statusFilter">
+          <option value="unvalidated" selected>Unvalidated</option>
+          <option value="pending_consensus">Community Flagged / Pending</option>
+          <option value="validated">Validated</option>
+          <option value="rejected">Rejected</option>
+          <option value="all">All</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label class="filter-label" for="manuscriptFilter">Manuscript</label>
+        <select class="filter-select" id="manuscriptFilter">
+          <option value="all">All Manuscripts</option>
+        </select>
+      </div>
+
+      <div class="filter-search-wrap">
+        <input
+          type="search"
+          class="filter-input"
+          id="searchInput"
+          placeholder="Search book, verse, word, gloss…"
+          aria-label="Search book, verse, or word"
+        />
+        <button type="button" class="search-clear-btn" id="searchClearBtn" aria-label="Clear search">✕</button>
+      </div>
+
+      <div class="queue-nav">
+        <button type="button" class="nav-arrow-btn" id="prevItemBtn" aria-label="Previous item">‹</button>
+        <span id="queueCounter">0 / 0</span>
+        <button type="button" class="nav-arrow-btn" id="nextItemBtn" aria-label="Next item">›</button>
+      </div>
+    </section>
+
+    <!-- Main Visual Review Stage + Inspector -->
+    <main class="workspace" id="workspaceMain">
+      <section class="stage-card" aria-label="Manuscript review stage">
+        <div class="stage-controls">
+          <div class="segmented" role="group" aria-label="Crop zoom mode">
+            <button type="button" class="seg-btn active" data-zoom="tight">Tight Zoom</button>
+            <button type="button" class="seg-btn" data-zoom="context">Context</button>
+            <button type="button" class="seg-btn" data-zoom="full">Full Folio</button>
+          </div>
+
+          <div class="legend-row">
+            <span class="legend-chip"><span class="swatch swatch-ai"></span>AI Box</span>
+            <span class="legend-chip"><span class="swatch swatch-active"></span>Active Box</span>
+            <span class="legend-chip" id="communityLegend" style="display:none;"><span class="swatch swatch-community"></span>Community</span>
+            <button type="button" class="btn-compact is-muted" id="resetBoxBtn" style="display:none; padding:3px 9px; font-size:11px;">
+              Reset Box
+            </button>
+          </div>
+        </div>
+
+        <div class="stage-viewport-outer" id="stageOuter">
+          <div class="canvas-frame" id="canvasFrame">
+            <canvas id="stageCanvas"></canvas>
+            <div class="box-overlay-layer" id="boxOverlayLayer">
+              <div class="ai-box-ghost" id="aiBoxEl" aria-hidden="true"></div>
+              <div id="communityBoxesEl" aria-hidden="true"></div>
+              <div class="active-box-handle-wrap" id="activeBoxEl" role="application" aria-label="Draggable and resizable word bounding box">
+                <div class="corner-grip corner-nw" data-corner="nw"></div>
+                <div class="corner-grip corner-ne" data-corner="ne"></div>
+                <div class="corner-grip corner-sw" data-corner="sw"></div>
+                <div class="corner-grip corner-se" data-corner="se"></div>
+              </div>
+            </div>
+          </div>
+          <div class="empty-state" id="emptyStageState" style="display:none;">
+            Loading manuscript queue…
+          </div>
+        </div>
+
+        <div class="stage-foot-hint">
+          <span>Drag box or 4 corners · Click image to center · Arrows nudge (±0.15%) · Shift+Arrows resize</span>
+          <span class="coord-readout" id="coordReadout">x: 0.0% y: 0.0% w: 0.0% h: 0.0%</span>
+        </div>
+      </section>
+
+      <aside class="inspector-card" aria-label="Word details and review actions">
+        <div class="zoom-preview-block">
+          <div class="zoom-preview-head">
+            <span>2.4× Live Magnified Box</span>
+            <span id="zoomStatusMeta" style="font-family:var(--font-mono); color:var(--text-muted);">AI Box</span>
+          </div>
+          <div class="zoom-canvas-wrap">
+            <canvas id="zoomPreviewCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="word-meta-header">
+          <div>
+            <h2 class="word-ref-title" id="wordRefTitle">—</h2>
+            <div class="word-ms-line" id="wordMsLine">—</div>
+          </div>
+          <span class="status-badge status-unvalidated" id="itemStatusBadge">unvalidated</span>
+        </div>
+
+        <div class="target-word-hero">
+          <div class="target-script is-hebrew" id="targetScriptEl">
+            <bdi dir="rtl">—</bdi>
+          </div>
+          <div class="target-gloss-col">
+            <span class="target-translit" id="targetTranslitEl">—</span>
+            <span class="target-gloss" id="targetGlossEl">—</span>
+          </div>
+        </div>
+
+        <div class="verse-context-box" id="verseContextEl">Loading verse…</div>
+
+        <div class="community-box-note" id="communityNoteEl" style="display:none;"></div>
+
+        <div class="action-grid">
+          <button type="button" class="action-btn btn-approve" id="approveBtn">
+            <span>✓ Approve Box → Validated</span>
+            <span class="kbd">Y / Enter</span>
+          </button>
+
+          <button type="button" class="action-btn btn-save-fix" id="saveFixBtn" disabled>
+            <span>✎ Save Adjusted Box &amp; Approve</span>
+            <span class="kbd">S</span>
+          </button>
+
+          <button type="button" class="action-btn btn-reject" id="rejectBtn">
+            <span>✕ Reject / Unreadable</span>
+            <span class="kbd">X</span>
+          </button>
+
+          <button type="button" class="action-btn btn-skip" id="skipBtn">
+            <span>Skip</span>
+            <span class="kbd">Space</span>
+          </button>
+
+          <button type="button" class="action-btn btn-undo" id="undoBtn" disabled>
+            <span>↶ Undo Last</span>
+            <span class="kbd">Z</span>
+          </button>
+        </div>
+
+        <div class="shortcut-footer">
+          Shortcuts: <span class="kbd">Y</span>/<span class="kbd">Enter</span> Approve ·
+          <span class="kbd">S</span> Save Fix ·
+          <span class="kbd">X</span> Reject ·
+          <span class="kbd">Space</span> Skip ·
+          <span class="kbd">Z</span> Undo
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const API_BASE = "https://sources-bible-ops.sources-bible.workers.dev";
+      const STORAGE_KEY_PASS = "scrollseek_validator_superuser_key";
+      const STORAGE_KEY_ENABLED = "scrollseek_validator_superuser_enabled";
+      const STORAGE_UID = "scrollseek_validator_uid";
+
+      const APP_ROOT = (() => {
+        const p = window.location.pathname;
+        if (p.endsWith("/validator/index.html")) return p.slice(0, -"/validator/index.html".length);
+        if (p.endsWith("/validator/")) return p.slice(0, -"/validator/".length);
+        if (p.endsWith("/validator")) return p.slice(0, -"/validator".length);
+        return "..";
+      })();
+
+      function resolveImageUrl(imagePath) {
+        const clean = String(imagePath || "").replace(/^\/+/, "");
+        if (!clean) return "";
+        if (APP_ROOT === "..") return `../${clean}`;
+        return `${APP_ROOT}/${clean}`;
+      }
+
+      function getVoterUid() {
+        try {
+          const existing = localStorage.getItem(STORAGE_UID);
+          if (existing) return existing;
+          const uid = `su_${Math.random().toString(36).slice(2, 10)}`;
+          localStorage.setItem(STORAGE_UID, uid);
+          return uid;
+        } catch {
+          return "su_joey";
+        }
+      }
+
+      const state = {
+        items: [],
+        total: 0,
+        manuscripts: [],
+        poolStats: { validatedCount: 0, unvalidatedCount: 0, pendingCount: 0, rejectedCount: 0, daysReady: 0 },
+        currentIndex: 0,
+        zoomMode: "tight",
+        statusFilter: "unvalidated",
+        manuscriptFilter: "all",
+        searchQuery: "",
+        superuserEnabled: true,
+        superuserKey: "scrolls-admin",
+        activeBox: { x: 0, y: 0, w: 10, h: 5 },
+        isAdjusted: false,
+        cropRect: { x: 0, y: 0, w: 100, h: 100 },
+        loadedImage: null,
+        loadedImageSrc: "",
+        undoStack: [],
+        busy: false,
+      };
+
+      try {
+        const savedKey = localStorage.getItem(STORAGE_KEY_PASS);
+        if (savedKey !== null && savedKey.trim()) state.superuserKey = savedKey.trim();
+        const savedEnabled = localStorage.getItem(STORAGE_KEY_ENABLED);
+        if (savedEnabled === "false") state.superuserEnabled = false;
+      } catch {
+        // ignore storage restrictions
+      }
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        toast: $("toast"),
+        statValidated: $("statValidated"),
+        statUnvalidated: $("statUnvalidated"),
+        statFlagged: $("statFlagged"),
+        statRejected: $("statRejected"),
+        superuserPill: $("superuserPill"),
+        superuserPillText: $("superuserPillText"),
+        superuserPopover: $("superuserPopover"),
+        superuserKeyInput: $("superuserKeyInput"),
+        toggleSuperuserBtn: $("toggleSuperuserBtn"),
+        saveSuperuserBtn: $("saveSuperuserBtn"),
+        exportPatchBtn: $("exportPatchBtn"),
+        statusFilter: $("statusFilter"),
+        manuscriptFilter: $("manuscriptFilter"),
+        searchInput: $("searchInput"),
+        searchClearBtn: $("searchClearBtn"),
+        prevItemBtn: $("prevItemBtn"),
+        nextItemBtn: $("nextItemBtn"),
+        queueCounter: $("queueCounter"),
+        stageOuter: $("stageOuter"),
+        canvasFrame: $("canvasFrame"),
+        stageCanvas: $("stageCanvas"),
+        emptyStageState: $("emptyStageState"),
+        aiBoxEl: $("aiBoxEl"),
+        communityBoxesEl: $("communityBoxesEl"),
+        activeBoxEl: $("activeBoxEl"),
+        communityLegend: $("communityLegend"),
+        resetBoxBtn: $("resetBoxBtn"),
+        coordReadout: $("coordReadout"),
+        zoomPreviewCanvas: $("zoomPreviewCanvas"),
+        zoomStatusMeta: $("zoomStatusMeta"),
+        wordRefTitle: $("wordRefTitle"),
+        wordMsLine: $("wordMsLine"),
+        itemStatusBadge: $("itemStatusBadge"),
+        targetScriptEl: $("targetScriptEl"),
+        targetTranslitEl: $("targetTranslitEl"),
+        targetGlossEl: $("targetGlossEl"),
+        verseContextEl: $("verseContextEl"),
+        communityNoteEl: $("communityNoteEl"),
+        approveBtn: $("approveBtn"),
+        saveFixBtn: $("saveFixBtn"),
+        rejectBtn: $("rejectBtn"),
+        skipBtn: $("skipBtn"),
+        undoBtn: $("undoBtn"),
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        els.toast.textContent = msg;
+        els.toast.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2200);
+      }
+
+      function clampBox(b) {
+        const w = Math.max(0.8, Math.min(96, Number(b.w) || 4));
+        const h = Math.max(0.8, Math.min(96, Number(b.h) || 2.5));
+        const x = Math.max(0, Math.min(100 - w, Number(b.x) || 0));
+        const y = Math.max(0, Math.min(100 - h, Number(b.y) || 0));
+        return {
+          x: Math.round(x * 100) / 100,
+          y: Math.round(y * 100) / 100,
+          w: Math.round(w * 100) / 100,
+          h: Math.round(h * 100) / 100,
+        };
+      }
+
+      function currentItem() {
+        return state.items[state.currentIndex] || null;
+      }
+
+      function syncSuperuserUi() {
+        els.superuserKeyInput.value = state.superuserKey;
+        if (state.superuserEnabled && state.superuserKey.trim()) {
+          els.superuserPill.classList.remove("is-off");
+          els.superuserPillText.textContent = "🔓 Super-User: Active";
+          els.toggleSuperuserBtn.textContent = "Disable Mode";
+          els.approveBtn.querySelector("span").textContent = "✓ Approve Box → Validated";
+        } else {
+          els.superuserPill.classList.add("is-off");
+          els.superuserPillText.textContent = "👤 Community Mode";
+          els.toggleSuperuserBtn.textContent = "Enable Super-User";
+          els.approveBtn.querySelector("span").textContent = "✓ Vote Looks Right";
+        }
+      }
+
+      function renderHealthStats() {
+        const s = state.poolStats || {};
+        const v = Number(s.validatedCount || 0);
+        const days = Number.isFinite(s.daysReady) ? Number(s.daysReady) : Math.floor(v / 4);
+        const u = Number(s.unvalidatedCount || 0);
+        const p = Number(s.pendingCount || 0);
+        const r = Number(s.rejectedCount || 0);
+        els.statValidated.lastElementChild.textContent = `Validated Pool: ${v} words (${days} Days Ready)`;
+        els.statUnvalidated.lastElementChild.textContent = `Unvalidated Queue: ${u}`;
+        els.statFlagged.lastElementChild.textContent = `Community Flagged: ${p}`;
+        els.statRejected.lastElementChild.textContent = `Rejected: ${r}`;
+      }
+
+      function renderManuscriptOptions() {
+        const prev = state.manuscriptFilter;
+        const options = ['<option value="all">All Manuscripts</option>'];
+        for (const ms of state.manuscripts || []) {
+          const sel = ms.manuscriptId === prev ? "selected" : "";
+          const label = `${ms.manuscriptName || ms.manuscriptId} (${ms.count})`;
+          options.push(`<option value="${escapeHtml(ms.manuscriptId)}" ${sel}>${escapeHtml(label)}</option>`);
+        }
+        els.manuscriptFilter.innerHTML = options.join("");
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderHighlightedVerse(fullVerse, phrase) {
+        const text = String(fullVerse || "").trim();
+        const target = String(phrase || "").trim();
+        if (!text) return '<span style="color:var(--text-dim);">No English verse text recorded.</span>';
+        if (!target) return escapeHtml(text);
+        const escapedRe = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const wbMatch = new RegExp(`\\b${escapedRe}\\b`, "i").exec(text);
+        if (!wbMatch) return escapeHtml(text);
+        const idx = wbMatch.index;
+        const matchLen = wbMatch[0].length;
+        const before = text.slice(0, idx);
+        const match = text.slice(idx, idx + matchLen);
+        const after = text.slice(idx + matchLen);
+        return `${escapeHtml(before)}<mark class="verse-highlight">${escapeHtml(match)}</mark>${escapeHtml(after)}`;
+      }
+
+      function computeCropRect(item, imgW, imgH) {
+        const box = item.effectiveBoxPct || item.aiBoxPct || { x: 20, y: 20, w: 10, h: 4 };
+        if (state.zoomMode === "full") {
+          return { x: 0, y: 0, w: 100, h: 100 };
+        }
+        const padX = state.zoomMode === "tight" ? Math.max(9, box.w * 1.9) : Math.max(20, box.w * 3.6);
+        const padY = state.zoomMode === "tight" ? Math.max(6, box.h * 2.8) : Math.max(14, box.h * 5.2);
+        let cropW = Math.min(100, Math.max(22, box.w + padX * 2));
+        let cropH = Math.min(100, Math.max(14, box.h + padY * 2));
+
+        // Keep crop aspect harmonious inside stage
+        const imgAspect = imgW > 0 && imgH > 0 ? imgW / imgH : 1;
+        const desiredAspect = 1.45;
+        const currentAspect = (cropW * imgAspect) / cropH;
+        if (currentAspect < desiredAspect) {
+          cropW = Math.min(100, (cropH * desiredAspect) / imgAspect);
+        } else if (currentAspect > 2.1) {
+          cropH = Math.min(100, (cropW * imgAspect) / 1.9);
+        }
+
+        const cx = box.x + box.w / 2;
+        const cy = box.y + box.h / 2;
+        const x = Math.max(0, Math.min(100 - cropW, cx - cropW / 2));
+        const y = Math.max(0, Math.min(100 - cropH, cy - cropH / 2));
+        return { x, y, w: cropW, h: cropH };
+      }
+
+      function pctToCropStyle(box, crop) {
+        return {
+          left: `${((box.x - crop.x) / crop.w) * 100}%`,
+          top: `${((box.y - crop.y) / crop.h) * 100}%`,
+          width: `${(box.w / crop.w) * 100}%`,
+          height: `${(box.h / crop.h) * 100}%`,
+        };
+      }
+
+      function renderOverlayBoxes() {
+        const item = currentItem();
+        if (!item) return;
+        const crop = state.cropRect;
+
+        const aiBox = item.aiBoxPct || { x: 0, y: 0, w: 0, h: 0 };
+        const aiStyle = pctToCropStyle(aiBox, crop);
+        els.aiBoxEl.style.left = aiStyle.left;
+        els.aiBoxEl.style.top = aiStyle.top;
+        els.aiBoxEl.style.width = aiStyle.width;
+        els.aiBoxEl.style.height = aiStyle.height;
+
+        const activeStyle = pctToCropStyle(state.activeBox, crop);
+        els.activeBoxEl.style.left = activeStyle.left;
+        els.activeBoxEl.style.top = activeStyle.top;
+        els.activeBoxEl.style.width = activeStyle.width;
+        els.activeBoxEl.style.height = activeStyle.height;
+        els.activeBoxEl.classList.toggle("is-adjusted", state.isAdjusted);
+
+        // Community proposals
+        const proposals = Array.isArray(item.proposals) ? item.proposals : [];
+        els.communityBoxesEl.innerHTML = "";
+        if (proposals.length > 0) {
+          els.communityLegend.style.display = "inline-flex";
+          for (const prop of proposals) {
+            if (!prop || !prop.box) continue;
+            const div = document.createElement("div");
+            div.className = "community-box-ghost";
+            const st = pctToCropStyle(prop.box, crop);
+            div.style.left = st.left;
+            div.style.top = st.top;
+            div.style.width = st.width;
+            div.style.height = st.height;
+            els.communityBoxesEl.appendChild(div);
+          }
+        } else {
+          els.communityLegend.style.display = "none";
+        }
+
+        els.coordReadout.textContent = `x: ${state.activeBox.x.toFixed(2)}%  y: ${state.activeBox.y.toFixed(2)}%  w: ${state.activeBox.w.toFixed(2)}%  h: ${state.activeBox.h.toFixed(2)}%`;
+        els.resetBoxBtn.style.display = state.isAdjusted ? "inline-flex" : "none";
+        els.saveFixBtn.disabled = !state.isAdjusted || state.busy;
+        els.zoomStatusMeta.textContent = state.isAdjusted ? "Adjusted Box (Ready to Save)" : (item.validatedBoxPct ? "Validated Box" : "AI Box");
+
+        drawZoomPreview();
+      }
+
+      function drawStageCanvas() {
+        const item = currentItem();
+        const img = state.loadedImage;
+        if (!item || !img || !img.naturalWidth) return;
+
+        const crop = computeCropRect(item, img.naturalWidth, img.naturalHeight);
+        state.cropRect = crop;
+
+        const outerW = Math.max(220, els.stageOuter.clientWidth - 12);
+        const outerH = Math.max(220, Math.min(window.innerHeight * 0.62, 540));
+        const cropAspect = (crop.w * img.naturalWidth) / (crop.h * img.naturalHeight);
+
+        let drawW = outerW;
+        let drawH = drawW / cropAspect;
+        if (drawH > outerH) {
+          drawH = outerH;
+          drawW = drawH * cropAspect;
+        }
+        drawW = Math.max(120, Math.floor(drawW));
+        drawH = Math.max(120, Math.floor(drawH));
+
+        els.canvasFrame.style.width = `${drawW}px`;
+        els.canvasFrame.style.height = `${drawH}px`;
+
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        els.stageCanvas.width = Math.round(drawW * dpr);
+        els.stageCanvas.height = Math.round(drawH * dpr);
+        const ctx = els.stageCanvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, drawW, drawH);
+
+        const sx = (crop.x / 100) * img.naturalWidth;
+        const sy = (crop.y / 100) * img.naturalHeight;
+        const sw = (crop.w / 100) * img.naturalWidth;
+        const sh = (crop.h / 100) * img.naturalHeight;
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, drawW, drawH);
+
+        renderOverlayBoxes();
+      }
+
+      function drawZoomPreview() {
+        const canvas = els.zoomPreviewCanvas;
+        const img = state.loadedImage;
+        const rect = canvas.getBoundingClientRect();
+        const cssW = Math.max(240, Math.round(rect.width || 360));
+        const cssH = Math.max(100, Math.round(rect.height || 156));
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = "#060504";
+        ctx.fillRect(0, 0, cssW, cssH);
+
+        if (!img || !img.naturalWidth) return;
+
+        const b = state.activeBox;
+        // 2.4x magnified view centered on activeBox (with clean context margin)
+        const boxPxW = Math.max(12, (b.w / 100) * img.naturalWidth);
+        const boxPxH = Math.max(12, (b.h / 100) * img.naturalHeight);
+        const cx = ((b.x + b.w / 2) / 100) * img.naturalWidth;
+        const cy = ((b.y + b.h / 2) / 100) * img.naturalHeight;
+
+        const zoomScale = 2.4;
+        const viewSrcW = Math.max(boxPxW * 1.45, cssW / zoomScale);
+        const viewSrcH = viewSrcW * (cssH / cssW);
+
+        const sx = Math.max(0, Math.min(img.naturalWidth - viewSrcW, cx - viewSrcW / 2));
+        const sy = Math.max(0, Math.min(img.naturalHeight - viewSrcH, cy - viewSrcH / 2));
+
+        ctx.drawImage(img, sx, sy, viewSrcW, viewSrcH, 0, 0, cssW, cssH);
+
+        // Draw crisp box reticle inside 2.4x preview
+        const rx = ((cx - boxPxW / 2 - sx) / viewSrcW) * cssW;
+        const ry = ((cy - boxPxH / 2 - sy) / viewSrcH) * cssH;
+        const rw = (boxPxW / viewSrcW) * cssW;
+        const rh = (boxPxH / viewSrcH) * cssH;
+
+        ctx.strokeStyle = state.isAdjusted ? "#ffe39b" : "#34d399";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rx, ry, rw, rh);
+      }
+
+      function renderCurrentItem() {
+        const item = currentItem();
+        els.queueCounter.textContent = state.items.length
+          ? `${state.currentIndex + 1} / ${state.items.length} (${state.total})`
+          : `0 / 0`;
+        els.prevItemBtn.disabled = state.currentIndex <= 0 || state.busy;
+        els.nextItemBtn.disabled = state.currentIndex >= state.items.length - 1 || state.busy;
+        els.undoBtn.disabled = state.undoStack.length === 0 || state.busy;
+
+        if (!item) {
+          els.canvasFrame.style.display = "none";
+          els.emptyStageState.style.display = "block";
+          els.emptyStageState.textContent = "No items match the current filter.";
+          els.wordRefTitle.textContent = "Queue Empty";
+          els.wordMsLine.textContent = "Try switching status filter or clearing search.";
+          els.targetScriptEl.innerHTML = "—";
+          els.targetTranslitEl.textContent = "";
+          els.targetGlossEl.textContent = "";
+          els.verseContextEl.innerHTML = "";
+          els.communityNoteEl.style.display = "none";
+          els.approveBtn.disabled = true;
+          els.rejectBtn.disabled = true;
+          els.skipBtn.disabled = true;
+          els.saveFixBtn.disabled = true;
+          drawZoomPreview();
+          return;
+        }
+
+        els.canvasFrame.style.display = "block";
+        els.emptyStageState.style.display = "none";
+        els.approveBtn.disabled = state.busy;
+        els.rejectBtn.disabled = state.busy;
+        els.skipBtn.disabled = state.busy;
+
+        const baseBox = item.validatedBoxPct || item.effectiveBoxPct || item.aiBoxPct;
+        state.activeBox = clampBox(baseBox);
+        state.isAdjusted = false;
+
+        els.wordRefTitle.textContent = `${item.bookName || item.bookId} ${item.chapter}:${item.verse}`;
+        const msName = item.manuscriptName || item.manuscriptId || "";
+        const showSiglum = item.siglum && !msName.includes("(") && !msName.includes(item.siglum);
+        const msParts = [
+          msName,
+          showSiglum ? `(${item.siglum})` : "",
+          item.folio ? `· ${item.folio}` : "",
+          item.dateDisplay ? `· ${item.dateDisplay}` : "",
+        ].filter(Boolean);
+        els.wordMsLine.textContent = msParts.join(" ");
+
+        els.itemStatusBadge.textContent = item.status.replace("_", " ");
+        els.itemStatusBadge.className = `status-badge status-${item.status}`;
+
+        const isHeb = /hebrew|aramaic/i.test(item.language || "");
+        els.targetScriptEl.className = `target-script ${isHeb ? "is-hebrew" : "is-greek"}`;
+        const displayScript = item.origWord || item.ancientWord || "—";
+        els.targetScriptEl.innerHTML = isHeb ? `<bdi dir="rtl">${escapeHtml(displayScript)}</bdi>` : escapeHtml(displayScript);
+
+        els.targetTranslitEl.textContent = item.translit || "";
+        els.targetGlossEl.textContent = item.gloss ? `"${item.gloss}"` : "";
+        els.verseContextEl.innerHTML = renderHighlightedVerse(item.fullVerseEn, item.englishPhrase || item.gloss);
+
+        const proposals = Array.isArray(item.proposals) ? item.proposals : [];
+        if (proposals.length > 0 || item.yesVotes > 0 || item.noVotes > 0 || item.damagedVotes > 0) {
+          els.communityNoteEl.style.display = "block";
+          els.communityNoteEl.textContent = `Community votes: ✓ ${item.yesVotes || 0} Yes · ✎ ${item.noVotes || 0} Fix proposals (${proposals.length} shown in cyan) · ⚠ ${item.damagedVotes || 0} Unreadable`;
+        } else {
+          els.communityNoteEl.style.display = "none";
+        }
+
+        const imgUrl = resolveImageUrl(item.imagePath);
+        if (state.loadedImage && state.loadedImageSrc === imgUrl && state.loadedImage.complete) {
+          drawStageCanvas();
+        } else {
+          state.loadedImageSrc = imgUrl;
+          const img = new Image();
+          img.onload = () => {
+            if (state.loadedImageSrc !== imgUrl) return;
+            state.loadedImage = img;
+            drawStageCanvas();
+          };
+          img.onerror = () => {
+            if (state.loadedImageSrc !== imgUrl) return;
+            state.loadedImage = null;
+            showToast(`Image failed to load: ${item.imagePath}`);
+          };
+          img.src = imgUrl;
+        }
+      }
+
+      async function loadPool(preserveWordKey = null) {
+        const params = new URLSearchParams();
+        params.set("status", state.statusFilter);
+        if (state.manuscriptFilter && state.manuscriptFilter !== "all") {
+          params.set("manuscript", state.manuscriptFilter);
+        }
+        if (state.searchQuery.trim()) {
+          params.set("search", state.searchQuery.trim());
+        }
+        params.set("limit", "100");
+        params.set("offset", "0");
+
+        try {
+          const res = await fetch(`${API_BASE}/api/validations/pool?${params.toString()}`);
+          const data = await res.json();
+          if (!data || !data.ok) throw new Error(data?.error || "Failed to load pool");
+          state.items = Array.isArray(data.items) ? data.items : [];
+          state.total = Number(data.total || state.items.length);
+          if (data.poolStats) state.poolStats = data.poolStats;
+          if (Array.isArray(data.manuscripts)) state.manuscripts = data.manuscripts;
+
+          renderHealthStats();
+          renderManuscriptOptions();
+
+          let nextIdx = 0;
+          if (preserveWordKey) {
+            const found = state.items.findIndex((it) => it.wordKey === preserveWordKey);
+            if (found >= 0) nextIdx = found;
+          }
+          state.currentIndex = Math.max(0, Math.min(Math.max(0, state.items.length - 1), nextIdx));
+          renderCurrentItem();
+        } catch (err) {
+          showToast("Error loading validation queue");
+          els.emptyStageState.style.display = "block";
+          els.emptyStageState.textContent = "Unable to connect to validation API.";
+        }
+      }
+
+      async function submitVote(verdict) {
+        const item = currentItem();
+        if (!item || state.busy) return;
+
+        const actualVerdict = verdict === "yes" && state.isAdjusted ? "fix" : verdict;
+        if (actualVerdict === "fix" && !state.isAdjusted && verdict === "fix") {
+          showToast("Drag or nudge the box first before saving a fix");
+          return;
+        }
+
+        state.busy = true;
+        renderCurrentItem();
+
+        const snapshot = {
+          item: JSON.parse(JSON.stringify(item)),
+          index: state.currentIndex,
+          activeBox: { ...state.activeBox },
+          isAdjusted: state.isAdjusted,
+        };
+
+        const headers = { "Content-Type": "application/json" };
+        if (state.superuserEnabled && state.superuserKey.trim()) {
+          headers["X-Superuser-Key"] = state.superuserKey.trim();
+        }
+
+        const payload = {
+          wordKey: item.wordKey,
+          verdict: actualVerdict,
+          voterUid: getVoterUid(),
+          source: "superuser_studio",
+          ...(actualVerdict === "fix" ? { proposedBoxPct: state.activeBox } : {}),
+        };
+
+        try {
+          const res = await fetch(`${API_BASE}/api/validations/vote`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok || !data?.ok) {
+            throw new Error(data?.error || `HTTP ${res.status}`);
+          }
+
+          if (data.poolStats) {
+            state.poolStats = data.poolStats;
+            renderHealthStats();
+          }
+
+          state.undoStack.push(snapshot);
+          if (state.undoStack.length > 40) state.undoStack.shift();
+
+          const label =
+            actualVerdict === "reject"
+              ? "Marked Rejected"
+              : actualVerdict === "fix"
+                ? "Adjusted Box Validated ✓"
+                : data.status === "validated"
+                  ? "Promoted to Validated Pool ✓"
+                  : "Vote Recorded ✓";
+          showToast(label);
+
+          // Advance: if filtered queue (e.g. unvalidated) and item transitioned out, remove from local list
+          const stillMatchesFilter =
+            state.statusFilter === "all" || state.statusFilter === data.status;
+
+          if (!stillMatchesFilter) {
+            state.items.splice(state.currentIndex, 1);
+            state.total = Math.max(0, state.total - 1);
+            if (state.currentIndex >= state.items.length) {
+              state.currentIndex = Math.max(0, state.items.length - 1);
+            }
+            if (state.items.length === 0) {
+              state.busy = false;
+              await loadPool();
+              return;
+            }
+          } else {
+            item.status = data.status;
+            item.yesVotes = data.yesVotes;
+            item.noVotes = data.noVotes;
+            item.damagedVotes = data.damagedVotes;
+            if (data.validatedBoxPct) {
+              item.validatedBoxPct = data.validatedBoxPct;
+              item.effectiveBoxPct = data.validatedBoxPct;
+            }
+            if (state.currentIndex < state.items.length - 1) {
+              state.currentIndex += 1;
+            }
+          }
+        } catch (err) {
+          showToast(`Vote failed: ${err.message || "network error"}`);
+        } finally {
+          state.busy = false;
+          renderCurrentItem();
+        }
+      }
+
+      function skipCurrent() {
+        if (!state.items.length || state.busy) return;
+        const item = currentItem();
+        if (item) {
+          state.undoStack.push({
+            item: JSON.parse(JSON.stringify(item)),
+            index: state.currentIndex,
+            activeBox: { ...state.activeBox },
+            isAdjusted: state.isAdjusted,
+            wasSkip: true,
+          });
+        }
+        if (state.currentIndex < state.items.length - 1) {
+          state.currentIndex += 1;
+          renderCurrentItem();
+        } else {
+          showToast("End of current page");
+        }
+      }
+
+      function undoLast() {
+        if (!state.undoStack.length || state.busy) return;
+        const prev = state.undoStack.pop();
+        if (!prev) return;
+        const existingIdx = state.items.findIndex((it) => it.wordKey === prev.item.wordKey);
+        if (existingIdx >= 0) {
+          state.items[existingIdx] = prev.item;
+          state.currentIndex = existingIdx;
+        } else {
+          const insertAt = Math.min(prev.index, state.items.length);
+          state.items.splice(insertAt, 0, prev.item);
+          state.currentIndex = insertAt;
+        }
+        renderCurrentItem();
+        state.activeBox = clampBox(prev.activeBox);
+        state.isAdjusted = Boolean(prev.isAdjusted);
+        renderOverlayBoxes();
+        showToast("Stepped back to previous item");
+      }
+
+      // Drag & 4-Corner Resize on Stage
+      let dragState = null;
+
+      els.activeBoxEl.addEventListener("pointerdown", (e) => {
+        const corner = e.target?.dataset?.corner || null;
+        const frameRect = els.canvasFrame.getBoundingClientRect();
+        if (!frameRect.width || !frameRect.height) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragState = {
+          mode: corner ? `resize-${corner}` : "move",
+          startX: e.clientX,
+          startY: e.clientY,
+          startBox: { ...state.activeBox },
+          frameW: frameRect.width,
+          frameH: frameRect.height,
+        };
+        try {
+          els.activeBoxEl.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!dragState) return;
+        const dxPct = ((e.clientX - dragState.startX) / dragState.frameW) * state.cropRect.w;
+        const dyPct = ((e.clientY - dragState.startY) / dragState.frameH) * state.cropRect.h;
+        const b = dragState.startBox;
+        let next = { ...b };
+
+        if (dragState.mode === "move") {
+          next.x = b.x + dxPct;
+          next.y = b.y + dyPct;
+        } else if (dragState.mode === "resize-nw") {
+          const newX = Math.min(b.x + b.w - 0.8, b.x + dxPct);
+          const newY = Math.min(b.y + b.h - 0.8, b.y + dyPct);
+          next = { x: newX, y: newY, w: b.x + b.w - newX, h: b.y + b.h - newY };
+        } else if (dragState.mode === "resize-ne") {
+          const newY = Math.min(b.y + b.h - 0.8, b.y + dyPct);
+          next = { x: b.x, y: newY, w: Math.max(0.8, b.w + dxPct), h: b.y + b.h - newY };
+        } else if (dragState.mode === "resize-sw") {
+          const newX = Math.min(b.x + b.w - 0.8, b.x + dxPct);
+          next = { x: newX, y: b.y, w: b.x + b.w - newX, h: Math.max(0.8, b.h + dyPct) };
+        } else if (dragState.mode === "resize-se") {
+          next = { x: b.x, y: b.y, w: Math.max(0.8, b.w + dxPct), h: Math.max(0.8, b.h + dyPct) };
+        }
+
+        state.activeBox = clampBox(next);
+        state.isAdjusted = true;
+        renderOverlayBoxes();
+      });
+
+      window.addEventListener("pointerup", () => {
+        dragState = null;
+      });
+
+      els.stageCanvas.addEventListener("click", (e) => {
+        if (!currentItem()) return;
+        const rect = els.canvasFrame.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const rx = (e.clientX - rect.left) / rect.width;
+        const ry = (e.clientY - rect.top) / rect.height;
+        const fullX = state.cropRect.x + rx * state.cropRect.w;
+        const fullY = state.cropRect.y + ry * state.cropRect.h;
+        state.activeBox = clampBox({
+          x: fullX - state.activeBox.w / 2,
+          y: fullY - state.activeBox.h / 2,
+          w: state.activeBox.w,
+          h: state.activeBox.h,
+        });
+        state.isAdjusted = true;
+        renderOverlayBoxes();
+      });
+
+      // UI Listeners
+      document.querySelectorAll(".seg-btn[data-zoom]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".seg-btn[data-zoom]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.zoomMode = btn.dataset.zoom || "tight";
+          drawStageCanvas();
+        });
+      });
+
+      els.resetBoxBtn.addEventListener("click", () => {
+        const item = currentItem();
+        if (!item) return;
+        state.activeBox = clampBox(item.validatedBoxPct || item.effectiveBoxPct || item.aiBoxPct);
+        state.isAdjusted = false;
+        renderOverlayBoxes();
+      });
+
+      els.statusFilter.addEventListener("change", () => {
+        state.statusFilter = els.statusFilter.value;
+        loadPool();
+      });
+
+      els.manuscriptFilter.addEventListener("change", () => {
+        state.manuscriptFilter = els.manuscriptFilter.value;
+        loadPool();
+      });
+
+      let searchDebounce = null;
+      els.searchInput.addEventListener("input", () => {
+        state.searchQuery = els.searchInput.value;
+        els.searchClearBtn.classList.toggle("visible", Boolean(state.searchQuery));
+        if (searchDebounce) clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(() => loadPool(), 240);
+      });
+
+      els.searchClearBtn.addEventListener("click", () => {
+        els.searchInput.value = "";
+        state.searchQuery = "";
+        els.searchClearBtn.classList.remove("visible");
+        loadPool();
+      });
+
+      els.prevItemBtn.addEventListener("click", () => {
+        if (state.currentIndex > 0) {
+          state.currentIndex -= 1;
+          renderCurrentItem();
+        }
+      });
+
+      els.nextItemBtn.addEventListener("click", () => {
+        if (state.currentIndex < state.items.length - 1) {
+          state.currentIndex += 1;
+          renderCurrentItem();
+        }
+      });
+
+      els.approveBtn.addEventListener("click", () => submitVote("yes"));
+      els.saveFixBtn.addEventListener("click", () => submitVote("fix"));
+      els.rejectBtn.addEventListener("click", () => submitVote("reject"));
+      els.skipBtn.addEventListener("click", skipCurrent);
+      els.undoBtn.addEventListener("click", undoLast);
+
+      // Super-User Popover
+      els.superuserPill.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isOpen = els.superuserPopover.classList.toggle("open");
+        els.superuserPill.setAttribute("aria-expanded", String(isOpen));
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!els.superuserPopover.contains(e.target) && e.target !== els.superuserPill) {
+          els.superuserPopover.classList.remove("open");
+          els.superuserPill.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      els.saveSuperuserBtn.addEventListener("click", () => {
+        state.superuserKey = els.superuserKeyInput.value.trim() || "scrolls-admin";
+        state.superuserEnabled = true;
+        try {
+          localStorage.setItem(STORAGE_KEY_PASS, state.superuserKey);
+          localStorage.setItem(STORAGE_KEY_ENABLED, "true");
+        } catch {}
+        syncSuperuserUi();
+        els.superuserPopover.classList.remove("open");
+        showToast("Super-User key saved");
+      });
+
+      els.toggleSuperuserBtn.addEventListener("click", () => {
+        state.superuserEnabled = !state.superuserEnabled;
+        try {
+          localStorage.setItem(STORAGE_KEY_ENABLED, String(state.superuserEnabled));
+        } catch {}
+        syncSuperuserUi();
+        els.superuserPopover.classList.remove("open");
+        showToast(state.superuserEnabled ? "Super-User Mode active" : "Switched to Community Mode");
+      });
+
+      // Export Patch JSON
+      els.exportPatchBtn.addEventListener("click", async () => {
+        try {
+          showToast("Fetching export patch…");
+          const res = await fetch(`${API_BASE}/api/validations/export-patch`);
+          const data = await res.json();
+          if (!data || !data.ok) throw new Error("Export failed");
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `sources-pixel-map-patch-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast(`Exported ${data.count || 0} corrected boxes`);
+        } catch {
+          showToast("Failed to export patch JSON");
+        }
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener("keydown", (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+        const inInput = tag === "input" || tag === "textarea" || tag === "select";
+
+        if (e.key === "Escape") {
+          if (els.superuserPopover.classList.contains("open")) {
+            els.superuserPopover.classList.remove("open");
+            els.superuserPill.setAttribute("aria-expanded", "false");
+            return;
+          }
+          if (inInput) {
+            e.target.blur();
+            return;
+          }
+        }
+
+        if (inInput || e.metaKey || e.ctrlKey || e.altKey) return;
+
+        const key = e.key.toLowerCase();
+        if (key === "y" || e.key === "Enter") {
+          e.preventDefault();
+          submitVote("yes");
+        } else if (key === "s") {
+          e.preventDefault();
+          if (state.isAdjusted) submitVote("fix");
+        } else if (key === "x") {
+          e.preventDefault();
+          submitVote("reject");
+        } else if (e.code === "Space" || e.key === " ") {
+          e.preventDefault();
+          skipCurrent();
+        } else if (key === "z") {
+          e.preventDefault();
+          undoLast();
+        } else if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+          if (!currentItem()) return;
+          e.preventDefault();
+          const step = 0.15;
+          const b = { ...state.activeBox };
+          if (e.shiftKey) {
+            if (e.key === "ArrowLeft") b.w -= step;
+            if (e.key === "ArrowRight") b.w += step;
+            if (e.key === "ArrowUp") b.h -= step;
+            if (e.key === "ArrowDown") b.h += step;
+          } else {
+            if (e.key === "ArrowLeft") b.x -= step;
+            if (e.key === "ArrowRight") b.x += step;
+            if (e.key === "ArrowUp") b.y -= step;
+            if (e.key === "ArrowDown") b.y += step;
+          }
+          state.activeBox = clampBox(b);
+          state.isAdjusted = true;
+          renderOverlayBoxes();
+        }
+      });
+
+      const ro = new ResizeObserver(() => {
+        if (state.loadedImage && currentItem()) {
+          drawStageCanvas();
+        }
+      });
+      ro.observe(els.stageOuter);
+
+      syncSuperuserUi();
+      loadPool();
+    })();
+  </script>
+</body>
+</html>
