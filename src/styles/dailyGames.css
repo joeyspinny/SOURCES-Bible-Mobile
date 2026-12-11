@@ -77,8 +77,8 @@
 .dg-shell--root-branch .dg-header {
   background: rgba(247, 243, 234, 0.97);
   border-bottom: 1px solid var(--rb-border);
-  padding: var(--safe-top) 8px 0;
-  gap: 8px;
+  padding: var(--safe-top) 6px 0;
+  gap: 4px;
 }
 
 .dg-header-left {
@@ -90,7 +90,7 @@
 }
 
 .dg-shell--root-branch .dg-header-left {
-  gap: 5px;
+  gap: 4px;
 }
 
 .dg-back-btn {
@@ -110,6 +110,13 @@
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 130ms ease, border-color 130ms ease;
+}
+
+.dg-shell--root-branch .dg-back-btn {
+  height: 29px;
+  padding: 0 7px 0 4px;
+  gap: 2px;
+  font-size: 11.5px;
 }
 
 .dg-back-btn:hover {
@@ -133,8 +140,8 @@
 }
 
 .dg-shell--root-branch .dg-title {
-  font-size: 13.5px;
-  letter-spacing: -0.025em;
+  font-size: 12.5px;
+  letter-spacing: -0.03em;
 }
 
 .dg-challenge-banner {
@@ -258,6 +265,7 @@
 }
 
 .ss-play-view {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1022,12 +1030,12 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  height: 29px;
-  padding: 0 4.5px;
-  border-radius: 8px;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 7px;
   border: 1px solid var(--rb-border);
   background: var(--rb-card);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--rb-ink-sec);
   white-space: nowrap;
@@ -1068,17 +1076,24 @@
   border-color: #8cc493;
 }
 
+.rb-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .rb-streak-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  height: 29px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 7px;
   border-radius: 999px;
   background: var(--rb-gold-soft);
   border: 1px solid rgba(168, 124, 56, 0.42);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--rb-gold-deep);
   white-space: nowrap;
@@ -1096,6 +1111,37 @@
   background: var(--rb-green-soft);
   border-color: rgba(63, 106, 71, 0.45);
   color: var(--rb-green-deep);
+}
+
+.rb-help-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--rb-border);
+  background: var(--rb-card);
+  color: var(--rb-ink-sec);
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.rb-help-btn:hover {
+  background: var(--rb-surface);
+  border-color: var(--rb-gold);
+  color: var(--rb-ink);
+}
+
+.rb-help-btn.is-open {
+  background: var(--rb-gold-soft);
+  border-color: var(--rb-gold);
+  color: var(--rb-gold-deep);
 }
 
 .rb-main-scroll {
@@ -2204,3 +2250,312 @@
   opacity: 0.65;
 }
 
+.mobile-app-shell:has([data-tutorial-open='true']) .fb-trigger-btn[data-pos='daily_game'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Scroll Seek Live 3-Step Interactive Spotlight Tutorial
+   ========================================================================== */
+
+.ss-tutorial-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+}
+
+.ss-tutorial-dim {
+  position: absolute;
+  background: rgba(20, 16, 12, 0.62);
+  pointer-events: auto;
+  transition: all 180ms ease;
+}
+
+.ss-tutorial-ring {
+  position: absolute;
+  border-radius: 10px;
+  border: 2.5px solid #e0b04f;
+  box-shadow:
+    0 0 0 2px rgba(250, 246, 236, 0.35),
+    0 0 18px rgba(224, 176, 79, 0.45);
+  pointer-events: auto;
+  transition: all 180ms ease;
+}
+
+.ss-tutorial-ring.is-interactive {
+  pointer-events: none;
+}
+
+.ss-tutorial-tap-cue {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ss-tutorial-tap-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #e0b04f;
+  background: rgba(224, 176, 79, 0.16);
+  animation: ssTapPulse 1.7s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+}
+
+.ss-tutorial-tap-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #e0b04f;
+  border: 2px solid #faf6ec;
+  box-shadow: 0 2px 8px rgba(20, 16, 12, 0.4);
+}
+
+@keyframes ssTapPulse {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.95;
+  }
+  75% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.ss-tutorial-card {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(358px, calc(100% - 20px));
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  pointer-events: auto;
+  background: #faf6ec;
+  border: 1.5px solid #c9a762;
+  border-radius: 14px;
+  padding: 11px 13px 12px;
+  box-shadow: 0 16px 40px rgba(20, 16, 12, 0.38);
+  color: #1e1710;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  z-index: 3;
+}
+
+.ss-tutorial-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ss-tutorial-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ss-tutorial-step-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6b4d1e;
+  background: #f3e6c8;
+  border: 1px solid rgba(168, 124, 56, 0.42);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ss-tutorial-timer-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #2a5c43;
+  background: rgba(42, 92, 67, 0.1);
+  border: 1px solid rgba(42, 92, 67, 0.28);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ss-tutorial-close-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid #d9c9aa;
+  background: #f7f1e3;
+  color: #5c4d3c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.ss-tutorial-close-btn:hover {
+  background: #efe4ce;
+  color: #1e1710;
+}
+
+.ss-tutorial-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.22;
+  color: #1e1710;
+}
+
+.ss-tutorial-copy {
+  margin: 0;
+  font-size: 12.8px;
+  line-height: 1.42;
+  color: #4b3e2f;
+}
+
+.ss-tutorial-copy strong {
+  color: #1e1710;
+}
+
+.ss-tutorial-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.ss-tutorial-btn-secondary {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid #d4c29e;
+  background: #f3ead7;
+  color: #4b3e2f;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ss-tutorial-btn-secondary:hover {
+  background: #eadcc0;
+  color: #1e1710;
+}
+
+.ss-tutorial-btn-primary {
+  flex: 1;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: none;
+  background: #b85232;
+  color: #faf6ec;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ss-tutorial-btn-primary:hover {
+  background: #a14427;
+}
+
+/* ==========================================================================
+   Root & Branch Dismissible How to Play Orientation Card
+   ========================================================================== */
+
+.rb-howto-card {
+  background: #fbf7ed;
+  border: 1px solid rgba(168, 124, 56, 0.45);
+  border-left: 3.5px solid var(--rb-gold);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 2px 8px rgba(35, 31, 26, 0.05);
+}
+
+.rb-howto-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rb-howto-title {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--rb-gold-deep);
+}
+
+.rb-howto-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--rb-ink-sec);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.rb-howto-close:hover {
+  background: var(--rb-gold-soft);
+  color: var(--rb-ink);
+}
+
+.rb-howto-line {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.38;
+  color: var(--rb-ink);
+}
+
+.rb-howto-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.rb-howto-dismiss-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(63, 106, 71, 0.35);
+  background: var(--rb-green-soft);
+  color: var(--rb-green-deep);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rb-howto-dismiss-btn:hover {
+  background: #dcecdf;
+  border-color: var(--rb-green);
+}
+
+@media (min-width: 541px) {
+  .app-rotation-stage .rb-howto-card {
+    max-width: min(680px, calc(100% - 310px));
+  }
+}

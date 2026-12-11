@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, Share2, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, RotateCcw, Share2, Sparkles, X } from 'lucide-react';
 import type {
   ChallengeContext,
   DailyPuzzleBundle,
@@ -95,6 +95,33 @@ type DragSession =
       grabOffsetX: number;
       grabOffsetY: number;
     };
+
+const SCROLL_SEEK_TUTORIAL_KEY = 'scroll_seek_tutorial_seen_v1';
+
+interface SpotlightRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+  containerW: number;
+  containerH: number;
+}
+
+function hasSeenScrollSeekTutorial(): boolean {
+  try {
+    return window.localStorage.getItem(SCROLL_SEEK_TUTORIAL_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markScrollSeekTutorialSeen(): void {
+  try {
+    window.localStorage.setItem(SCROLL_SEEK_TUTORIAL_KEY, '1');
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -366,17 +393,24 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [shareOpen, setShareOpen] = useState<boolean>(false);
   const [bannerDismissed, setBannerDismissed] = useState<boolean>(false);
+  const [tutorialOpen, setTutorialOpen] = useState<boolean>(() => !hasSeenScrollSeekTutorial());
+  const [tutorialStep, setTutorialStep] = useState<0 | 1 | 2>(0);
+  const [spotlightRect, setSpotlightRect] = useState<SpotlightRect | null>(null);
   const [zoomUiState, setZoomUiState] = useState<{
     atDefault: boolean;
     canZoomOut: boolean;
     canZoomIn: boolean;
   }>({ atDefault: true, canZoomOut: false, canZoomIn: true });
 
+  const playViewRef = useRef<HTMLDivElement | null>(null);
+  const promptStripRef = useRef<HTMLDivElement | null>(null);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const stageCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const actionBarRef = useRef<HTMLElement | null>(null);
   const scrollViewRef = useRef<HTMLDivElement | null>(null);
   const helpCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const lastFocusedRef = useRef<HTMLElement | null>(null);
+  const tutorialAdvanceTimerRef = useRef<number | null>(null);
 
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const cameraRef = useRef<CameraState>({ zoom: 1, panX: 0, panY: 0 });
@@ -399,6 +433,8 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
     helpOpen,
     shareOpen,
     cueDismissed,
+    tutorialOpen,
+    tutorialStep,
   });
   stateRef.current = {
     view,
@@ -409,6 +445,8 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
     helpOpen,
     shareOpen,
     cueDismissed,
+    tutorialOpen,
+    tutorialStep,
   };
 
   const currentItem: ScrollSeekItem | null = allRounds[roundIdx] ?? null;
@@ -462,7 +500,13 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
   const syncTimer = useCallback(() => {
     const now = performance.now();
     const s = stateRef.current;
-    if (s.view === 'play' && s.phase === 'play' && !s.helpOpen && !s.shareOpen) {
+    if (
+      s.view === 'play' &&
+      s.phase === 'play' &&
+      !s.helpOpen &&
+      !s.shareOpen &&
+      !s.tutorialOpen
+    ) {
       roundActiveMsRef.current += Math.max(0, now - lastTickMsRef.current);
     }
     lastTickMsRef.current = now;
@@ -1068,7 +1112,15 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
               w,
               h,
             });
-            if (!stateRef.current.cueDismissed && stateRef.current.roundIdx === 0) {
+            if (stateRef.current.tutorialOpen && stateRef.current.tutorialStep === 1) {
+              if (tutorialAdvanceTimerRef.current !== null) {
+                window.clearTimeout(tutorialAdvanceTimerRef.current);
+              }
+              tutorialAdvanceTimerRef.current = window.setTimeout(() => {
+                tutorialAdvanceTimerRef.current = null;
+                setTutorialStep((prev) => (prev === 1 ? 2 : prev));
+              }, 340);
+            } else if (!stateRef.current.cueDismissed && stateRef.current.roundIdx === 0) {
               setShowPostPlaceCue(true);
             }
           }
@@ -1256,6 +1308,44 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
     loadRound(0);
   }, [loadRound]);
 
+  const isTutorialVisible =
+    tutorialOpen && !loading && !error && view === 'play' && phase === 'play' && Boolean(currentItem);
+
+  const dismissTutorial = useCallback(() => {
+    if (tutorialAdvanceTimerRef.current !== null) {
+      window.clearTimeout(tutorialAdvanceTimerRef.current);
+      tutorialAdvanceTimerRef.current = null;
+    }
+    markScrollSeekTutorialSeen();
+    setTutorialOpen(false);
+    lastTickMsRef.current = performance.now();
+  }, []);
+
+  const handleReplayTutorial = useCallback(() => {
+    void hapticLight();
+    setHelpOpen(false);
+    if (view !== 'play') {
+      setResults([]);
+      setWitnessStatus('Skipped');
+      setWitnessReceipt(null);
+      loadRound(0);
+    } else if (phase !== 'play') {
+      loadRound(roundIdx);
+    }
+    setTutorialStep(0);
+    setTutorialOpen(true);
+  }, [loadRound, phase, roundIdx, view]);
+
+  // Cleanup any pending Step 2 auto-advance timer on unmount
+  useEffect(() => {
+    return () => {
+      if (tutorialAdvanceTimerRef.current !== null) {
+        window.clearTimeout(tutorialAdvanceTimerRef.current);
+        tutorialAdvanceTimerRef.current = null;
+      }
+    };
+  }, []);
+
   // Help Modal Escape & focus management
   useEffect(() => {
     if (!helpOpen) return;
@@ -1283,6 +1373,84 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
       }
     };
   }, [helpOpen, syncTimer]);
+
+  // Live Interactive Tutorial timer pause & Escape key handling
+  useEffect(() => {
+    if (!tutorialOpen) return;
+    syncTimer();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !stateRef.current.helpOpen && !stateRef.current.shareOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        dismissTutorial();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      lastTickMsRef.current = performance.now();
+    };
+  }, [tutorialOpen, syncTimer, dismissTutorial]);
+
+  // Measure live target element inside .ss-play-view for crisp spotlight ring
+  useLayoutEffect(() => {
+    if (!isTutorialVisible) {
+      setSpotlightRect(null);
+      return;
+    }
+
+    const measure = () => {
+      const container = playViewRef.current;
+      const target =
+        tutorialStep === 0
+          ? promptStripRef.current
+          : tutorialStep === 1
+            ? stageContainerRef.current
+            : actionBarRef.current;
+      if (!container || !target) return;
+
+      const cRect = container.getBoundingClientRect();
+      const tRect = target.getBoundingClientRect();
+      if (cRect.width <= 0 || cRect.height <= 0) return;
+
+      const padX = 4;
+      const padY = tutorialStep === 1 ? 4 : 2;
+      const rawLeft = tRect.left - cRect.left + padX;
+      const rawTop = tRect.top - cRect.top + padY;
+      const rawW = Math.max(24, tRect.width - padX * 2);
+      const rawH = Math.max(24, tRect.height - padY * 2);
+
+      const left = clamp(rawLeft, 2, Math.max(2, cRect.width - 26));
+      const top = clamp(rawTop, 2, Math.max(2, cRect.height - 26));
+      const width = clamp(rawW, 24, Math.max(24, cRect.width - left - 2));
+      const height = clamp(rawH, 24, Math.max(24, cRect.height - top - 2));
+
+      setSpotlightRect({
+        top,
+        left,
+        width,
+        height,
+        containerW: cRect.width,
+        containerH: cRect.height,
+      });
+    };
+
+    measure();
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && playViewRef.current) {
+      ro = new ResizeObserver(measure);
+      ro.observe(playViewRef.current);
+      if (promptStripRef.current) ro.observe(promptStripRef.current);
+      if (stageContainerRef.current) ro.observe(stageContainerRef.current);
+      if (actionBarRef.current) ro.observe(actionBarRef.current);
+    }
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isTutorialVisible, tutorialStep, bannerDismissed, challenge, currentItem?.id]);
 
   // Provenance list deduplicated by imageUrl
   const provenanceItems = useMemo(() => {
@@ -1336,6 +1504,8 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
       className="dg-shell dg-shell--scroll-seek"
       aria-label="Scroll Seek Daily Manuscript Challenge"
       data-testid="scroll-seek-game"
+      data-tutorial-open={isTutorialVisible ? 'true' : 'false'}
+      data-timer-paused={isTutorialVisible || helpOpen || shareOpen ? 'true' : 'false'}
     >
       {/* Slim 52px Header */}
       <header className="dg-header">
@@ -1427,8 +1597,8 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
 
       {/* Play View */}
       {!loading && !error && view === 'play' && currentItem && (
-        <div className="ss-play-view">
-          <div className="ss-prompt-strip">
+        <div ref={playViewRef} className="ss-play-view">
+          <div ref={promptStripRef} className="ss-prompt-strip" data-testid="ss-prompt-strip">
             <div className="ss-prompt-meta-row">
               <span className="ss-prompt-ref">
                 {currentItem.reference} · {shortManuscriptName(currentItem.manuscriptTitle)}
@@ -1535,7 +1705,7 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
               </div>
             </div>
 
-            {phase === 'play' && !userBox && (
+            {phase === 'play' && !userBox && !isTutorialVisible && (
               <div className="ss-tap-hint-pill">Tap scroll to place your target box</div>
             )}
 
@@ -1565,7 +1735,7 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
           </div>
 
           {/* 0.0px Shift Persistent Footer Grid */}
-          <footer id="action-bar" className="ss-action-bar">
+          <footer ref={actionBarRef} id="action-bar" className="ss-action-bar">
             <div className="ss-action-left-slot">
               {phase === 'play' ? (
                 <button
@@ -1658,6 +1828,239 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
               </button>
             </div>
           </footer>
+
+          {/* Live In-Context 3-Step Interactive Spotlight Tutorial */}
+          {isTutorialVisible && spotlightRect && (
+            <div
+              className="ss-tutorial-layer"
+              data-testid="ss-tutorial-overlay"
+              data-step={tutorialStep + 1}
+              aria-live="polite"
+            >
+              {/* 4-panel darkened backdrop framing the live UI element without blocking Step 2 scroll taps */}
+              <div
+                className="ss-tutorial-dim"
+                style={{ top: 0, left: 0, right: 0, height: `${spotlightRect.top}px` }}
+                aria-hidden="true"
+              />
+              <div
+                className="ss-tutorial-dim"
+                style={{
+                  top: `${spotlightRect.top + spotlightRect.height}px`,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                }}
+                aria-hidden="true"
+              />
+              <div
+                className="ss-tutorial-dim"
+                style={{
+                  top: `${spotlightRect.top}px`,
+                  left: 0,
+                  width: `${spotlightRect.left}px`,
+                  height: `${spotlightRect.height}px`,
+                }}
+                aria-hidden="true"
+              />
+              <div
+                className="ss-tutorial-dim"
+                style={{
+                  top: `${spotlightRect.top}px`,
+                  left: `${spotlightRect.left + spotlightRect.width}px`,
+                  right: 0,
+                  height: `${spotlightRect.height}px`,
+                }}
+                aria-hidden="true"
+              />
+
+              {/* Warm-gold spotlight ring around the live element */}
+              <div
+                className={`ss-tutorial-ring${tutorialStep === 1 ? ' is-interactive' : ''}`}
+                data-testid="ss-tutorial-spotlight-ring"
+                style={{
+                  top: `${spotlightRect.top}px`,
+                  left: `${spotlightRect.left}px`,
+                  width: `${spotlightRect.width}px`,
+                  height: `${spotlightRect.height}px`,
+                }}
+              />
+
+              {/* Subtle pulsing tap cue on the real manuscript during Step 2 */}
+              {tutorialStep === 1 && !userBox && (
+                <div
+                  className="ss-tutorial-tap-cue"
+                  data-testid="ss-tutorial-tap-cue"
+                  aria-hidden="true"
+                  style={{
+                    top: `${spotlightRect.top + clamp(spotlightRect.height * 0.34, 62, 165)}px`,
+                    left: `${spotlightRect.left + spotlightRect.width / 2}px`,
+                  }}
+                >
+                  <span className="ss-tutorial-tap-pulse" />
+                  <span className="ss-tutorial-tap-dot" />
+                </div>
+              )}
+
+              {/* Compact Opaque Archival Tooltip Card */}
+              <div
+                className="ss-tutorial-card"
+                role="dialog"
+                aria-modal="false"
+                aria-labelledby="ss-tutorial-title"
+                data-testid="ss-tutorial-card"
+                style={
+                  tutorialStep === 0
+                    ? {
+                        top: `${clamp(
+                          spotlightRect.top + spotlightRect.height + 10,
+                          8,
+                          Math.max(8, spotlightRect.containerH - 224),
+                        )}px`,
+                      }
+                    : tutorialStep === 1
+                      ? {
+                          bottom: `${Math.max(
+                            10,
+                            spotlightRect.containerH -
+                              (spotlightRect.top + spotlightRect.height) +
+                              12,
+                          )}px`,
+                        }
+                      : {
+                          bottom: `${Math.max(
+                            10,
+                            spotlightRect.containerH - spotlightRect.top + 10,
+                          )}px`,
+                        }
+                }
+              >
+                <div className="ss-tutorial-card-top">
+                  <div className="ss-tutorial-badges">
+                    <span className="ss-tutorial-step-pill">Step {tutorialStep + 1} of 3</span>
+                    <span className="ss-tutorial-timer-pill" data-testid="ss-tutorial-timer-pill">
+                      Timer paused
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ss-tutorial-close-btn"
+                    onClick={() => {
+                      void hapticLight();
+                      dismissTutorial();
+                    }}
+                    aria-label="Skip tutorial"
+                    data-testid="ss-tutorial-close"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                {tutorialStep === 0 && (
+                  <>
+                    <h2 className="ss-tutorial-title" id="ss-tutorial-title">
+                      1. Match the Letter Shapes
+                    </h2>
+                    <p className="ss-tutorial-copy">
+                      Read the highlighted English word, then look at the ancient Hebrew or Greek
+                      word below it. You don&apos;t need to read Hebrew or Greek—just match the
+                      shapes!
+                    </p>
+                  </>
+                )}
+
+                {tutorialStep === 1 && (
+                  <>
+                    <h2 className="ss-tutorial-title" id="ss-tutorial-title">
+                      2. Tap &amp; Drag on the Real Scroll
+                    </h2>
+                    <p className="ss-tutorial-copy">
+                      Tap anywhere on this real ancient manuscript to place your box, or drag the
+                      gold handle to line it up. Need help? Tap <strong>Hint</strong> to narrow the
+                      scroll to 1–2 lines.
+                    </p>
+                  </>
+                )}
+
+                {tutorialStep === 2 && (
+                  <>
+                    <h2 className="ss-tutorial-title" id="ss-tutorial-title">
+                      3. Lock In &amp; Score / 1,000
+                    </h2>
+                    <p className="ss-tutorial-copy">
+                      Tap <strong>Lock In</strong> to compare against the verified manuscript match.
+                      Find <strong>5 real words</strong> (OT &amp; NT) for a score out of 1,000,
+                      plus a <strong>Bonus Witness</strong> round where AI got stumped!
+                    </p>
+                  </>
+                )}
+
+                <div className="ss-tutorial-actions">
+                  {tutorialStep === 0 ? (
+                    <button
+                      type="button"
+                      className="ss-tutorial-btn-secondary"
+                      onClick={() => {
+                        void hapticLight();
+                        dismissTutorial();
+                      }}
+                      data-testid="ss-tutorial-skip"
+                    >
+                      Skip
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ss-tutorial-btn-secondary"
+                      onClick={() => {
+                        void hapticSelection();
+                        if (tutorialAdvanceTimerRef.current !== null) {
+                          window.clearTimeout(tutorialAdvanceTimerRef.current);
+                          tutorialAdvanceTimerRef.current = null;
+                        }
+                        setTutorialStep((prev) => (prev === 2 ? 1 : 0));
+                      }}
+                      data-testid="ss-tutorial-back"
+                    >
+                      Back
+                    </button>
+                  )}
+
+                  {tutorialStep < 2 ? (
+                    <button
+                      type="button"
+                      className="ss-tutorial-btn-primary"
+                      onClick={() => {
+                        void hapticSelection();
+                        if (tutorialAdvanceTimerRef.current !== null) {
+                          window.clearTimeout(tutorialAdvanceTimerRef.current);
+                          tutorialAdvanceTimerRef.current = null;
+                        }
+                        setTutorialStep((prev) => (prev === 0 ? 1 : 2));
+                      }}
+                      data-testid="ss-tutorial-next"
+                    >
+                      Next ({tutorialStep + 1}/3) →
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ss-tutorial-btn-primary"
+                      onClick={() => {
+                        void hapticLight();
+                        dismissTutorial();
+                      }}
+                      data-testid="ss-tutorial-finish"
+                    >
+                      {roundIdx === 0
+                        ? 'Start Word 1 →'
+                        : `Resume ${currentItem.isBonus ? 'Witness' : `Word ${currentItem.order}`} →`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1928,13 +2331,24 @@ export const ScrollSeekGame: React.FC<ScrollSeekGameProps> = ({
                   <strong>Can&apos;t find / Damaged</strong>.
                 </li>
               </ul>
-              <button
-                type="button"
-                className="dg-modal-btn-primary"
-                onClick={() => setHelpOpen(false)}
-              >
-                Back to Scroll
-              </button>
+              <div className="dg-modal-actions-stack">
+                <button
+                  type="button"
+                  className="dg-modal-btn-secondary"
+                  onClick={handleReplayTutorial}
+                  data-testid="ss-replay-tutorial-btn"
+                >
+                  <RotateCcw size={14} />
+                  <span>Replay Interactive Tutorial</span>
+                </button>
+                <button
+                  type="button"
+                  className="dg-modal-btn-primary"
+                  onClick={() => setHelpOpen(false)}
+                >
+                  Back to Scroll
+                </button>
+              </div>
             </div>
           </div>,
           document.body,

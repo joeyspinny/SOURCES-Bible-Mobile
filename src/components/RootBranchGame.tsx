@@ -53,6 +53,24 @@ interface StoredRootBranchState {
   puzzles: RootBranchPuzzleProgress[];
 }
 
+const ROOT_BRANCH_HOWTO_KEY = 'root_branch_howto_seen_v1';
+
+function hasSeenRootBranchHowTo(): boolean {
+  try {
+    return window.localStorage.getItem(ROOT_BRANCH_HOWTO_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markRootBranchHowToSeen(): void {
+  try {
+    window.localStorage.setItem(ROOT_BRANCH_HOWTO_KEY, '1');
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 const CHIME_PALETTES: number[][] = [
   [329.63, 261.63],
   [293.66, 392.0],
@@ -169,10 +187,32 @@ export const RootBranchGame: React.FC<RootBranchGameProps> = ({
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
   const [shareOpen, setShareOpen] = useState<boolean>(false);
   const [bannerDismissed, setBannerDismissed] = useState<boolean>(false);
+  const [howToOpen, setHowToOpen] = useState<boolean>(() => !hasSeenRootBranchHowTo());
 
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioTimerRef = useRef<number | null>(null);
+
+  const dismissHowTo = useCallback(() => {
+    markRootBranchHowToSeen();
+    setHowToOpen(false);
+  }, []);
+
+  // Escape dismisses How to Play orientation card (only when share modal is closed)
+  useEffect(() => {
+    if (!howToOpen || shareOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        dismissHowTo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [howToOpen, shareOpen, dismissHowTo]);
 
   // Reload state when bundle/day arrives or changes
   useEffect(() => {
@@ -426,24 +466,45 @@ export const RootBranchGame: React.FC<RootBranchGameProps> = ({
           })}
         </nav>
 
-        <button
-          type="button"
-          className={`rb-streak-chip${
-            solvedCount > 0 && solvedCount < puzzles.length
-              ? ' is-active-streak'
-              : solvedCount > 0 && solvedCount === puzzles.length
-                ? ' is-complete-streak'
-                : ''
-          }`}
-          onClick={() => {
-            void hapticLight();
-            setShareOpen(true);
-          }}
-          aria-label={`${solvedCount}-day streak. View streak summary`}
-          data-testid="rb-streak-chip"
-        >
-          <span>🔥 {solvedCount}</span>
-        </button>
+        <div className="rb-header-right">
+          <button
+            type="button"
+            className={`rb-streak-chip${
+              solvedCount > 0 && solvedCount < puzzles.length
+                ? ' is-active-streak'
+                : solvedCount > 0 && solvedCount === puzzles.length
+                  ? ' is-complete-streak'
+                  : ''
+            }`}
+            onClick={() => {
+              void hapticLight();
+              setShareOpen(true);
+            }}
+            aria-label={`${solvedCount}-day streak. View streak summary`}
+            data-testid="rb-streak-chip"
+          >
+            <span>🔥 {solvedCount}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`rb-help-btn${howToOpen ? ' is-open' : ''}`}
+            onClick={() => {
+              void hapticLight();
+              if (howToOpen) {
+                dismissHowTo();
+              } else {
+                setHowToOpen(true);
+                mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            aria-label="How to play Root and Branch"
+            aria-expanded={howToOpen}
+            data-testid="rb-help-btn"
+          >
+            ?
+          </button>
+        </div>
       </header>
 
       {/* Optional Friend Challenge Banner */}
@@ -488,6 +549,52 @@ export const RootBranchGame: React.FC<RootBranchGameProps> = ({
 
       {!loading && !error && puzzle && (
         <div ref={mainScrollRef} className="rb-main-scroll">
+          {/* Sleek Dismissible First-Visit Orientation Card */}
+          {howToOpen && (
+            <aside
+              className="rb-howto-card"
+              aria-label="How to play Root and Branch"
+              data-testid="rb-howto-card"
+            >
+              <div className="rb-howto-header">
+                <span className="rb-howto-title">How to Play</span>
+                <button
+                  type="button"
+                  className="rb-howto-close"
+                  onClick={() => {
+                    void hapticLight();
+                    dismissHowTo();
+                  }}
+                  aria-label="Dismiss How to Play"
+                  data-testid="rb-howto-close"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <p className="rb-howto-line">
+                1. Look at the highlighted ancient word in the top verse.
+              </p>
+              <p className="rb-howto-line">
+                2. Below, 2 verses secretly use that exact same ancient word in surprising
+                ways—tap the <strong>1 impostor</strong> that uses a different word. One guess per
+                step!
+              </p>
+              <div className="rb-howto-footer">
+                <button
+                  type="button"
+                  className="rb-howto-dismiss-btn"
+                  onClick={() => {
+                    void hapticLight();
+                    dismissHowTo();
+                  }}
+                  data-testid="rb-howto-dismiss"
+                >
+                  Got it
+                </button>
+              </div>
+            </aside>
+          )}
+
           {/* Top Centerpiece Card = Known Anchor Passage */}
           <section className="rb-artifact-card" aria-label="Known anchor manuscript specimen">
             <div
