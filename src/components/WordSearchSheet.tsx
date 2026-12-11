@@ -371,8 +371,10 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
                 Cross-Bible Concordance
               </span>
               {!isCustomActive && query.sourceVerseRef && (
-                <span className="ws-origin-pill mono-meta">
-                  from {query.sourceVerseRef}
+                <span className="ws-origin-pill mono-meta" data-testid="ws-origin-pill">
+                  {/^from\b/i.test(query.sourceVerseRef)
+                    ? query.sourceVerseRef
+                    : `from ${query.sourceVerseRef}`}
                 </span>
               )}
               {isCustomActive && (query.englishWord || query.strongs) && (

@@ -1,0 +1,76 @@
+name: Daily Puzzles Generator & Preview Deploy
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Start UTC date (YYYY-MM-DD); defaults to today UTC'
+        required: false
+        default: ''
+      days:
+        description: 'Number of rolling days to generate'
+        required: false
+        default: '7'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-puzzles
+  cancel-in-progress: false
+
+jobs:
+  generate-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Generate 7-day daily puzzles
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          INPUT_DATE: ${{ github.event.inputs.date }}
+          INPUT_DAYS: ${{ github.event.inputs.days }}
+        run: |
+          DAYS="${INPUT_DAYS:-7}"
+          if [ -n "$INPUT_DATE" ]; then
+            node scripts/generate-daily-puzzles.mjs --date "$INPUT_DATE" --days "$DAYS"
+          else
+            node scripts/generate-daily-puzzles.mjs --days "$DAYS"
+          fi
+
+      - name: Verify generated JSON bundles & asset paths
+        run: node scripts/generate-daily-puzzles.mjs --verify-only
+
+      - name: Commit updated daily puzzles if changed
+        run: |
+          if [ -n "$(git status --porcelain public/data/daily-puzzles)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add public/data/daily-puzzles
+            git commit -m "chore(daily-puzzles): update rolling 7-day puzzle schedule"
+            git push
+          else
+            echo "No daily-puzzles changes to commit."
+          fi
+
+      - name: Deploy dist + functions to Cloudflare Pages (if configured)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set; skipping Cloudflare Pages deploy."
+            exit 0
+          fi
+          npm ci
+          npm run build
+          npx --yes wrangler@3 pages deploy dist --project-name=sources-bible-mobile-preview --branch="${{ github.ref_name }}"

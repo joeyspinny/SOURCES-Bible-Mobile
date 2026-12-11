@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { BookOpen, ChevronLeft, ChevronUp, Search, X } from 'lucide-react';
 import type { BookAnalysis, ManuscriptTradition } from '../types/bible';
 import type { CosmicStage } from '../types/mobile';
+import type { DailyGameId } from '../types/dailyGames';
 import { TRADITION_META } from '../constants/traditions';
 import { getBookHologram, buildScopedHologramSvgString } from '../data/holograms';
 import { INTERMEDIARY_SOURCES } from '../data/intermediarySources';
@@ -17,6 +18,13 @@ import {
 } from '../scene/intermediaryArtifacts3d';
 import '../styles/cosmicScene.css';
 
+export interface DailyGamesCardSummary {
+  scrollSeekCompleted: boolean;
+  scrollSeekScore: number | null;
+  rootBranchStreak: number;
+  rootBranchDoneToday: boolean;
+}
+
 export interface CosmicBibleSceneProps {
   stage: CosmicStage;
   books: BookAnalysis[];
@@ -27,6 +35,9 @@ export interface CosmicBibleSceneProps {
   activeIntermediarySourceId?: string | null;
   onSelectIntermediarySource?: (sourceId: string) => void;
   onOpenSourcesList?: () => void;
+  onOpenDailyGame?: (game: DailyGameId) => void;
+  dailyGamesSummary?: DailyGamesCardSummary;
+  paused?: boolean;
 }
 
 interface ProjectedAbbrMeta {
@@ -1555,6 +1566,9 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   activeIntermediarySourceId = null,
   onSelectIntermediarySource,
   onOpenSourcesList,
+  onOpenDailyGame,
+  dailyGamesSummary,
+  paused = false,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const sceneRootRef = useRef<HTMLDivElement | null>(null);
@@ -1564,6 +1578,9 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   const stageRef = useRef<CosmicStage>(stage);
   const selectedBookIdRef = useRef<string | null>(selectedBookId);
   const activeIntermediarySourceIdRef = useRef<string | null>(activeIntermediarySourceId);
+  const pausedRef = useRef<boolean>(paused);
+  const resumeRenderLoopRef = useRef<(() => void) | null>(null);
+  const cancelRenderLoopRef = useRef<(() => void) | null>(null);
   const onChangeStageRef = useRef(onChangeStage);
   const onSelectBookRef = useRef(onSelectBook);
   const onOpenBookScrollRef = useRef(onOpenBookScroll);
@@ -1573,11 +1590,20 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   stageRef.current = stage;
   selectedBookIdRef.current = selectedBookId;
   activeIntermediarySourceIdRef.current = activeIntermediarySourceId;
+  pausedRef.current = paused;
   onChangeStageRef.current = onChangeStage;
   onSelectBookRef.current = onSelectBook;
   onOpenBookScrollRef.current = onOpenBookScroll;
   onSelectIntermediarySourceRef.current = onSelectIntermediarySource;
   onOpenSourcesListRef.current = onOpenSourcesList;
+
+  useEffect(() => {
+    if (paused) {
+      cancelRenderLoopRef.current?.();
+    } else {
+      resumeRenderLoopRef.current?.();
+    }
+  }, [paused]);
 
   const sortedBooks = useMemo(
     () => [...books].sort((a, b) => a.order - b.order),
@@ -3432,6 +3458,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
     // Animation loop state
     let rafId = 0;
+    let isDisposed = false;
     let lastTime = performance.now();
     let scrollDimProgress = stageRef.current === 'scroll' ? 1 : 0;
     let intermediaryFocusBlend = activeIntermediarySourceIdRef.current ? 1 : 0;
@@ -3453,8 +3480,32 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+    const scheduleNextFrame = () => {
+      if (!isDisposed && !pausedRef.current && rafId === 0) {
+        rafId = window.requestAnimationFrame(animate);
+      }
+    };
+
+    const cancelPendingFrame = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    resumeRenderLoopRef.current = () => {
+      lastTime = performance.now();
+      scheduleNextFrame();
+    };
+    cancelRenderLoopRef.current = cancelPendingFrame;
+
     const animate = (now: number) => {
-      rafId = window.requestAnimationFrame(animate);
+      rafId = 0;
+      if (isDisposed || pausedRef.current) {
+        lastTime = now;
+        return;
+      }
+      scheduleNextFrame();
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
       const elapsedSec = now * 0.001;
@@ -4433,12 +4484,17 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
       renderer.render(scene, camera);
     };
 
-    rafId = window.requestAnimationFrame(animate);
+    if (!pausedRef.current) {
+      scheduleNextFrame();
+    }
 
     // Clean Three.js disposal on unmount
     return () => {
+      isDisposed = true;
       glbDisposed = true;
-      window.cancelAnimationFrame(rafId);
+      cancelPendingFrame();
+      resumeRenderLoopRef.current = null;
+      cancelRenderLoopRef.current = null;
       resizeObserver.disconnect();
       controls.removeEventListener('start', handleControlsStart);
       renderer.domElement.removeEventListener('wheel', handleWheel);
@@ -4962,6 +5018,98 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           </header>
 
           <footer className="cosmic-stage0-footer">
+            {onOpenDailyGame && (
+              <section className="daily-games-home-section" aria-label="Daily Scripture Games">
+                <div className="daily-games-home-label">Daily Scripture Games</div>
+                <div className="daily-games-home-grid">
+                  <button
+                    type="button"
+                    className="daily-game-home-card"
+                    data-testid="home-card-scroll-seek"
+                    onClick={() => {
+                      void hapticSelection();
+                      onOpenDailyGame('scroll-seek');
+                    }}
+                  >
+                    <span className="daily-game-home-top">
+                      <span className="daily-game-home-icon" aria-hidden="true">
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.9"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <rect x="4" y="4" width="16" height="16" rx="3" />
+                          <path d="M8 9h8" />
+                          <path d="M8 13h4" />
+                          <rect x="11" y="13.5" width="6" height="4" rx="1" stroke="#F6C85F" />
+                        </svg>
+                      </span>
+                      <span className="daily-game-home-title">Scroll Seek</span>
+                    </span>
+                    <span
+                      className={`daily-game-home-pill${
+                        dailyGamesSummary?.scrollSeekCompleted ? ' is-done' : ''
+                      }`}
+                    >
+                      {dailyGamesSummary?.scrollSeekCompleted &&
+                      dailyGamesSummary.scrollSeekScore !== null
+                        ? `${dailyGamesSummary.scrollSeekScore.toLocaleString()} / 1,000`
+                        : 'Play Today'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="daily-game-home-card"
+                    data-testid="home-card-root-branch"
+                    onClick={() => {
+                      void hapticSelection();
+                      onOpenDailyGame('root-and-branch');
+                    }}
+                  >
+                    <span className="daily-game-home-top">
+                      <span className="daily-game-home-icon" aria-hidden="true">
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.9"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M12 20V10" />
+                          <path d="M12 13C8.5 12.5 6 9.5 6 6C9.2 6 11.5 8.2 12 11.5" />
+                          <path d="M12 10.5C12.5 7.2 14.8 4.5 18.5 4.5C18.5 8 16 10.5 12 11" />
+                        </svg>
+                      </span>
+                      <span className="daily-game-home-title">Root &amp; Branch</span>
+                    </span>
+                    <span
+                      className={`daily-game-home-pill${
+                        dailyGamesSummary?.rootBranchDoneToday ||
+                        (dailyGamesSummary?.rootBranchStreak ?? 0) > 0
+                          ? ' is-done'
+                          : ''
+                      }`}
+                    >
+                      {(dailyGamesSummary?.rootBranchStreak ?? 0) > 0
+                        ? `🔥 ${dailyGamesSummary?.rootBranchStreak} Streak`
+                        : dailyGamesSummary?.rootBranchDoneToday
+                          ? 'Done ✓'
+                          : 'Play Today'}
+                    </span>
+                  </button>
+                </div>
+              </section>
+            )}
+
             <button
               ref={landingCtaRef}
               type="button"

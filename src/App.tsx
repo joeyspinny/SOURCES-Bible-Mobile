@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { HelpCircle, Maximize2, RotateCw, Smartphone, Tablet } from 'lucide-react';
 import type { CosmicStage, WordSearchQuery } from './types/mobile';
+import type { ChallengeContext, DailyGameId, DailyPuzzleBundle } from './types/dailyGames';
 import { buildVerseTendrils } from './types/mobile';
 import {
   ALL_BOOKS,
@@ -20,12 +21,24 @@ import { IntroJourneyOverlay } from './components/IntroJourneyOverlay';
 import { ReverseProvenanceSheet } from './components/ReverseProvenanceSheet';
 import { FeedbackComposer } from './components/FeedbackComposer';
 import { WordSearchSheet } from './components/WordSearchSheet';
+import { ScrollSeekGame, type ScrollSeekCompletionPayload } from './components/ScrollSeekGame';
+import { RootBranchGame, type RootBranchStreakInfo } from './components/RootBranchGame';
 import { INTRO_JOURNEY_STEPS } from './data/introJourney';
 import { getIntermediarySourceById } from './data/intermediarySources';
 import { hapticLight, hapticSelection } from './utils/haptics';
 import { normalizeScreenRotation } from './utils/screenRotation';
 import type { ScreenRotationDeg } from './utils/screenRotation';
 import { telemetry } from './utils/telemetry';
+import {
+  buildChallengeShareUrl,
+  fetchDailyPuzzle,
+  getDailyGamesSummary,
+  getTodayDateStr,
+  parseChallengeFromUrl,
+  saveRootBranchDailyResult,
+  saveScrollSeekDailyResult,
+  submitWitnessBox,
+} from './utils/dailyGamesApi';
 
 type DeviceMode = 'phone' | 'tablet' | 'full';
 
@@ -118,6 +131,45 @@ export function App() {
   const [journeyStep, setJourneyStep] = useState<number>(readStoredJourneyStep);
   const [howToUseOpen, setHowToUseOpen] = useState<boolean>(false);
 
+  // Daily Scripture Games state (supports challenge deep-links with zero login wall)
+  const [initialChallenge] = useState<ChallengeContext | null>(() => parseChallengeFromUrl());
+  const [activeDailyGame, setActiveDailyGame] = useState<DailyGameId | null>(
+    () => initialChallenge?.game ?? null,
+  );
+  const [activeDailyChallenge, setActiveDailyChallenge] = useState<ChallengeContext | null>(
+    () => initialChallenge,
+  );
+  const [dailyDay, setDailyDay] = useState<string>(
+    () => initialChallenge?.day ?? getTodayDateStr(),
+  );
+  const [dailyBundle, setDailyBundle] = useState<DailyPuzzleBundle | null>(null);
+  const [dailyBundleLoading, setDailyBundleLoading] = useState<boolean>(false);
+  const [dailyBundleError, setDailyBundleError] = useState<string | null>(null);
+  const [dailySummaryRevision, setDailySummaryRevision] = useState<number>(0);
+
+  // Fetch daily puzzle bundle for active day (eagerly on mount & when day changes)
+  useEffect(() => {
+    let cancelled = false;
+    setDailyBundleLoading(true);
+    setDailyBundleError(null);
+    void fetchDailyPuzzle(dailyDay)
+      .then((bundle) => {
+        if (cancelled) return;
+        setDailyBundle(bundle);
+        setDailyBundleLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setDailyBundleError(
+          err instanceof Error ? err.message : 'Unable to load daily scripture puzzle.',
+        );
+        setDailyBundleLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dailyDay]);
+
   // Configure native dark status bar on iOS / Android
   useEffect(() => {
     async function configureNativeStatusBar() {
@@ -194,6 +246,7 @@ export function App() {
   const activeTelemetryScreen = useMemo(() => {
     if (activeIntermediarySourceId) return 'codex';
     if (wordSearchQuery) return 'search';
+    if (activeDailyGame) return activeDailyGame;
     if (howToUseOpen) return 'howto';
     if (journeyOpen) return 'journey';
     if (sourcesListOpen && stage === 'bible') return 'codices_list';
@@ -202,6 +255,7 @@ export function App() {
     if (stage === 'exploded') return 'exploded';
     return 'landing';
   }, [
+    activeDailyGame,
     activeIntermediarySourceId,
     howToUseOpen,
     journeyOpen,
@@ -599,6 +653,8 @@ export function App() {
       setJourneyOpen(false);
       setHowToUseOpen(false);
       setSourcesListOpen(false);
+      setActiveDailyGame(null);
+      setActiveDailyChallenge(null);
       setActiveIntermediarySourceId(null);
       setIntermediaryReturnContext(null);
       setWordSearchQuery(null);
@@ -612,6 +668,93 @@ export function App() {
       setStage('scroll');
     },
     [],
+  );
+
+  const dailyGamesSummary = useMemo(() => {
+    void dailySummaryRevision;
+    const s = getDailyGamesSummary(dailyDay);
+    return {
+      scrollSeekCompleted: s.scrollSeek.completed,
+      scrollSeekScore: s.scrollSeek.score,
+      rootBranchStreak: s.rootAndBranch.streak,
+      rootBranchDoneToday: s.rootAndBranch.completedToday,
+    };
+  }, [dailyDay, dailySummaryRevision]);
+
+  const handleOpenDailyGame = useCallback((game: DailyGameId) => {
+    void hapticSelection();
+    setJourneyOpen(false);
+    setHowToUseOpen(false);
+    setSourcesListOpen(false);
+    setActiveIntermediarySourceId(null);
+    setIntermediaryReturnContext(null);
+    setWordSearchQuery(null);
+    setActiveDailyChallenge((prev) => (prev?.game === game ? prev : null));
+    setDailyDay(getTodayDateStr());
+    setActiveDailyGame(game);
+  }, []);
+
+  const handleCloseDailyGame = useCallback(() => {
+    setActiveDailyGame(null);
+    setActiveDailyChallenge(null);
+    setStage('bible');
+    setDailySummaryRevision((v) => v + 1);
+    if (typeof window !== 'undefined' && window.location.search) {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('game') || params.has('challengeScore') || params.has('challengeStreak')) {
+          params.delete('game');
+          params.delete('challengeScore');
+          params.delete('challengeStreak');
+          const nextSearch = params.toString();
+          const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+          window.history.replaceState({}, '', nextUrl);
+        }
+      } catch {
+        // Ignore history errors
+      }
+    }
+  }, []);
+
+  const handleScrollSeekComplete = useCallback((summary: ScrollSeekCompletionPayload) => {
+    const bonusStatus: 'unplayed' | 'verified' | 'flagged' =
+      summary.witnessStatus === 'Verified'
+        ? 'verified'
+        : summary.witnessStatus === 'Flagged'
+          ? 'flagged'
+          : summary.witnessStatus === 'Skipped'
+            ? 'unplayed'
+            : 'verified';
+    saveScrollSeekDailyResult(summary.day, {
+      score: summary.dailyScore,
+      accuracyPts: summary.dailyAccuracy,
+      speedPts: summary.dailySpeed,
+      bonusStatus,
+      completed: true,
+    });
+    setDailySummaryRevision((v) => v + 1);
+  }, []);
+
+  const handleRootBranchStreakChange = useCallback((info: RootBranchStreakInfo) => {
+    saveRootBranchDailyResult(info.day, {
+      puzzleId: info.puzzleId,
+      completed: info.completedToday,
+      accurate: info.accurateCount > 0,
+      streak: info.solvedCount,
+      completedDaysCount: info.solvedCount,
+      accurateCount: info.accurateCount,
+    });
+    setDailySummaryRevision((v) => v + 1);
+  }, []);
+
+  const handleExploreConcordanceFromGame = useCallback(
+    (query: WordSearchQuery) => {
+      handleClickWord({
+        ...query,
+        sourceVerseRef: query.sourceVerseRef || 'From Root & Branch',
+      });
+    },
+    [handleClickWord],
   );
 
   const handleBackToExploded = useCallback(() => {
@@ -663,13 +806,15 @@ export function App() {
   const fullBarTop =
     journeyOpen || howToUseOpen
       ? '104px'
-      : activeIntermediarySourceId || sourcesListOpen
-        ? '12px'
-        : stage === 'bible'
+      : activeDailyGame && !wordSearchQuery
+        ? '60px'
+        : activeIntermediarySourceId || sourcesListOpen
           ? '12px'
-          : stage === 'exploded'
-            ? '78px'
-            : '86px';
+          : stage === 'bible'
+            ? '12px'
+            : stage === 'exploded'
+              ? '78px'
+              : '86px';
 
   const introButtonAriaLabel =
     journeyStep > 0
@@ -688,6 +833,9 @@ export function App() {
         onOpenBookScroll={handleOpenBookScroll}
         activeIntermediarySourceId={activeIntermediarySourceId}
         onOpenSourcesList={handleOpenSourcesList}
+        onOpenDailyGame={handleOpenDailyGame}
+        dailyGamesSummary={dailyGamesSummary}
+        paused={Boolean(activeDailyGame || wordSearchQuery)}
       />
 
       {/* Non-overlapping Landing Page Floating Intro + How to Use Pills (Stage 0) */}
@@ -696,7 +844,8 @@ export function App() {
         !sourcesListOpen &&
         !journeyOpen &&
         !howToUseOpen &&
-        !wordSearchQuery && (
+        !wordSearchQuery &&
+        !activeDailyGame && (
           <div className="landing-journey-cta-wrap" role="navigation" aria-label="Orientation">
             <button
               type="button"
@@ -723,6 +872,35 @@ export function App() {
             </button>
           </div>
         )}
+
+      {/* Daily Scripture Games (Full-height inside .mobile-app-shell, respecting Phone|Tablet|Full) */}
+      {activeDailyGame === 'scroll-seek' && (
+        <ScrollSeekGame
+          bundle={dailyBundle}
+          day={dailyDay}
+          loading={dailyBundleLoading}
+          error={dailyBundleError}
+          challenge={activeDailyChallenge}
+          onClose={handleCloseDailyGame}
+          onCompleteRun={handleScrollSeekComplete}
+          onSubmitWitness={submitWitnessBox}
+          buildShareUrl={buildChallengeShareUrl}
+        />
+      )}
+
+      {activeDailyGame === 'root-and-branch' && (
+        <RootBranchGame
+          bundle={dailyBundle}
+          day={dailyDay}
+          loading={dailyBundleLoading}
+          error={dailyBundleError}
+          challenge={activeDailyChallenge}
+          onClose={handleCloseDailyGame}
+          onExploreConcordance={handleExploreConcordanceFromGame}
+          onStreakChange={handleRootBranchStreakChange}
+          buildShareUrl={buildChallengeShareUrl}
+        />
+      )}
 
       {/* Stage 2: Floating Center-Opening Chiasm Scroll & Verse Light Tendrils */}
       {stage === 'scroll' && selectedBook && (
@@ -833,7 +1011,13 @@ export function App() {
       <FeedbackComposer
         app="mobile"
         captureRootSelector=".mobile-app-shell"
-        triggerPosition={howToUseOpen ? 'journey' : activeTelemetryScreen}
+        triggerPosition={
+          howToUseOpen
+            ? 'journey'
+            : activeDailyGame && !wordSearchQuery
+              ? 'daily_game'
+              : activeTelemetryScreen
+        }
         context={{
           stage,
           screen: activeTelemetryScreen,
