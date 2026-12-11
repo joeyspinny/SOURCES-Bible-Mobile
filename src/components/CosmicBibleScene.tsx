@@ -23,6 +23,8 @@ export interface DailyGamesCardSummary {
   scrollSeekScore: number | null;
   rootBranchStreak: number;
   rootBranchDoneToday: boolean;
+  playtestCompletedCount?: number;
+  votedChoice?: string | null;
   dailyRun?: {
     completedCount: number;
     totalRuns: number;
@@ -5605,14 +5607,14 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
           <footer className="cosmic-stage0-footer">
             {onOpenDailyGame && (
-              <section className="daily-games-home-section" aria-label="Daily Scroll Run">
+              <section className="daily-games-home-section" aria-label="Daily Scroll Lab">
                 <button
                   type="button"
                   className="daily-run-home-card"
                   data-testid="home-card-daily-run"
                   onClick={() => {
                     void hapticSelection();
-                    onOpenDailyGame('daily-run');
+                    onOpenDailyGame('scroll-seek');
                   }}
                 >
                   <span className="daily-run-home-emblem" aria-hidden="true">
@@ -5635,31 +5637,23 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                   </span>
 
                   <span className="daily-run-home-main">
-                    <span className="daily-run-home-title">Daily Scroll Run</span>
+                    <span className="daily-run-home-title">Daily Scroll Lab · 3 Modes</span>
                     <span className="daily-run-home-word-pill">
-                      {dailyGamesSummary?.dailyRun?.todayWord ?? 'נָשָׂא'} ·{' '}
-                      {dailyGamesSummary?.dailyRun?.todayTitle ?? 'The Weight Lifter'}
+                      Seek · Journey · Witness
                     </span>
                   </span>
 
                   <span className="daily-run-home-badges">
-                    {(dailyGamesSummary?.dailyRun?.streak ?? 0) > 0 && (
-                      <span className="daily-game-home-pill is-streak">
-                        🔥 {dailyGamesSummary?.dailyRun?.streak}
-                      </span>
-                    )}
+                    <span className="daily-game-home-pill is-try-vote">
+                      {dailyGamesSummary?.votedChoice ? 'Voted ✓' : 'Try & Vote'}
+                    </span>
                     <span
                       className={`daily-game-home-pill${
-                        dailyGamesSummary?.dailyRun?.bestScore !== null &&
-                        dailyGamesSummary?.dailyRun?.bestScore !== undefined
-                          ? ' is-done'
-                          : ''
+                        (dailyGamesSummary?.playtestCompletedCount ?? 0) >= 3 ? ' is-done' : ''
                       }`}
+                      data-testid="home-card-tried-badge"
                     >
-                      {dailyGamesSummary?.dailyRun?.bestScore !== null &&
-                      dailyGamesSummary?.dailyRun?.bestScore !== undefined
-                        ? `${dailyGamesSummary.dailyRun.bestScore.toLocaleString()} / 1,000`
-                        : '3 Words · 4 Acts'}
+                      {dailyGamesSummary?.playtestCompletedCount ?? 0} / 3 tried
                     </span>
                   </span>
                 </button>

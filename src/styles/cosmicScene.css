@@ -156,6 +156,7 @@
 
 .cosmic-subtitle {
   margin: 5px 0 0;
+  padding-inline: 14px;
   font-size: clamp(9.5px, 2.75cqw, 12px);
   white-space: nowrap;
   color: rgba(244, 236, 224, 0.66);
@@ -294,25 +295,32 @@
 
 .daily-run-home-badges {
   display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
   flex-shrink: 0;
 }
 
 .daily-game-home-pill {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
   border: 1px solid rgba(246, 200, 95, 0.34);
   background: rgba(246, 200, 95, 0.12);
   color: #f6c85f;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
   line-height: 1.25;
   white-space: nowrap;
+}
+
+.daily-game-home-pill.is-try-vote {
+  border-color: rgba(246, 200, 95, 0.48);
+  background: rgba(246, 200, 95, 0.2);
+  color: #ffe29a;
 }
 
 .daily-game-home-pill.is-done {

@@ -3,7 +3,16 @@ import type {
   DailyGameId,
   DailyPuzzleBundle,
   DailyPuzzleManifest,
+  GameVoteChoice,
+  GameVotePayload,
+  GameVoteTallies,
+  NormalizedBox,
+  PlaytestModeId,
+  PlaytestModeMeta,
+  PlaytestProgress,
   UnifiedDailyRun,
+  WitnessConsensusPayload,
+  WitnessConsensusResponse,
   WitnessSubmissionPayload,
   WitnessSubmissionResult,
 } from '../types/dailyGames';
@@ -12,6 +21,14 @@ import { assetUrl } from './assetUrl';
 
 const DAILY_GAMES_STORAGE_KEY = 'sources_daily_games_v1';
 const WITNESS_STORAGE_KEY = 'sources_witness_submissions_v1';
+const PLAYTEST_MODES_STORAGE_KEY = 'sources_playtest_modes_v1';
+const PLAYTEST_VOTER_UID_KEY = 'sources_playtest_voter_uid_v1';
+const PLAYTEST_LOCAL_VOTES_KEY = 'sources_playtest_local_votes_v1';
+const PLAYTEST_LOCAL_WITNESS_KEY = 'sources_playtest_local_witness_v1';
+
+export const OPS_WORKER_URL =
+  (import.meta.env.VITE_OPS_ENDPOINT as string | undefined)?.replace(/\/+$/, '') ||
+  'https://sources-bible-ops.sources-bible.workers.dev';
 
 export interface ScrollSeekDailySummary {
   completed: boolean;
@@ -46,6 +63,9 @@ export interface DailyGamesSummary {
   scrollSeek: ScrollSeekDailySummary;
   rootAndBranch: RootBranchDailySummary;
   dailyRun: UnifiedDailyRunSummary;
+  playtestCompletedCount: number;
+  playtestModes: PlaytestProgress['modes'];
+  votedChoice: GameVoteChoice | null;
 }
 
 interface StoredDailyState {
@@ -400,6 +420,8 @@ export function parseChallengeFromUrl(search?: string): ChallengeContext | null 
     if (
       gameParam !== 'daily-run' &&
       gameParam !== 'scroll-seek' &&
+      gameParam !== 'witness' &&
+      gameParam !== 'vote' &&
       gameParam !== 'root-and-branch'
     ) {
       return null;
@@ -531,6 +553,8 @@ export function getDailyGamesSummary(day?: string): DailyGamesSummary {
     Object.values(state.rootBranchByDay).filter((entry) => entry.accurate).length,
   );
 
+  const playtest = getPlaytestProgress();
+
   return {
     day: targetDay,
     scrollSeek: {
@@ -558,6 +582,9 @@ export function getDailyGamesSummary(day?: string): DailyGamesSummary {
       todayPhonetic: firstRun?.phonetic ?? 'na-SĀ',
       todayTitle: firstRun?.title ?? 'The Weight Lifter',
     },
+    playtestCompletedCount: playtest.completedCount,
+    playtestModes: playtest.modes,
+    votedChoice: playtest.votedChoice,
   };
 }
 
@@ -666,3 +693,458 @@ export function saveRootBranchDailyResult(
   writeDailyState(state);
   return getDailyGamesSummary(targetDay);
 }
+
+// ============================================================================
+// Playtest 3-Variation Progress, Game Voting & Community Witness Consensus
+// ============================================================================
+
+function getEmptyPlaytestProgress(): PlaytestProgress {
+  return {
+    modes: {
+      'scroll-seek': { completed: false },
+      'daily-run': { completed: false },
+      witness: { completed: false },
+    },
+    completedCount: 0,
+    votedChoice: null,
+  };
+}
+
+export function getPlaytestVoterUid(): string {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return 'voter_anon_ssr';
+  }
+  try {
+    const existing = window.localStorage.getItem(PLAYTEST_VOTER_UID_KEY);
+    if (existing && existing.trim()) return existing.trim();
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `voter_${crypto.randomUUID()}`
+        : `voter_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(PLAYTEST_VOTER_UID_KEY, generated);
+    return generated;
+  } catch {
+    return `voter_${Date.now().toString(36)}`;
+  }
+}
+
+export function getPlaytestProgress(): PlaytestProgress {
+  const empty = getEmptyPlaytestProgress();
+  if (typeof window === 'undefined' || !window.localStorage) return empty;
+  try {
+    const raw = window.localStorage.getItem(PLAYTEST_MODES_STORAGE_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<PlaytestProgress>;
+    const modes: PlaytestProgress['modes'] = {
+      'scroll-seek': {
+        completed: Boolean(parsed.modes?.['scroll-seek']?.completed),
+        score: parsed.modes?.['scroll-seek']?.score,
+        elapsedSec: parsed.modes?.['scroll-seek']?.elapsedSec,
+        completedAt: parsed.modes?.['scroll-seek']?.completedAt,
+      },
+      'daily-run': {
+        completed: Boolean(parsed.modes?.['daily-run']?.completed),
+        score: parsed.modes?.['daily-run']?.score,
+        elapsedSec: parsed.modes?.['daily-run']?.elapsedSec,
+        completedAt: parsed.modes?.['daily-run']?.completedAt,
+      },
+      witness: {
+        completed: Boolean(parsed.modes?.witness?.completed),
+        consensusPoints: parsed.modes?.witness?.consensusPoints,
+        wordsMapped: parsed.modes?.witness?.wordsMapped,
+        completedAt: parsed.modes?.witness?.completedAt,
+      },
+    };
+    const completedCount = (['scroll-seek', 'daily-run', 'witness'] as PlaytestModeId[]).filter(
+      (m) => modes[m].completed,
+    ).length;
+    const votedChoice =
+      parsed.votedChoice === 'scroll-seek' ||
+      parsed.votedChoice === 'hybrid-journey' ||
+      parsed.votedChoice === 'community-witness'
+        ? parsed.votedChoice
+        : null;
+    return { modes, completedCount, votedChoice };
+  } catch {
+    return empty;
+  }
+}
+
+function writePlaytestProgress(progress: PlaytestProgress): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(PLAYTEST_MODES_STORAGE_KEY, JSON.stringify(progress));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function markPlaytestModeDone(
+  mode: PlaytestModeId,
+  meta?: Partial<PlaytestModeMeta>,
+): PlaytestProgress {
+  const prev = getPlaytestProgress();
+  const prevMode = prev.modes[mode] ?? { completed: false };
+  const nextModes: PlaytestProgress['modes'] = {
+    ...prev.modes,
+    [mode]: {
+      ...prevMode,
+      ...meta,
+      completed: meta?.completed ?? true,
+      completedAt: meta?.completedAt ?? new Date().toISOString(),
+    },
+  };
+  const completedCount = (['scroll-seek', 'daily-run', 'witness'] as PlaytestModeId[]).filter(
+    (m) => nextModes[m].completed,
+  ).length;
+  const next: PlaytestProgress = {
+    modes: nextModes,
+    completedCount,
+    votedChoice: prev.votedChoice,
+  };
+  writePlaytestProgress(next);
+  return next;
+}
+
+function saveVotedChoiceLocal(choice: GameVoteChoice): void {
+  const prev = getPlaytestProgress();
+  writePlaytestProgress({ ...prev, votedChoice: choice });
+}
+
+function readLocalVoteTallies(): GameVoteTallies {
+  const fallback: GameVoteTallies = {
+    ok: true,
+    total: 0,
+    counts: {
+      'scroll-seek': 0,
+      'hybrid-journey': 0,
+      'community-witness': 0,
+    },
+    persisted: 'local',
+  };
+  if (typeof window === 'undefined' || !window.localStorage) return fallback;
+  try {
+    const raw = window.localStorage.getItem(PLAYTEST_LOCAL_VOTES_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<GameVoteTallies>;
+    const counts = {
+      'scroll-seek': Number(parsed.counts?.['scroll-seek'] ?? 0) || 0,
+      'hybrid-journey': Number(parsed.counts?.['hybrid-journey'] ?? 0) || 0,
+      'community-witness': Number(parsed.counts?.['community-witness'] ?? 0) || 0,
+    };
+    return {
+      ok: true,
+      total: counts['scroll-seek'] + counts['hybrid-journey'] + counts['community-witness'],
+      counts,
+      persisted: 'local',
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocalVoteTallies(tallies: GameVoteTallies): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(PLAYTEST_LOCAL_VOTES_KEY, JSON.stringify(tallies));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export async function fetchGameVoteTallies(): Promise<GameVoteTallies> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${OPS_WORKER_URL}/api/game-votes`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (res.ok) {
+      const json = (await res.json()) as Partial<GameVoteTallies>;
+      if (json && json.counts) {
+        const tallies: GameVoteTallies = {
+          ok: true,
+          total: Number(json.total ?? 0),
+          counts: {
+            'scroll-seek': Number(json.counts['scroll-seek'] ?? 0),
+            'hybrid-journey': Number(json.counts['hybrid-journey'] ?? 0),
+            'community-witness': Number(json.counts['community-witness'] ?? 0),
+          },
+          recent: Array.isArray(json.recent) ? json.recent : undefined,
+          persisted: 'd1',
+        };
+        writeLocalVoteTallies(tallies);
+        return tallies;
+      }
+    }
+  } catch {
+    // Fall back to cached local tallies
+  } finally {
+    clearTimeout(timer);
+  }
+  return readLocalVoteTallies();
+}
+
+export async function submitGameVote(payload: GameVotePayload): Promise<GameVoteTallies> {
+  const voterUid = payload.voterUid || getPlaytestVoterUid();
+  const progress = getPlaytestProgress();
+  const body: GameVotePayload = {
+    ...payload,
+    voterUid,
+    modesCompleted: payload.modesCompleted ?? {
+      'scroll-seek': progress.modes['scroll-seek'].completed,
+      'daily-run': progress.modes['daily-run'].completed,
+      witness: progress.modes.witness.completed,
+    },
+    metrics: payload.metrics ?? {
+      scrollSeekScore: progress.modes['scroll-seek'].score ?? null,
+      hybridJourneyScore: progress.modes['daily-run'].score ?? null,
+      witnessConsensusPoints: progress.modes.witness.consensusPoints ?? null,
+      witnessWordsMapped: progress.modes.witness.wordsMapped ?? null,
+    },
+    pageUrl:
+      payload.pageUrl ?? (typeof window !== 'undefined' ? window.location.href : undefined),
+  };
+
+  if (!payload.dryRun) {
+    saveVotedChoiceLocal(payload.choice);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(`${OPS_WORKER_URL}/api/game-votes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (res.ok) {
+      const json = (await res.json()) as Partial<GameVoteTallies>;
+      if (json && json.counts) {
+        const tallies: GameVoteTallies = {
+          ok: Boolean(json.ok ?? true),
+          total: Number(json.total ?? 0),
+          counts: {
+            'scroll-seek': Number(json.counts['scroll-seek'] ?? 0),
+            'hybrid-journey': Number(json.counts['hybrid-journey'] ?? 0),
+            'community-witness': Number(json.counts['community-witness'] ?? 0),
+          },
+          voteId: json.voteId,
+          choice: json.choice ?? payload.choice,
+          updated: json.updated,
+          emailSent: json.emailSent,
+          persisted: 'd1',
+        };
+        writeLocalVoteTallies(tallies);
+        return tallies;
+      }
+    }
+  } catch {
+    // Fall back gracefully offline
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const localPrev = readLocalVoteTallies();
+  const nextCounts = { ...localPrev.counts };
+  const prevVoted = progress.votedChoice;
+  if (!payload.dryRun) {
+    if (!prevVoted || localPrev.total === 0) {
+      nextCounts[payload.choice] = (nextCounts[payload.choice] || 0) + 1;
+    } else if (prevVoted !== payload.choice) {
+      nextCounts[prevVoted] = Math.max(0, (nextCounts[prevVoted] || 0) - 1);
+      nextCounts[payload.choice] = (nextCounts[payload.choice] || 0) + 1;
+    }
+  }
+  const fallbackResult: GameVoteTallies = {
+    ok: true,
+    total:
+      nextCounts['scroll-seek'] + nextCounts['hybrid-journey'] + nextCounts['community-witness'],
+    counts: nextCounts,
+    choice: payload.choice,
+    emailSent: false,
+    persisted: 'local',
+  };
+  writeLocalVoteTallies(fallbackResult);
+  return fallbackResult;
+}
+
+const SEEDED_WITNESS_CLUSTERS: Record<string, NormalizedBox[]> = {
+  'witness-4q7-raqia': [
+    { x: 0.278, y: 0.546, w: 0.224, h: 0.144 },
+    { x: 0.287, y: 0.554, w: 0.216, h: 0.138 },
+  ],
+  'witness-1qisa-niggas': [
+    { x: 0.178, y: 0.662, w: 0.166, h: 0.116 },
+    { x: 0.186, y: 0.67, w: 0.158, h: 0.11 },
+  ],
+  'witness-p46-logon': [
+    { x: 0.517, y: 0.399, w: 0.168, h: 0.082 },
+    { x: 0.525, y: 0.406, w: 0.161, h: 0.078 },
+  ],
+};
+
+function toPercentBox(b: NormalizedBox): NormalizedBox {
+  const scale = b.x <= 1 && b.y <= 1 && b.w <= 1 && b.h <= 1 ? 100 : 1;
+  return {
+    x: Number((b.x * scale).toFixed(2)),
+    y: Number((b.y * scale).toFixed(2)),
+    w: Number((b.w * scale).toFixed(2)),
+    h: Number((b.h * scale).toFixed(2)),
+  };
+}
+
+function boxIoU(a: NormalizedBox, b: NormalizedBox): number {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.w, b.x + b.w);
+  const y2 = Math.min(a.y + a.h, b.y + b.h);
+  if (x2 <= x1 || y2 <= y1) return 0;
+  const inter = (x2 - x1) * (y2 - y1);
+  const union = a.w * a.h + b.w * b.h - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function normalizeServerBox(raw: unknown): NormalizedBox | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const inner =
+    obj.box && typeof obj.box === 'object' ? (obj.box as Record<string, unknown>) : obj;
+  const x = Number(inner.x);
+  const y = Number(inner.y);
+  const w = Number(inner.w);
+  const h = Number(inner.h);
+  if (![x, y, w, h].every((v) => Number.isFinite(v)) || w <= 0 || h <= 0) return null;
+  const scale = x > 1 || y > 1 || w > 1 || h > 1 ? 100 : 1;
+  return {
+    x: x / scale,
+    y: y / scale,
+    w: w / scale,
+    h: h / scale,
+  };
+}
+
+export async function submitWitnessConsensus(
+  payload: WitnessConsensusPayload,
+): Promise<WitnessConsensusResponse> {
+  const voterUid = payload.voterUid || getPlaytestVoterUid();
+  const defaultSeeds =
+    SEEDED_WITNESS_CLUSTERS[payload.itemId] ??
+    (payload.truthBox
+      ? [
+          payload.truthBox,
+          {
+            x: Math.max(0, payload.truthBox.x + 0.006),
+            y: Math.max(0, payload.truthBox.y + 0.005),
+            w: payload.truthBox.w,
+            h: payload.truthBox.h,
+          },
+        ]
+      : []);
+
+  let serverPriorBoxes: NormalizedBox[] | null = null;
+  let serverTotalWitnesses: number | null = null;
+  let persisted: 'd1' | 'local' = 'local';
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${OPS_WORKER_URL}/api/witness-consensus`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        itemId: payload.itemId,
+        voterUid,
+        status: payload.status,
+        box: payload.status === 'placed' && payload.box ? toPercentBox(payload.box) : null,
+        seedBoxes: defaultSeeds.map((b) => ({ status: 'placed', box: toPercentBox(b) })),
+      }),
+      signal: controller.signal,
+    });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        ok?: boolean;
+        priorBoxes?: unknown[];
+        totalWitnesses?: number;
+      };
+      if (json?.ok && Array.isArray(json.priorBoxes)) {
+        const parsed = json.priorBoxes
+          .map((entry) => normalizeServerBox(entry))
+          .filter((b): b is NormalizedBox => Boolean(b));
+        serverPriorBoxes = parsed.length > 0 ? parsed : defaultSeeds;
+        serverTotalWitnesses =
+          typeof json.totalWitnesses === 'number'
+            ? json.totalWitnesses
+            : serverPriorBoxes.length + 1;
+        persisted = 'd1';
+      }
+    }
+  } catch {
+    // Offline fallback handled below
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const priorBoxes = serverPriorBoxes ?? defaultSeeds;
+  const totalWitnesses = serverTotalWitnesses ?? priorBoxes.length + 1;
+
+  // Save local witness mark cache for offline resilience
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(PLAYTEST_LOCAL_WITNESS_KEY);
+      const map = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      map[payload.itemId] = {
+        status: payload.status,
+        box: payload.box,
+        updatedAt: new Date().toISOString(),
+      };
+      window.localStorage.setItem(PLAYTEST_LOCAL_WITNESS_KEY, JSON.stringify(map));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  if (payload.status === 'illegible' || !payload.box) {
+    return {
+      ok: true,
+      itemId: payload.itemId,
+      status: 'illegible',
+      consensusReached: false,
+      agreedCount: 1,
+      totalWitnesses,
+      consensusPoints: 25,
+      iouWithCluster: 0,
+      priorBoxes,
+      persisted,
+    };
+  }
+
+  let bestIoU = 0;
+  let agreedPrior = 0;
+  for (const prior of priorBoxes) {
+    const iou = boxIoU(payload.box, prior);
+    if (iou > bestIoU) bestIoU = iou;
+    if (iou >= 0.45) agreedPrior += 1;
+  }
+
+  const consensusReached = bestIoU >= 0.45;
+  const agreedCount = consensusReached ? Math.max(2, agreedPrior + 1) : 1;
+  const consensusPoints = consensusReached ? 100 : 0;
+
+  return {
+    ok: true,
+    itemId: payload.itemId,
+    status: 'placed',
+    consensusReached,
+    agreedCount,
+    totalWitnesses: Math.max(totalWitnesses, agreedCount),
+    consensusPoints,
+    iouWithCluster: Number(bestIoU.toFixed(3)),
+    priorBoxes,
+    persisted,
+  };
+}
+

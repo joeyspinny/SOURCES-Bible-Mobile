@@ -335,7 +335,16 @@ export interface DailyPuzzleManifest {
   dates: string[];
 }
 
-export type DailyGameId = 'daily-run' | 'scroll-seek' | 'root-and-branch';
+export type PlaytestModeId = 'scroll-seek' | 'daily-run' | 'witness';
+
+export type DailyGameId =
+  | 'daily-run'
+  | 'scroll-seek'
+  | 'witness'
+  | 'vote'
+  | 'root-and-branch';
+
+export type GameVoteChoice = 'scroll-seek' | 'hybrid-journey' | 'community-witness';
 
 export interface ChallengeContext {
   game: DailyGameId;
@@ -359,3 +368,73 @@ export interface WitnessSubmissionResult {
   persisted: 'kv' | 'd1' | 'stateless' | 'local';
   message: string;
 }
+
+export interface GameVotePayload {
+  choice: GameVoteChoice;
+  voterUid?: string;
+  voterName?: string;
+  comment?: string;
+  modesCompleted?: Partial<Record<PlaytestModeId, boolean>> | string[];
+  metrics?: Record<string, unknown>;
+  pageUrl?: string;
+  dryRun?: boolean;
+}
+
+export interface GameVoteTallies {
+  ok: boolean;
+  total: number;
+  counts: {
+    'scroll-seek': number;
+    'hybrid-journey': number;
+    'community-witness': number;
+  };
+  voteId?: string;
+  choice?: GameVoteChoice;
+  updated?: boolean;
+  emailSent?: boolean;
+  persisted?: 'd1' | 'local';
+  recent?: Array<{
+    id: string;
+    choice: GameVoteChoice;
+    voterName?: string | null;
+    comment?: string | null;
+    createdAt: string;
+  }>;
+}
+
+export interface WitnessConsensusPayload {
+  itemId: string;
+  voterUid?: string;
+  status: 'placed' | 'illegible';
+  box: NormalizedBox | null;
+  truthBox?: NormalizedBox;
+}
+
+export interface WitnessConsensusResponse {
+  ok: boolean;
+  itemId: string;
+  status: 'placed' | 'illegible';
+  consensusReached: boolean;
+  agreedCount: number;
+  totalWitnesses: number;
+  consensusPoints: number;
+  iouWithCluster?: number;
+  priorBoxes: NormalizedBox[];
+  persisted?: 'd1' | 'local';
+}
+
+export interface PlaytestModeMeta {
+  completed: boolean;
+  score?: number;
+  consensusPoints?: number;
+  wordsMapped?: number;
+  elapsedSec?: number;
+  completedAt?: string;
+}
+
+export interface PlaytestProgress {
+  modes: Record<PlaytestModeId, PlaytestModeMeta>;
+  completedCount: number;
+  votedChoice: GameVoteChoice | null;
+}
+

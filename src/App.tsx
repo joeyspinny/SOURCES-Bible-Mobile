@@ -26,9 +26,8 @@ import { IntroJourneyOverlay } from './components/IntroJourneyOverlay';
 import { ReverseProvenanceSheet } from './components/ReverseProvenanceSheet';
 import { FeedbackComposer } from './components/FeedbackComposer';
 import { WordSearchSheet } from './components/WordSearchSheet';
-import { ScrollSeekGame, type ScrollSeekCompletionPayload } from './components/ScrollSeekGame';
 import { RootBranchGame, type RootBranchStreakInfo } from './components/RootBranchGame';
-import { UnifiedDailyRunGame } from './components/UnifiedDailyRunGame';
+import { DailyPlaytestHub } from './components/DailyPlaytestHub';
 import { INTRO_JOURNEY_STEPS } from './data/introJourney';
 import { getIntermediarySourceById } from './data/intermediarySources';
 import { hapticLight, hapticSelection } from './utils/haptics';
@@ -42,9 +41,6 @@ import {
   getTodayDateStr,
   parseChallengeFromUrl,
   saveRootBranchDailyResult,
-  saveScrollSeekDailyResult,
-  saveUnifiedDailyRunResult,
-  submitWitnessBox,
 } from './utils/dailyGamesApi';
 
 type DeviceMode = 'phone' | 'tablet' | 'full';
@@ -686,6 +682,8 @@ export function App() {
       scrollSeekScore: s.scrollSeek.score,
       rootBranchStreak: s.rootAndBranch.streak,
       rootBranchDoneToday: s.rootAndBranch.completedToday,
+      playtestCompletedCount: s.playtestCompletedCount,
+      votedChoice: s.votedChoice,
       dailyRun: s.dailyRun,
     };
   }, [dailyDay, dailySummaryRevision]);
@@ -748,42 +746,7 @@ export function App() {
     setDailyFlight(null);
   }, []);
 
-  const handleCompleteUnifiedRun = useCallback(
-    (payload: {
-      day: string;
-      runId: string;
-      runNumber: number;
-      score: number;
-      streak: number;
-      completedRunIds: string[];
-    }) => {
-      saveUnifiedDailyRunResult(payload.day, {
-        runId: payload.runId,
-        score: payload.score,
-        streak: payload.streak,
-        completedRunIds: payload.completedRunIds,
-      });
-      setDailySummaryRevision((v) => v + 1);
-    },
-    [],
-  );
-
-  const handleScrollSeekComplete = useCallback((summary: ScrollSeekCompletionPayload) => {
-    const bonusStatus: 'unplayed' | 'verified' | 'flagged' =
-      summary.witnessStatus === 'Verified'
-        ? 'verified'
-        : summary.witnessStatus === 'Flagged'
-          ? 'flagged'
-          : summary.witnessStatus === 'Skipped'
-            ? 'unplayed'
-            : 'verified';
-    saveScrollSeekDailyResult(summary.day, {
-      score: summary.dailyScore,
-      accuracyPts: summary.dailyAccuracy,
-      speedPts: summary.dailySpeed,
-      bonusStatus,
-      completed: true,
-    });
+  const handlePlaytestProgressChange = useCallback(() => {
     setDailySummaryRevision((v) => v + 1);
   }, []);
 
@@ -927,35 +890,20 @@ export function App() {
           </div>
         )}
 
-      {/* Daily Scripture Games (Full-height inside .mobile-app-shell, respecting Phone|Tablet|Full) */}
-      {activeDailyGame === 'daily-run' && (
-        <UnifiedDailyRunGame
+      {/* Daily Scroll Lab 3-Mode Playtest Hub (Full-height inside .mobile-app-shell, respecting Phone|Tablet|Full) */}
+      {(activeDailyGame === 'daily-run' ||
+        activeDailyGame === 'scroll-seek' ||
+        activeDailyGame === 'witness' ||
+        activeDailyGame === 'vote') && (
+        <DailyPlaytestHub
           bundle={dailyBundle}
-          day={dailyDay}
-          loading={dailyBundleLoading}
-          error={dailyBundleError}
-          challenge={activeDailyChallenge}
+          initialGame={activeDailyGame}
           flightActive={Boolean(dailyFlight?.active)}
           onStartFlight={handleStartDailyFlight}
           onSkipFlight={handleCompleteDailyFlight}
           onClose={handleCloseDailyGame}
-          onCompleteRun={handleCompleteUnifiedRun}
+          onProgressChange={handlePlaytestProgressChange}
           onExploreConcordance={handleExploreConcordanceFromGame}
-          buildShareUrl={buildChallengeShareUrl}
-        />
-      )}
-
-      {activeDailyGame === 'scroll-seek' && (
-        <ScrollSeekGame
-          bundle={dailyBundle}
-          day={dailyDay}
-          loading={dailyBundleLoading}
-          error={dailyBundleError}
-          challenge={activeDailyChallenge}
-          onClose={handleCloseDailyGame}
-          onCompleteRun={handleScrollSeekComplete}
-          onSubmitWitness={submitWitnessBox}
-          buildShareUrl={buildChallengeShareUrl}
         />
       )}
 
