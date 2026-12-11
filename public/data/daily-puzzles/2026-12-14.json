@@ -1,0 +1,2963 @@
+{
+  "schemaVersion": "3.0",
+  "date": "2026-12-14",
+  "generatedAt": "2026-12-11T04:42:41.228Z",
+  "validation": {
+    "geminiChecked": false,
+    "method": "deterministic-fallback",
+    "checksPassed": true,
+    "notes": "Gemini validation skipped via --skip-gemini; deterministic schema & asset checks passed."
+  },
+  "scrollSeek": {
+    "id": "scroll-seek-2026-12-14",
+    "dayLabel": "Daily Scroll · 2026-12-14",
+    "items": [
+      {
+        "id": "vaticanus-matt2-bethleem",
+        "order": 1,
+        "isBonus": false,
+        "corpus": "4th-Century Greek Codex",
+        "manuscriptTitle": "Codex Vaticanus (Vat.gr.1209), p. 1236",
+        "dateLabel": "c. 325–350 CE",
+        "provenance": "Biblioteca Apostolica Vaticana (Vat.gr.1209, p. 1236); 19th-century facsimile archive scan",
+        "license": "Public domain",
+        "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:Codex_Vaticanus_Matthew_1,22-2,18.jpg",
+        "reference": "Matthew 2:1",
+        "language": "Greek",
+        "testament": "NT",
+        "strongs": "G0965",
+        "fullVerseEn": "Now after Jesus was born in Bethlehem of Judea in the days of Herod the king, behold, wise men from the east came to Jerusalem.",
+        "highlightTargetEn": "Bethlehem",
+        "targetOriginal": "ΒΗΘΛΕΕΜ",
+        "targetDisplay": "ΒΗΘΛΕΕΜ",
+        "targetLexical": "Βηθλεέμ",
+        "transliteration": "bayth-le-EM",
+        "gloss": "Bethlehem",
+        "imageUrl": "/data/daily-puzzles/assets/scroll-seek/vaticanus_matt2_bethleem.webp",
+        "imageWidth": 600,
+        "imageHeight": 439,
+        "bbox": {
+          "x": 0.4317,
+          "y": 0.7221,
+          "w": 0.4083,
+          "h": 0.1093
+        },
+        "targetBoxSize": {
+          "w": 0.4818,
+          "h": 0.1366
+        },
+        "hintBand": {
+          "yMin": 0.6902,
+          "yMax": 0.8633
+        },
+        "scholarlyNote": "Just above ΕΝ ΒΗΘΛΕΕΜ, a medieval hand added the chapter mark 'C:2' in the left margin alongside the original Alexandrian section numeral (Z) and the abbreviated nomen sacrum ΙΥ (Ἰησοῦ)."
+      },
+      {
+        "id": "sinaiticus-john1-logos",
+        "isBonus": false,
+        "corpus": "4th-Century Greek Codex",
+        "manuscriptTitle": "Codex Sinaiticus (Add MS 43725), fol. 247r",
+        "dateLabel": "c. 330–360 CE",
+        "provenance": "British Library / Codex Sinaiticus Project (Add MS 43725, fol. 247r)",
+        "license": "Public domain",
+        "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:Codex_Sinaiticus_John_1.jpg",
+        "reference": "John 1:1",
+        "language": "Greek",
+        "testament": "NT",
+        "strongs": "G3056",
+        "fullVerseEn": "In the beginning was the Word, and the Word was with God, and the Word was God.",
+        "highlightTargetEn": "Word",
+        "targetOriginal": "ΛΟΓΟC",
+        "targetDisplay": "ΛΟΓΟC",
+        "targetLexical": "λόγος",
+        "transliteration": "LO-gos",
+        "gloss": "Word",
+        "imageUrl": "/data/daily-puzzles/assets/scroll-seek/sinaiticus_john1_logos.webp",
+        "imageWidth": 600,
+        "imageHeight": 457,
+        "bbox": {
+          "x": 0.5571,
+          "y": 0.2966,
+          "w": 0.1665,
+          "h": 0.0847
+        },
+        "targetBoxSize": {
+          "w": 0.1965,
+          "h": 0.1059
+        },
+        "hintBand": {
+          "yMin": 0.2366,
+          "yMax": 0.5213
+        },
+        "scholarlyNote": "At the top of John's Gospel in Codex Sinaiticus, ΕΝΑΡΧΗΗΝΟΛΟΓΟC runs together in four-column biblical majuscule (uncial) script with zero spaces between words.",
+        "order": 2
+      },
+      {
+        "id": "leningrad-deut6-shema",
+        "isBonus": false,
+        "corpus": "Leningrad Codex",
+        "manuscriptTitle": "Leningrad Codex (Firkovich B 19 A), fol. 103r",
+        "dateLabel": "1008 CE",
+        "provenance": "National Library of Russia, Saint Petersburg (Ms. Firkovich B 19 A, fol. 103r)",
+        "license": "Public domain",
+        "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:Leningrad_Codex_Folio_103r.jpg",
+        "reference": "Deuteronomy 6:4",
+        "language": "Hebrew",
+        "testament": "OT",
+        "strongs": "H8085",
+        "fullVerseEn": "Hear, O Israel: The LORD our God, the LORD is one.",
+        "highlightTargetEn": "Hear",
+        "targetOriginal": "שְׁמַע",
+        "targetDisplay": "שְׁמַע",
+        "targetLexical": "שָׁמַע",
+        "transliteration": "she-MA",
+        "gloss": "Hear!",
+        "imageUrl": "/data/daily-puzzles/assets/scroll-seek/leningrad_deut6_shema.webp",
+        "imageWidth": 600,
+        "imageHeight": 467,
+        "bbox": {
+          "x": 0.4945,
+          "y": 0.2851,
+          "w": 0.1295,
+          "h": 0.1088
+        },
+        "targetBoxSize": {
+          "w": 0.1528,
+          "h": 0.136
+        },
+        "hintBand": {
+          "yMin": 0.2251,
+          "yMax": 0.5339
+        },
+        "scholarlyNote": "In Jewish scribal tradition, both the final ע (ayin) of שְׁמַע and the final ד (dalet) of אֶחָד on the next line are written extra-large (majuscule letters), spelling עֵד ('witness').",
+        "order": 3
+      },
+      {
+        "id": "dss-isaiah40-bamidbar",
+        "isBonus": false,
+        "corpus": "Dead Sea Scrolls",
+        "manuscriptTitle": "Great Isaiah Scroll (1QIsaᵃ), Col. XXXIII",
+        "dateLabel": "c. 125 BCE",
+        "provenance": "Dead Sea Scrolls Digital Library, Israel Museum, Jerusalem (Shrine of the Book); Google Art Project scan",
+        "license": "Public domain",
+        "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:The_Great_Isaiah_Scroll_MS_A_(1QIsa)_-_Google_Art_Project-x0-y0.jpg",
+        "reference": "Isaiah 40:3",
+        "language": "Hebrew",
+        "testament": "OT",
+        "strongs": "H4057",
+        "fullVerseEn": "A voice cries: \"In the wilderness prepare the way of the LORD; make straight in the desert a highway for our God.\"",
+        "highlightTargetEn": "In the wilderness",
+        "targetOriginal": "במדבר",
+        "targetDisplay": "במדבר",
+        "targetLexical": "בַּמִּדְבָּר",
+        "transliteration": "bam-mid-BAR",
+        "gloss": "in the wilderness",
+        "imageUrl": "/data/daily-puzzles/assets/scroll-seek/dss_isaiah40_bamidbar.webp",
+        "imageWidth": 600,
+        "imageHeight": 468,
+        "bbox": {
+          "x": 0.5233,
+          "y": 0.3547,
+          "w": 0.14,
+          "h": 0.0897
+        },
+        "targetBoxSize": {
+          "w": 0.1652,
+          "h": 0.1121
+        },
+        "hintBand": {
+          "yMin": 0.2947,
+          "yMax": 0.5844
+        },
+        "scholarlyNote": "For the Qumran community itself, במדבר ('in the wilderness') was their defining self-identity—their Community Rule (1QS VIII) cites this very column to explain why they withdrew to the Judean desert.",
+        "order": 4
+      },
+      {
+        "id": "leningrad-ps51-tahor",
+        "isBonus": false,
+        "corpus": "Leningrad Codex",
+        "manuscriptTitle": "Leningrad Codex (Firkovich B 19 A), fol. 375v",
+        "dateLabel": "1008 CE",
+        "provenance": "National Library of Russia, Saint Petersburg (Ms. Firkovich B 19 A, fol. 375v)",
+        "license": "Public domain",
+        "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:Leningrad_Codex_Folio_375v.jpg",
+        "reference": "Psalm 51:10",
+        "language": "Hebrew",
+        "testament": "OT",
+        "strongs": "H2889",
+        "fullVerseEn": "Create in me a clean heart, O God, and renew a right spirit within me.",
+        "highlightTargetEn": "clean",
+        "targetOriginal": "טָ֭הוֹר",
+        "targetDisplay": "טָ֭הוֹר",
+        "targetLexical": "טָהוֹר",
+        "transliteration": "ta-HOR",
+        "gloss": "clean / pure",
+        "imageUrl": "/data/daily-puzzles/assets/scroll-seek/leningrad_ps51_tahor.webp",
+        "imageWidth": 600,
+        "imageHeight": 467,
+        "bbox": {
+          "x": 0.3711,
+          "y": 0.5372,
+          "w": 0.0974,
+          "h": 0.0845
+        },
+        "targetBoxSize": {
+          "w": 0.1149,
+          "h": 0.1056
+        },
+        "hintBand": {
+          "yMin": 0.4772,
+          "yMax": 0.7617
+        },
+        "scholarlyNote": "Positioned right beside לֵב ('heart') and בְּרָא ('create'—the same verb used in Genesis 1:1), טָהוֹר carries Tiberian vowel points and poetic cantillation accents.",
+        "order": 5
+      },
+      {
+        "id": "bonus-p52-john18-aletheias",
+        "isBonus": true,
+        "corpus": "Early NT Papyri",
+        "manuscriptTitle": "Rylands Library Papyrus P52 (P.Ryl.Gk. 457, Verso)",
+        "dateLabel": "c. 125 CE",
+        "provenance": "John Rylands Research Institute and Library, University of Manchester",
+        "license": "Public domain",
+        "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:P52_verso.jpg",
+        "reference": "John 18:37",
+        "language": "Greek",
+        "testament": "NT",
+        "strongs": "G0225",
+        "fullVerseEn": "\"For this purpose I was born and for this purpose I have come into the world—to bear witness to the truth.\"",
+        "highlightTargetEn": "the truth",
+        "targetOriginal": "ΤΗΣ ΑΛΗΘΕΙΑΣ",
+        "targetDisplay": "ΤΗΣ ΑΛΗΘΕΙΑΣ",
+        "targetLexical": "ἀλήθεια",
+        "transliteration": "tēs a-lē-THEI-as",
+        "gloss": "of the truth",
+        "imageUrl": "/data/daily-puzzles/assets/scroll-seek/bonus_p52_john18_aletheias.webp",
+        "imageWidth": 600,
+        "imageHeight": 468,
+        "bbox": {
+          "x": 0.0543,
+          "y": 0.458,
+          "w": 0.9257,
+          "h": 0.2441
+        },
+        "targetBoxSize": {
+          "w": 0.92,
+          "h": 0.3051
+        },
+        "hintBand": {
+          "yMin": 0.398,
+          "yMax": 0.8421
+        },
+        "scholarlyNote": "Two or Three Witnesses: On the oldest surviving New Testament fragment (about the size of a credit card), frayed papyrus fibers and missing left/right margins leave AI OCR uncertain—yet human witnesses trace ΤΗC ΑΛΗΘΕ[ΙΑC] across the third line.",
+        "order": "bonus"
+      }
+    ]
+  },
+  "rootAndBranch": {
+    "featuredDayIndex": 4,
+    "puzzles": [
+      {
+        "id": 1,
+        "dayLabel": "Day 1",
+        "language": "Ancient Hebrew",
+        "dir": "rtl",
+        "word": "נָשָׂא",
+        "phonetic": "na-SĀ",
+        "speechText": "na-sah",
+        "strongs": "H5375",
+        "testament": "OT",
+        "totalOccurrences": 654,
+        "englishQuery": "lift up",
+        "prompt": "2 of these verses secretly share this exact ancient word. Tap the 1 impostor.",
+        "hint": "Look for the verse about washing and purifying from sin rather than lifting a weight, carrying guilt, or raising a face.",
+        "anchor": {
+          "id": "anchor",
+          "ref": "Isaiah 53:4",
+          "textBefore": "Surely he has ",
+          "targetWord": "borne",
+          "textAfter": " our griefs and carried our sorrows.",
+          "branchMeaning": "Carrying a burden",
+          "branchNote": "Here nāśāʾ pictures lifting another person's heavy load onto one's own shoulders.",
+          "manuscript": "Great Isaiah Scroll (1QIsaᵃ)",
+          "manuscriptDate": "c. 125 BCE",
+          "provenance": "Dead Sea Scrolls · Isaiah 53:4",
+          "centerpiece": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p1_centerpiece.webp",
+            "width": 640,
+            "height": 210,
+            "box": {
+              "x": 0.8076,
+              "y": 0.3913,
+              "w": 0.1581,
+              "h": 0.2754
+            },
+            "manuscript": "Great Isaiah Scroll (1QIsaᵃ)",
+            "date": "c. 125 BCE",
+            "verseRef": "Isaiah 53:4"
+          },
+          "proofCrop": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p1_anchor_proof.webp",
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.7804,
+              "y": 0.4167,
+              "w": 0.1804,
+              "h": 0.3045
+            },
+            "originalForm": "נשא",
+            "translit": "nāśāʾ"
+          }
+        },
+        "choices": [
+          {
+            "id": "c1",
+            "ref": "Exodus 34:7",
+            "textBefore": "...keeping steadfast love for thousands, ",
+            "targetWord": "forgiving",
+            "textAfter": " iniquity and transgression and sin...",
+            "isImpostor": false,
+            "branchMeaning": "Lifting away guilt",
+            "branchNote": "In legal and covenant Hebrew, lifting a burden off someone's shoulders became the standard idiom for forgiving sin.",
+            "manuscript": "Leningrad Codex",
+            "manuscriptDate": "1008 CE",
+            "provenance": "Leningrad Codex · Exodus 34:7",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p1_choice_c1_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.678,
+                "y": 0.36,
+                "w": 0.1785,
+                "h": 0.3133
+              },
+              "originalForm": "נֹשֵׂא",
+              "translit": "nōśēʾ"
+            }
+          },
+          {
+            "id": "c2",
+            "ref": "Psalm 51:2",
+            "textBefore": "Wash me thoroughly from my iniquity, and ",
+            "targetWord": "cleanse",
+            "textAfter": " me from my sin!",
+            "isImpostor": true,
+            "impostorWord": "טָהַר",
+            "impostorTranslit": "ṭāhar (purify/cleanse)",
+            "impostorExplain": "Impostor spotted! Psalm 51:2 uses `טַהֲרֵנִי` (from `טָהַר`, *ṭāhar*, 'purify/cleanse') — a completely different verb from `נָשָׂא`.",
+            "provenance": "Masoretic Text · Psalm 51:2"
+          },
+          {
+            "id": "c3",
+            "ref": "Numbers 6:26",
+            "textBefore": "The LORD ",
+            "targetWord": "lift up",
+            "textAfter": " his countenance upon you and give you peace.",
+            "isImpostor": false,
+            "branchMeaning": "Raising one's gaze",
+            "branchNote": "To lift one's face toward someone is a warm Hebrew gesture of turning toward them with welcome and favor.",
+            "manuscript": "Leningrad Codex",
+            "manuscriptDate": "1008 CE",
+            "provenance": "Leningrad Codex · Numbers 6:26",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p1_choice_c3_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.4475,
+                "y": 0.4,
+                "w": 0.1514,
+                "h": 0.2833
+              },
+              "originalForm": "יִשָּׂא",
+              "translit": "yiśśāʾ"
+            }
+          }
+        ],
+        "step2": {
+          "prompt": "All 3 verses share this ancient word. Which physical image connects them?",
+          "options": [
+            {
+              "id": "a",
+              "label": "Pouring oil into a bronze lamp",
+              "isCorrect": false
+            },
+            {
+              "id": "b",
+              "label": "Lifting up and carrying a weight",
+              "isCorrect": true
+            },
+            {
+              "id": "c",
+              "label": "Scribing letters onto clay",
+              "isCorrect": false
+            }
+          ]
+        },
+        "reveal": {
+          "rootLabel": "Lift up / carry",
+          "insight": "In Biblical Hebrew, nāśāʾ describes physically lifting or carrying something upward—whether hoisting a heavy load in Isaiah 53:4, raising one's face in welcome in Numbers 6:26, or lifting guilt off a person's shoulders in Exodus 34:7. Even though these senses share one verb, each sentence settles its own specific meaning: 'forgive' in Exodus does not secretly mean 'raise your eyes,' just as 'lift up' in Numbers is a greeting rather than a pardon."
+        },
+        "concordance": {
+          "strongs": "H5375",
+          "testament": "OT",
+          "totalOccurrences": 654,
+          "buckets": [
+            {
+              "id": "lift_up",
+              "label": "lift up",
+              "count": 184
+            },
+            {
+              "id": "bear_carry",
+              "label": "bear / carry",
+              "count": 142
+            },
+            {
+              "id": "forgive",
+              "label": "forgive",
+              "count": 28
+            },
+            {
+              "id": "take",
+              "label": "take",
+              "count": 19
+            }
+          ],
+          "entries": [
+            {
+              "ref": "Isaiah 53:4",
+              "bucketId": "bear_carry",
+              "textBefore": "Surely he has ",
+              "targetWord": "borne",
+              "textAfter": " our griefs and carried our sorrows.",
+              "manuscriptForm": "נָשָׂא",
+              "translit": "nāśāʾ",
+              "manuscriptTag": "1QIsaᵃ · Dead Sea Scrolls",
+              "senseTag": "carry a burden"
+            },
+            {
+              "ref": "Genesis 4:13",
+              "bucketId": "bear_carry",
+              "textBefore": "Cain said to the LORD, 'My punishment is greater than I can ",
+              "targetWord": "bear",
+              "textAfter": ".'",
+              "manuscriptForm": "נְשֹׂא",
+              "translit": "nəśōʾ",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "endure / carry weight"
+            },
+            {
+              "ref": "Exodus 34:7",
+              "bucketId": "forgive",
+              "textBefore": "...keeping steadfast love for thousands, ",
+              "targetWord": "forgiving",
+              "textAfter": " iniquity and transgression and sin.",
+              "manuscriptForm": "נֹשֵׂא",
+              "translit": "nōśēʾ",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "lift away guilt"
+            },
+            {
+              "ref": "Psalm 32:5",
+              "bucketId": "forgive",
+              "textBefore": "I said, 'I will confess my transgressions to the LORD,' and you ",
+              "targetWord": "forgave",
+              "textAfter": " the iniquity of my sin.",
+              "manuscriptForm": "נָשָׂאתָ",
+              "translit": "nāśāʾtā",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "pardon / lift off"
+            },
+            {
+              "ref": "Numbers 6:26",
+              "bucketId": "lift_up",
+              "textBefore": "The LORD ",
+              "targetWord": "lift up",
+              "textAfter": " his countenance upon you and give you peace.",
+              "manuscriptForm": "יִשָּׂא",
+              "translit": "yiśśāʾ",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "turn face in favor"
+            },
+            {
+              "ref": "Psalm 121:1",
+              "bucketId": "lift_up",
+              "textBefore": "I ",
+              "targetWord": "lift up",
+              "textAfter": " my eyes to the hills. From where does my help come?",
+              "manuscriptForm": "אֶשָּׂא",
+              "translit": "ʾeśśāʾ",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "raise one's gaze"
+            },
+            {
+              "ref": "Exodus 20:7",
+              "bucketId": "take",
+              "textBefore": "You shall not ",
+              "targetWord": "take",
+              "textAfter": " the name of the LORD your God in vain.",
+              "manuscriptForm": "תִשָּׂא",
+              "translit": "ṯiśśāʾ",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "take up upon lips"
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "dayLabel": "Day 2",
+        "language": "Ancient Hebrew",
+        "dir": "rtl",
+        "word": "פָּנִים",
+        "phonetic": "pa-NĪM",
+        "speechText": "pa-neem",
+        "strongs": "H6440",
+        "testament": "OT",
+        "totalOccurrences": 2126,
+        "englishQuery": "face",
+        "prompt": "2 of these verses secretly share this exact ancient word. Tap the 1 impostor.",
+        "hint": "One verse asks to behold radiant majesty or splendor rather than a face, surface, or personal presence.",
+        "anchor": {
+          "id": "anchor",
+          "ref": "Genesis 1:2",
+          "textBefore": "The earth was without form and void, and darkness was over the ",
+          "targetWord": "surface",
+          "textAfter": " of the deep.",
+          "branchMeaning": "Outer surface",
+          "branchNote": "Hebrew calls the upward-facing top of water or earth its pānîm—the 'face' turned toward the sky.",
+          "manuscript": "Leningrad Codex",
+          "manuscriptDate": "1008 CE",
+          "provenance": "Leningrad Codex · Genesis 1:2",
+          "centerpiece": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p2_centerpiece.webp",
+            "width": 640,
+            "height": 210,
+            "box": {
+              "x": 0.4831,
+              "y": 0.3333,
+              "w": 0.1093,
+              "h": 0.3
+            },
+            "manuscript": "Leningrad Codex",
+            "date": "1008 CE",
+            "verseRef": "Genesis 1:2"
+          },
+          "proofCrop": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p2_anchor_proof.webp",
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.4388,
+              "y": 0.3214,
+              "w": 0.1212,
+              "h": 0.3214
+            },
+            "originalForm": "פְּנֵי",
+            "translit": "pənê"
+          }
+        },
+        "choices": [
+          {
+            "id": "c1",
+            "ref": "Exodus 33:18",
+            "textBefore": "Moses said, 'Please show me your ",
+            "targetWord": "glory",
+            "textAfter": ".'",
+            "isImpostor": true,
+            "impostorWord": "כָּבוֹד",
+            "impostorTranslit": "kāḇōḏ (weight/glory)",
+            "impostorExplain": "Impostor spotted! Exodus 33:18 uses `כְּבֹדֶךָ` (from `כָּבוֹד`, *kāḇōḏ*, 'weight/glory') — a completely different noun from `פָּנִים`.",
+            "provenance": "Masoretic Text · Exodus 33:18"
+          },
+          {
+            "id": "c2",
+            "ref": "Psalm 34:5",
+            "textBefore": "Those who look to him are radiant, and their ",
+            "targetWord": "faces",
+            "textAfter": " shall never be ashamed.",
+            "isImpostor": false,
+            "branchMeaning": "Human faces",
+            "branchNote": "Always plural in form (pānîm), the word literally names the human face where joy, radiance, or shame shows.",
+            "manuscript": "Leningrad Codex",
+            "manuscriptDate": "1008 CE",
+            "provenance": "Leningrad Codex · Psalm 34:5",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p2_choice_c2_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.4158,
+                "y": 0.32,
+                "w": 0.1729,
+                "h": 0.3067
+              },
+              "originalForm": "וּפְנֵיהֶם",
+              "translit": "ûp̄ənêhem"
+            }
+          },
+          {
+            "id": "c3",
+            "ref": "Exodus 33:14",
+            "textBefore": "And he said, 'My ",
+            "targetWord": "presence",
+            "textAfter": " will go with you, and I will give you rest.'",
+            "isImpostor": false,
+            "branchMeaning": "Personal presence",
+            "branchNote": "To have someone's 'face' turned toward you means having them personally present alongside you.",
+            "manuscript": "Leningrad Codex",
+            "manuscriptDate": "1008 CE",
+            "provenance": "Leningrad Codex · Exodus 33:14",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p2_choice_c3_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.4468,
+                "y": 0.3172,
+                "w": 0.0842,
+                "h": 0.2966
+              },
+              "originalForm": "פָּנַי",
+              "translit": "pānay"
+            }
+          }
+        ],
+        "step2": {
+          "prompt": "All 3 verses share this ancient word. Which physical image connects them?",
+          "options": [
+            {
+              "id": "a",
+              "label": "Folding linen inside a cedar chest",
+              "isCorrect": false
+            },
+            {
+              "id": "b",
+              "label": "Sounding a silver trumpet at dawn",
+              "isCorrect": false
+            },
+            {
+              "id": "c",
+              "label": "A face turned outward to meet you",
+              "isCorrect": true
+            }
+          ]
+        },
+        "reveal": {
+          "rootLabel": "Turned face / front",
+          "insight": "Always plural in grammar, pānîm begins with the human face and extends to whatever front or surface meets the eye—such as the top of ocean waters in Genesis 1:2 or God's personal presence in Exodus 33:14. Context keeps each sense distinct: Genesis refers strictly to the physical expanse of the deep, while Exodus uses 'my face' as an idiom for personal accompaniment."
+        },
+        "concordance": {
+          "strongs": "H6440",
+          "testament": "OT",
+          "totalOccurrences": 2126,
+          "buckets": [
+            {
+              "id": "before",
+              "label": "before",
+              "count": 1137
+            },
+            {
+              "id": "face",
+              "label": "face / faces",
+              "count": 390
+            },
+            {
+              "id": "presence",
+              "label": "presence",
+              "count": 76
+            },
+            {
+              "id": "surface",
+              "label": "surface",
+              "count": 42
+            }
+          ],
+          "entries": [
+            {
+              "ref": "Genesis 1:2",
+              "bucketId": "surface",
+              "textBefore": "Darkness was over the ",
+              "targetWord": "surface",
+              "textAfter": " of the deep.",
+              "manuscriptForm": "פְּנֵי",
+              "translit": "pənê",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "outer surface"
+            },
+            {
+              "ref": "Genesis 11:8",
+              "bucketId": "surface",
+              "textBefore": "So the LORD dispersed them from there over the ",
+              "targetWord": "face",
+              "textAfter": " of all the earth.",
+              "manuscriptForm": "פְּנֵי",
+              "translit": "pənê",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "expanse / surface"
+            },
+            {
+              "ref": "Psalm 34:5",
+              "bucketId": "face",
+              "textBefore": "Those who look to him are radiant, and their ",
+              "targetWord": "faces",
+              "textAfter": " shall never be ashamed.",
+              "manuscriptForm": "וּפְנֵיהֶם",
+              "translit": "ûp̄ənêhem",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "human countenance"
+            },
+            {
+              "ref": "Numbers 6:25",
+              "bucketId": "face",
+              "textBefore": "The LORD make his ",
+              "targetWord": "face",
+              "textAfter": " to shine upon you and be gracious to you.",
+              "manuscriptForm": "פָּנָיו",
+              "translit": "pānāw",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "shining favor"
+            },
+            {
+              "ref": "Exodus 33:14",
+              "bucketId": "presence",
+              "textBefore": "And he said, 'My ",
+              "targetWord": "presence",
+              "textAfter": " will go with you, and I will give you rest.'",
+              "manuscriptForm": "פָּנַי",
+              "translit": "pānay",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "personal accompaniment"
+            },
+            {
+              "ref": "Genesis 3:8",
+              "bucketId": "presence",
+              "textBefore": "And the man and his wife hid themselves from the ",
+              "targetWord": "presence",
+              "textAfter": " of the LORD God.",
+              "manuscriptForm": "מִפְּנֵי",
+              "translit": "mippənê",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "away from the face of"
+            },
+            {
+              "ref": "Genesis 23:12",
+              "bucketId": "before",
+              "textBefore": "Then Abraham bowed down ",
+              "targetWord": "before",
+              "textAfter": " the people of the land.",
+              "manuscriptForm": "לִפְנֵי",
+              "translit": "lip̄nê",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "in front of"
+            }
+          ]
+        }
+      },
+      {
+        "id": 3,
+        "dayLabel": "Day 3",
+        "language": "Ancient Hebrew",
+        "dir": "rtl",
+        "word": "שָׁלוֹם",
+        "phonetic": "sha-LŌM",
+        "speechText": "sha-lohm",
+        "strongs": "H7965",
+        "testament": "OT",
+        "totalOccurrences": 237,
+        "englishQuery": "peace",
+        "prompt": "2 of these verses secretly share this exact ancient word. Tap the 1 impostor.",
+        "hint": "One verse contrasts a soft, tender reply against a harsh word—check the adjective used in Proverbs 15:1.",
+        "anchor": {
+          "id": "anchor",
+          "ref": "Psalm 34:14",
+          "textBefore": "Turn away from evil and do good; seek ",
+          "targetWord": "peace",
+          "textAfter": " and pursue it.",
+          "branchMeaning": "Social peace",
+          "branchNote": "In relationships and communities, šālôm describes unbroken harmony where nothing is fractured by hostility.",
+          "manuscript": "Leningrad Codex",
+          "manuscriptDate": "1008 CE",
+          "provenance": "Leningrad Codex · Psalm 34:14",
+          "centerpiece": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p3_centerpiece.webp",
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.3073,
+              "y": 0.3267,
+              "w": 0.1605,
+              "h": 0.3067
+            },
+            "manuscript": "Leningrad Codex",
+            "date": "1008 CE",
+            "verseRef": "Psalm 34:14"
+          },
+          "proofCrop": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p3_anchor_proof.webp",
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.3073,
+              "y": 0.3267,
+              "w": 0.1605,
+              "h": 0.3067
+            },
+            "originalForm": "שָׁלוֹם",
+            "translit": "šālôm"
+          }
+        },
+        "choices": [
+          {
+            "id": "c1",
+            "ref": "Jeremiah 29:11",
+            "textBefore": "For I know the plans I have for you, declares the LORD, plans for ",
+            "targetWord": "welfare",
+            "textAfter": " and not for evil, to give you a future and a hope.",
+            "isImpostor": false,
+            "branchMeaning": "Civic well-being",
+            "branchNote": "For exiles in Babylon, šālôm means thriving stability, safety, and flourishing life—not merely the absence of war.",
+            "manuscript": "Leningrad Codex",
+            "manuscriptDate": "1008 CE",
+            "provenance": "Leningrad Codex · Jeremiah 29:11",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p3_choice_c1_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.7209,
+                "y": 0.34,
+                "w": 0.1763,
+                "h": 0.32
+              },
+              "originalForm": "שָׁלוֹם",
+              "translit": "šālôm"
+            }
+          },
+          {
+            "id": "c2",
+            "ref": "Psalm 38:3",
+            "textBefore": "There is no soundness in my flesh because of your indignation; there is no ",
+            "targetWord": "health",
+            "textAfter": " in my bones because of my sin.",
+            "isImpostor": false,
+            "branchMeaning": "Bodily soundness",
+            "branchNote": "Applied to the human body, šālôm means intact physical health—bones that are whole and uninjured.",
+            "manuscript": "Leningrad Codex",
+            "manuscriptDate": "1008 CE",
+            "provenance": "Leningrad Codex · Psalm 38:3",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p3_choice_c2_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.1778,
+                "y": 0.3345,
+                "w": 0.1942,
+                "h": 0.3241
+              },
+              "originalForm": "שָׁלוֹם",
+              "translit": "šālôm"
+            }
+          },
+          {
+            "id": "c3",
+            "ref": "Proverbs 15:1",
+            "textBefore": "A ",
+            "targetWord": "gentle",
+            "textAfter": " answer turns away wrath, but a harsh word stirs up anger.",
+            "isImpostor": true,
+            "impostorWord": "רַךְ",
+            "impostorTranslit": "raḵ (tender/soft)",
+            "impostorExplain": "Impostor spotted! Proverbs 15:1 uses `רַךְ` (*raḵ*, 'tender/soft/gentle') — a completely different adjective from `שָׁלוֹם`.",
+            "provenance": "Masoretic Text · Proverbs 15:1"
+          }
+        ],
+        "step2": {
+          "prompt": "All 3 verses share this ancient word. Which physical image connects them?",
+          "options": [
+            {
+              "id": "a",
+              "label": "Making whole, intact, and unbroken",
+              "isCorrect": true
+            },
+            {
+              "id": "b",
+              "label": "Dividing grain loaves at a city gate",
+              "isCorrect": false
+            },
+            {
+              "id": "c",
+              "label": "Sharpening an iron plow on stone",
+              "isCorrect": false
+            }
+          ]
+        },
+        "reveal": {
+          "rootLabel": "Wholeness / intactness",
+          "insight": "Biblical šālôm centers on the state of being intact and unfractured—spanning peaceful relations in Psalm 34:14, civic well-being in Jeremiah 29:11, and healthy bones in Psalm 38:3. Translators rightly choose 'peace', 'welfare', or 'health' depending on the sentence rather than forcing every verse to carry all three ideas at once."
+        },
+        "concordance": {
+          "strongs": "H7965",
+          "testament": "OT",
+          "totalOccurrences": 237,
+          "buckets": [
+            {
+              "id": "peace",
+              "label": "peace",
+              "count": 170
+            },
+            {
+              "id": "welfare",
+              "label": "well / welfare",
+              "count": 33
+            },
+            {
+              "id": "safe",
+              "label": "safe / prosperity",
+              "count": 22
+            },
+            {
+              "id": "health",
+              "label": "health",
+              "count": 12
+            }
+          ],
+          "entries": [
+            {
+              "ref": "Psalm 34:14",
+              "bucketId": "peace",
+              "textBefore": "Turn away from evil and do good; seek ",
+              "targetWord": "peace",
+              "textAfter": " and pursue it.",
+              "manuscriptForm": "שָׁלוֹם",
+              "translit": "šālôm",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "communal harmony"
+            },
+            {
+              "ref": "Isaiah 9:6",
+              "bucketId": "peace",
+              "textBefore": "...Everlasting Father, Prince of ",
+              "targetWord": "Peace",
+              "textAfter": ".",
+              "manuscriptForm": "שָׁלוֹם",
+              "translit": "šālôm",
+              "manuscriptTag": "1QIsaᵃ · Dead Sea Scrolls",
+              "senseTag": "royal order & peace"
+            },
+            {
+              "ref": "Psalm 122:6",
+              "bucketId": "peace",
+              "textBefore": "Pray for the ",
+              "targetWord": "peace",
+              "textAfter": " of Jerusalem! 'May they be secure who love you!'",
+              "manuscriptForm": "שְׁלוֹם",
+              "translit": "šəlôm",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "civic security"
+            },
+            {
+              "ref": "Jeremiah 29:11",
+              "bucketId": "welfare",
+              "textBefore": "For I know the plans I have for you, declares the LORD, plans for ",
+              "targetWord": "welfare",
+              "textAfter": " and not for evil.",
+              "manuscriptForm": "שָׁלוֹם",
+              "translit": "šālôm",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "flourishing well-being"
+            },
+            {
+              "ref": "Genesis 43:27",
+              "bucketId": "welfare",
+              "textBefore": "And he inquired about their ",
+              "targetWord": "welfare",
+              "textAfter": " and said, 'Is your father well?'",
+              "manuscriptForm": "לְשָׁלוֹם",
+              "translit": "ləšālôm",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "asking how someone fares"
+            },
+            {
+              "ref": "Psalm 38:3",
+              "bucketId": "health",
+              "textBefore": "There is no soundness in my flesh... there is no ",
+              "targetWord": "health",
+              "textAfter": " in my bones because of my sin.",
+              "manuscriptForm": "שָׁלוֹם",
+              "translit": "šālôm",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "bodily soundness"
+            },
+            {
+              "ref": "Psalm 73:3",
+              "bucketId": "safe",
+              "textBefore": "For I was envious of the arrogant when I saw the ",
+              "targetWord": "prosperity",
+              "textAfter": " of the wicked.",
+              "manuscriptForm": "שְׁלוֹם",
+              "translit": "šəlôm",
+              "manuscriptTag": "Leningrad Codex · OT",
+              "senseTag": "ease & prosperity"
+            }
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "dayLabel": "Day 4",
+        "language": "Koine Greek",
+        "dir": "ltr",
+        "word": "ἀρχή",
+        "phonetic": "ar-KHĒ",
+        "speechText": "ar-kay",
+        "strongs": "G746",
+        "testament": "NT",
+        "totalOccurrences": 55,
+        "englishQuery": "beginning",
+        "prompt": "2 of these verses secretly share this exact ancient word. Tap the 1 impostor.",
+        "hint": "One verse speaks of God's saving strength or might (from the root of 'dynamite') rather than first place in time, civic rulers, or a domain.",
+        "anchor": {
+          "id": "anchor",
+          "ref": "Philippians 4:15",
+          "textBefore": "And you Philippians yourselves know that in the ",
+          "targetWord": "beginning",
+          "textAfter": " of the gospel, when I left Macedonia, no church entered into partnership with me...",
+          "branchMeaning": "First moment",
+          "branchNote": "In time and narrative, archē marks the earliest opening moment when something gets underway.",
+          "manuscript": "Papyrus 46",
+          "manuscriptDate": "c. 200 CE",
+          "provenance": "Papyrus 46 · Philippians 4:15",
+          "centerpiece": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p4_centerpiece.webp",
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.3661,
+              "y": 0.2632,
+              "w": 0.1473,
+              "h": 0.1579
+            },
+            "manuscript": "Papyrus 46",
+            "date": "c. 200 CE",
+            "verseRef": "Philippians 4:15"
+          },
+          "proofCrop": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p4_anchor_proof.webp",
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.3661,
+              "y": 0.2632,
+              "w": 0.1473,
+              "h": 0.1579
+            },
+            "originalForm": "ΑΡΧΗ",
+            "translit": "archē"
+          }
+        },
+        "choices": [
+          {
+            "id": "c1",
+            "ref": "Luke 12:11",
+            "textBefore": "And when they bring you before the synagogues and the ",
+            "targetWord": "rulers",
+            "textAfter": " and the authorities, do not be anxious about how you should defend yourself...",
+            "isImpostor": false,
+            "branchMeaning": "Civic rulers",
+            "branchNote": "In the plural, archai refers to magistrates and officials who stand at the head of civic government.",
+            "manuscript": "Papyrus 45",
+            "manuscriptDate": "c. 225 CE",
+            "provenance": "Papyrus 45 · Luke 12:11",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p4_choice_c1_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.4532,
+                "y": 0.4552,
+                "w": 0.2025,
+                "h": 0.2463
+              },
+              "originalForm": "ΑΡΧΑΣ",
+              "translit": "archas"
+            }
+          },
+          {
+            "id": "c2",
+            "ref": "Romans 1:16",
+            "textBefore": "For I am not ashamed of the gospel, for it is the ",
+            "targetWord": "power",
+            "textAfter": " of God for salvation.",
+            "isImpostor": true,
+            "impostorWord": "δύναμις",
+            "impostorTranslit": "dynamis (strength/might)",
+            "impostorExplain": "Impostor spotted! Romans 1:16 uses `δύναμις` (*dynamis*, 'strength/might/power') — a completely different Greek noun from `ἀρχή`.",
+            "provenance": "Koine Greek NT · Romans 1:16"
+          },
+          {
+            "id": "c3",
+            "ref": "Jude 1:6",
+            "textBefore": "And the angels who did not stay within their own ",
+            "targetWord": "domain",
+            "textAfter": ", but left their proper dwelling...",
+            "isImpostor": false,
+            "branchMeaning": "Assigned domain",
+            "branchNote": "Here archē names an official sphere of rule or appointed post—the realm assigned to a governing rank.",
+            "manuscript": "Codex Sinaiticus",
+            "manuscriptDate": "4th century CE",
+            "provenance": "Codex Sinaiticus · Jude 1:6",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p4_choice_c3_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.7312,
+                "y": 0.3981,
+                "w": 0.1875,
+                "h": 0.25
+              },
+              "originalForm": "ΑΡΧΗΝ",
+              "translit": "archēn"
+            }
+          }
+        ],
+        "step2": {
+          "prompt": "All 3 verses share this ancient word. Which physical image connects them?",
+          "options": [
+            {
+              "id": "a",
+              "label": "Anchoring a wooden ship in a harbor",
+              "isCorrect": false
+            },
+            {
+              "id": "b",
+              "label": "Weaving linen threads on a loom",
+              "isCorrect": false
+            },
+            {
+              "id": "c",
+              "label": "Standing first at the head of a line",
+              "isCorrect": true
+            }
+          ]
+        },
+        "reveal": {
+          "rootLabel": "First place / head",
+          "insight": "Greek archē denotes what stands first—either first in time (a 'beginning' in Philippians 4:15) or first in rank (human 'rulers' in Luke 12:11 and an angelic 'domain' in Jude 1:6). Lexicons keep these chronological and political senses distinct so readers do not confuse 'a temporal start' with 'a magistrate' in the same sentence."
+        },
+        "concordance": {
+          "strongs": "G746",
+          "testament": "NT",
+          "totalOccurrences": 55,
+          "buckets": [
+            {
+              "id": "beginning",
+              "label": "beginning",
+              "count": 40
+            },
+            {
+              "id": "rulers",
+              "label": "rulers / powers",
+              "count": 11
+            },
+            {
+              "id": "domain",
+              "label": "domain / estate",
+              "count": 2
+            },
+            {
+              "id": "corners",
+              "label": "corners",
+              "count": 2
+            }
+          ],
+          "entries": [
+            {
+              "ref": "John 1:1",
+              "bucketId": "beginning",
+              "textBefore": "In the ",
+              "targetWord": "beginning",
+              "textAfter": " was the Word, and the Word was with God, and the Word was God.",
+              "manuscriptForm": "ἀρχῇ",
+              "translit": "archē",
+              "manuscriptTag": "Codex Sinaiticus · NT",
+              "senseTag": "first moment / origin"
+            },
+            {
+              "ref": "Philippians 4:15",
+              "bucketId": "beginning",
+              "textBefore": "And you Philippians yourselves know that in the ",
+              "targetWord": "beginning",
+              "textAfter": " of the gospel, when I left Macedonia...",
+              "manuscriptForm": "ἀρχῇ",
+              "translit": "archē",
+              "manuscriptTag": "Papyrus 46 · c. 200 CE",
+              "senseTag": "earliest phase"
+            },
+            {
+              "ref": "Colossians 1:18",
+              "bucketId": "beginning",
+              "textBefore": "He is the ",
+              "targetWord": "beginning",
+              "textAfter": ", the firstborn from the dead, that in everything he might be preeminent.",
+              "manuscriptForm": "ἀρχή",
+              "translit": "archē",
+              "manuscriptTag": "Papyrus 46 · c. 200 CE",
+              "senseTag": "first in rank & origin"
+            },
+            {
+              "ref": "Luke 12:11",
+              "bucketId": "rulers",
+              "textBefore": "And when they bring you before the synagogues and the ",
+              "targetWord": "rulers",
+              "textAfter": " and the authorities...",
+              "manuscriptForm": "ἀρχὰς",
+              "translit": "archas",
+              "manuscriptTag": "Papyrus 45 · c. 225 CE",
+              "senseTag": "civic magistrates"
+            },
+            {
+              "ref": "Romans 8:38",
+              "bucketId": "rulers",
+              "textBefore": "For I am sure that neither death nor life, nor angels nor ",
+              "targetWord": "rulers",
+              "textAfter": ", nor things present nor things to come...",
+              "manuscriptForm": "ἀρχαὶ",
+              "translit": "archai",
+              "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+              "senseTag": "governing powers"
+            },
+            {
+              "ref": "Jude 1:6",
+              "bucketId": "domain",
+              "textBefore": "And the angels who did not stay within their own ",
+              "targetWord": "domain",
+              "textAfter": ", but left their proper dwelling...",
+              "manuscriptForm": "ἀρχὴν",
+              "translit": "archēn",
+              "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+              "senseTag": "appointed sphere of rule"
+            },
+            {
+              "ref": "Acts 10:11",
+              "bucketId": "corners",
+              "textBefore": "...something like a great sheet descending, being let down by its four ",
+              "targetWord": "corners",
+              "textAfter": " upon the earth.",
+              "manuscriptForm": "ἀρχαῖς",
+              "translit": "archais",
+              "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+              "senseTag": "outermost ends / tips"
+            }
+          ]
+        }
+      },
+      {
+        "id": 5,
+        "dayLabel": "Day 5",
+        "language": "Koine Greek",
+        "dir": "ltr",
+        "word": "λόγος",
+        "phonetic": "LO-gos",
+        "speechText": "lo-gos",
+        "strongs": "G3056",
+        "testament": "NT",
+        "totalOccurrences": 330,
+        "englishQuery": "word",
+        "prompt": "2 of these verses secretly share this exact ancient word. Tap the 1 impostor.",
+        "hint": "One verse pairs 'the way' and 'the life' with reality or truthfulness rather than a spoken saying, message, or ledger account.",
+        "anchor": {
+          "id": "anchor",
+          "ref": "John 1:1",
+          "textBefore": "In the beginning was the ",
+          "targetWord": "Word",
+          "textAfter": ", and the Word was with God, and the Word was God.",
+          "branchMeaning": "Divine Word",
+          "branchNote": "In John's prologue, logos titles the eternal self-expression and creative wisdom of God.",
+          "manuscript": "Codex Bezae",
+          "manuscriptDate": "5th century CE",
+          "provenance": "Codex Bezae · John 1:1",
+          "centerpiece": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p5_centerpiece.webp",
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.3571,
+              "y": 0.3579,
+              "w": 0.1589,
+              "h": 0.1526
+            },
+            "manuscript": "Codex Bezae",
+            "date": "5th century CE",
+            "verseRef": "John 1:1"
+          },
+          "proofCrop": {
+            "imageUrl": "/data/daily-puzzles/assets/rb/p5_anchor_proof.webp",
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.3571,
+              "y": 0.3579,
+              "w": 0.1589,
+              "h": 0.1526
+            },
+            "originalForm": "ΛΟΓΟΣ",
+            "translit": "logos"
+          }
+        },
+        "choices": [
+          {
+            "id": "c1",
+            "ref": "John 14:6",
+            "textBefore": "Jesus said to him, 'I am the way, and the ",
+            "targetWord": "truth",
+            "textAfter": ", and the life.'",
+            "isImpostor": true,
+            "impostorWord": "ἀλήθεια",
+            "impostorTranslit": "alētheia (truth)",
+            "impostorExplain": "Impostor spotted! John 14:6 uses `ἀλήθεια` (*alētheia*, 'truth') — a completely different Greek noun from `λόγος`.",
+            "provenance": "Koine Greek NT · John 14:6"
+          },
+          {
+            "id": "c2",
+            "ref": "Philippians 4:15",
+            "textBefore": "...no church shared with me in the ",
+            "targetWord": "matter",
+            "textAfter": " of giving and receiving, except you alone.",
+            "isImpostor": false,
+            "branchMeaning": "Financial account",
+            "branchNote": "Borrowed from ancient bookkeeping, eis logon literally means 'in the ledger account' of financial giving and receiving.",
+            "manuscript": "Papyrus 46",
+            "manuscriptDate": "c. 200 CE",
+            "provenance": "Papyrus 46 · Philippians 4:15",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p5_choice_c2_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.3542,
+                "y": 0.28,
+                "w": 0.1627,
+                "h": 0.165
+              },
+              "originalForm": "ΛΟΓΟΝ",
+              "translit": "logon"
+            }
+          },
+          {
+            "id": "c3",
+            "ref": "1 Timothy 1:15",
+            "textBefore": "The ",
+            "targetWord": "saying",
+            "textAfter": " is trustworthy and deserving of full acceptance, that Christ Jesus came into the world to save sinners.",
+            "isImpostor": false,
+            "branchMeaning": "Trusted maxim",
+            "branchNote": "In Paul's pastoral letters, pistos ho logos introduces a compact, memorable statement shared across early churches.",
+            "manuscript": "Codex Sinaiticus",
+            "manuscriptDate": "4th century CE",
+            "provenance": "Codex Sinaiticus · 1 Timothy 1:15",
+            "proofCrop": {
+              "imageUrl": "/data/daily-puzzles/assets/rb/p5_choice_c3_proof.webp",
+              "width": 560,
+              "height": 190,
+              "box": {
+                "x": 0.5317,
+                "y": 0.4824,
+                "w": 0.3333,
+                "h": 0.2
+              },
+              "originalForm": "ΛΟΓΟΣ",
+              "translit": "logos"
+            }
+          }
+        ],
+        "step2": {
+          "prompt": "All 3 verses share this ancient word. Which physical image connects them?",
+          "options": [
+            {
+              "id": "a",
+              "label": "Pouring wine into a clay jar",
+              "isCorrect": false
+            },
+            {
+              "id": "b",
+              "label": "Gathering and counting items in order",
+              "isCorrect": true
+            },
+            {
+              "id": "c",
+              "label": "Carving an altar out of limestone",
+              "isCorrect": false
+            }
+          ]
+        },
+        "reveal": {
+          "rootLabel": "Ordered gathering / reckoning",
+          "insight": "Related to the Greek verb legō ('to gather, pick out, or count'), logos spans an ordered financial account in Philippians 4:15, a concise church saying in 1 Timothy 1:15, and the cosmic divine Word in John 1:1. Yet Paul's bookkeeping idiom ('matter/account') and John's theological title carry distinct meanings shaped entirely by their own contexts."
+        },
+        "concordance": {
+          "strongs": "G3056",
+          "testament": "NT",
+          "totalOccurrences": 330,
+          "buckets": [
+            {
+              "id": "word",
+              "label": "word / message",
+              "count": 218
+            },
+            {
+              "id": "saying",
+              "label": "saying / speech",
+              "count": 50
+            },
+            {
+              "id": "account",
+              "label": "account / matter",
+              "count": 16
+            },
+            {
+              "id": "reason",
+              "label": "reason / report",
+              "count": 14
+            }
+          ],
+          "entries": [
+            {
+              "ref": "John 1:1",
+              "bucketId": "word",
+              "textBefore": "In the beginning was the ",
+              "targetWord": "Word",
+              "textAfter": ", and the Word was with God, and the Word was God.",
+              "manuscriptForm": "λόγος",
+              "translit": "logos",
+              "manuscriptTag": "Codex Bezae · 5th c. CE",
+              "senseTag": "divine self-expression"
+            },
+            {
+              "ref": "Hebrews 4:12",
+              "bucketId": "word",
+              "textBefore": "For the ",
+              "targetWord": "word",
+              "textAfter": " of God is living and active, sharper than any two-edged sword.",
+              "manuscriptForm": "λόγος",
+              "translit": "logos",
+              "manuscriptTag": "Papyrus 46 · c. 200 CE",
+              "senseTag": "living divine message"
+            },
+            {
+              "ref": "1 Timothy 1:15",
+              "bucketId": "saying",
+              "textBefore": "The ",
+              "targetWord": "saying",
+              "textAfter": " is trustworthy and deserving of full acceptance...",
+              "manuscriptForm": "λόγος",
+              "translit": "logos",
+              "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+              "senseTag": "trusted church maxim"
+            },
+            {
+              "ref": "Matthew 7:24",
+              "bucketId": "saying",
+              "textBefore": "Everyone then who hears these ",
+              "targetWord": "words",
+              "textAfter": " of mine and does them will be like a wise man.",
+              "manuscriptForm": "λόγους",
+              "translit": "logous",
+              "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+              "senseTag": "spoken teachings"
+            },
+            {
+              "ref": "Philippians 4:15",
+              "bucketId": "account",
+              "textBefore": "...no church shared with me in the ",
+              "targetWord": "matter",
+              "textAfter": " of giving and receiving, except you alone.",
+              "manuscriptForm": "λόγον",
+              "translit": "logon",
+              "manuscriptTag": "Papyrus 46 · c. 200 CE",
+              "senseTag": "financial ledger / account"
+            },
+            {
+              "ref": "Luke 16:2",
+              "bucketId": "account",
+              "textBefore": "Turn in the ",
+              "targetWord": "account",
+              "textAfter": " of your management, for you can no longer be manager.",
+              "manuscriptForm": "λόγον",
+              "translit": "logon",
+              "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+              "senseTag": "stewardship reckoning"
+            },
+            {
+              "ref": "Acts 10:29",
+              "bucketId": "reason",
+              "textBefore": "May I ask for what ",
+              "targetWord": "reason",
+              "textAfter": " you sent for me?",
+              "manuscriptForm": "λόγῳ",
+              "translit": "logō",
+              "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+              "senseTag": "ordered rationale"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "unifiedRuns": [
+    {
+      "id": "run1",
+      "runNumber": 1,
+      "title": "The Weight Lifter",
+      "word": "נָשָׂא",
+      "phonetic": "na-SĀ",
+      "speechText": "na-sah",
+      "language": "Ancient Hebrew",
+      "dir": "rtl",
+      "strongs": "H5375",
+      "rootSkeleton": "נ · ש · א",
+      "rootLetters": [
+        {
+          "glyph": "נ",
+          "name": "Nun"
+        },
+        {
+          "glyph": "ש",
+          "name": "Shin"
+        },
+        {
+          "glyph": "א",
+          "name": "Aleph"
+        }
+      ],
+      "totalOccurrences": 654,
+      "act2Mode": "modeC",
+      "hunts": {
+        "anchor": {
+          "id": "run1-anchor",
+          "huntLabel": "Act 1 · Anchor Hunt",
+          "reference": "Isaiah 53:4",
+          "fullVerseEn": "Surely he has borne our griefs and carried our sorrows.",
+          "highlightTargetEn": "borne",
+          "targetOriginal": "נשא",
+          "targetDisplay": "נָשָׂא",
+          "transliteration": "nāśāʾ",
+          "gloss": "borne / carried",
+          "manuscriptTitle": "Great Isaiah Scroll (1QIsaᵃ)",
+          "dateLabel": "c. 125 BCE",
+          "provenance": "Dead Sea Scrolls · Israel Museum, Jerusalem (Col. XLIV)",
+          "scholarlyNote": "Copied in bold Herodian square script on stitched sheepskin around 125 BCE, 1QIsaᵃ writes נשא without later Masoretic vowel dots.",
+          "scrollJourney": {
+            "book": "Isaiah",
+            "chapterRef": "Isa 53:4",
+            "manuscriptShort": "1QIsaᵃ",
+            "yearLabel": "125 BCE",
+            "bookId": "isaiah"
+          },
+          "imageWidth": 760,
+          "imageHeight": 580,
+          "bbox": {
+            "x": 0.6786,
+            "y": 0.4405,
+            "w": 0.1488,
+            "h": 0.117
+          },
+          "bboxPx": {
+            "x": 516,
+            "y": 255,
+            "w": 113,
+            "h": 68
+          },
+          "targetBoxSize": {
+            "w": 0.1756,
+            "h": 0.1463
+          },
+          "hintBand": {
+            "yMin": 0.399,
+            "yMax": 0.599
+          },
+          "stripCrop": {
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.6786,
+              "y": 0.3684,
+              "w": 0.1488,
+              "h": 0.2632
+            },
+            "imageUrl": "/data/daily-puzzles/assets/unified/r1_h1_strip.webp"
+          },
+          "imageUrl": "/data/daily-puzzles/assets/unified/r1_h1.webp"
+        },
+        "varA": {
+          "id": "run1-varA",
+          "huntLabel": "Act 4A · Scroll Variation",
+          "reference": "Exodus 34:7",
+          "fullVerseEn": "...keeping steadfast love for thousands, forgiving iniquity and transgression and sin...",
+          "highlightTargetEn": "forgiving",
+          "targetOriginal": "נֹשֵׂא",
+          "targetDisplay": "נֹשֵׂא",
+          "transliteration": "nōśēʾ",
+          "gloss": "forgiving (lifting guilt)",
+          "manuscriptTitle": "Leningrad Codex (Ms. Firkovich B 19 A)",
+          "dateLabel": "1008 CE",
+          "provenance": "National Library of Russia, Saint Petersburg · Fol. 52r",
+          "scholarlyNote": "In covenant Hebrew, nāśāʾ becomes the standard idiom for forgiveness: God literally lifts the crushing weight of guilt off human shoulders.",
+          "scrollJourney": {
+            "book": "Exodus",
+            "chapterRef": "Exod 34:7",
+            "manuscriptShort": "Leningrad",
+            "yearLabel": "1008 CE",
+            "bookId": "exodus"
+          },
+          "imageWidth": 760,
+          "imageHeight": 580,
+          "bbox": {
+            "x": 0.157,
+            "y": 0.2057,
+            "w": 0.1287,
+            "h": 0.0867
+          },
+          "bboxPx": {
+            "x": 119,
+            "y": 119,
+            "w": 98,
+            "h": 50
+          },
+          "targetBoxSize": {
+            "w": 0.1519,
+            "h": 0.1084
+          },
+          "hintBand": {
+            "yMin": 0.1537,
+            "yMax": 0.3444
+          },
+          "imageUrl": "/data/daily-puzzles/assets/unified/r1_h2.webp"
+        },
+        "varB": {
+          "id": "run1-varB",
+          "huntLabel": "Act 4B · Scroll Variation",
+          "reference": "Numbers 6:26",
+          "fullVerseEn": "The LORD lift up his countenance upon you and give you peace.",
+          "highlightTargetEn": "lift up",
+          "targetOriginal": "יִשָּׂא",
+          "targetDisplay": "יִשָּׂא",
+          "transliteration": "yiśśāʾ",
+          "gloss": "lift up (one's face)",
+          "manuscriptTitle": "Leningrad Codex (Ms. Firkovich B 19 A)",
+          "dateLabel": "1008 CE",
+          "provenance": "National Library of Russia, Saint Petersburg · Fol. 78r",
+          "scholarlyNote": "In the Aaronic blessing, lifting one's face toward someone is a warm ancient gesture of turning to greet them with personal favor.",
+          "scrollJourney": {
+            "book": "Numbers",
+            "chapterRef": "Num 6:26",
+            "manuscriptShort": "Leningrad",
+            "yearLabel": "1008 CE",
+            "bookId": "numbers"
+          },
+          "imageWidth": 760,
+          "imageHeight": 580,
+          "bbox": {
+            "x": 0.6826,
+            "y": 0.6851,
+            "w": 0.1323,
+            "h": 0.1106
+          },
+          "bboxPx": {
+            "x": 519,
+            "y": 397,
+            "w": 101,
+            "h": 64
+          },
+          "targetBoxSize": {
+            "w": 0.1561,
+            "h": 0.1383
+          },
+          "hintBand": {
+            "yMin": 0.6404,
+            "yMax": 0.8404
+          },
+          "imageUrl": "/data/daily-puzzles/assets/unified/r1_h3.webp"
+        }
+      },
+      "act2": {
+        "mode": "modeC",
+        "title": "Root Family Tree",
+        "howToPlay": "Select 3 genuine Hebrew siblings built on נ-ש-א (even inside prefixes & suffixes), then tap Graft 3 Roots. Watch out for visual near-twins!",
+        "skeletonLetters": [
+          "נ",
+          "ש",
+          "א"
+        ],
+        "rootLabel": "Lifting & carrying",
+        "anchor": {
+          "ref": "Isaiah 53:4",
+          "manuscript": "Great Isaiah Scroll (1QIsaᵃ)",
+          "date": "c. 125 BCE",
+          "originalForm": "נשא",
+          "translit": "nāśāʾ",
+          "textBefore": "Surely he has ",
+          "targetWord": "borne",
+          "textAfter": " our griefs and carried our sorrows.",
+          "stripCrop": {
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.6786,
+              "y": 0.3684,
+              "w": 0.1488,
+              "h": 0.2632
+            },
+            "imageUrl": "/data/daily-puzzles/assets/unified/r1_h1_strip.webp"
+          }
+        },
+        "candidates": [
+          {
+            "id": "c-nesiim",
+            "script": "נְשִׂיאִים",
+            "ref": "Num 1:16",
+            "segments": [
+              {
+                "text": "נְ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "שִׂי",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "א",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "ִים",
+                "role": "affix",
+                "isRoot": false
+              }
+            ],
+            "translit": "nə-śī-ʾĪM",
+            "gloss": "princes / lifted leaders",
+            "isSibling": true,
+            "why": "True נ-ש-א sibling: tribal leaders are literally the ones 'lifted up' in rank above the assembly."
+          },
+          {
+            "id": "c-nashqu",
+            "script": "נָשְׁקוּ",
+            "ref": "Ps 85:10",
+            "segments": [
+              {
+                "text": "נָ",
+                "role": "shared",
+                "isRoot": false
+              },
+              {
+                "text": "שְׁ",
+                "role": "shared",
+                "isRoot": false
+              },
+              {
+                "text": "ק",
+                "role": "mismatch",
+                "isRoot": false
+              },
+              {
+                "text": "וּ",
+                "role": "affix",
+                "isRoot": false
+              }
+            ],
+            "translit": "nā-shə-QŪ",
+            "gloss": "they kissed",
+            "isSibling": false,
+            "falseRoot": "נ - ש - ק",
+            "why": "Visual near-twin! Starts with נ-ש just like נָשָׂא, but the 3rd consonant is ק (qof) — root נ-ש-ק ('to kiss'), not נ-ש-א."
+          },
+          {
+            "id": "c-venosei",
+            "script": "וְנֹשְׂאֵי",
+            "ref": "1 Chr 12:25",
+            "segments": [
+              {
+                "text": "וְ",
+                "role": "affix",
+                "isRoot": false
+              },
+              {
+                "text": "נֹ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "שְׂ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "אֵ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "י",
+                "role": "affix",
+                "isRoot": false
+              }
+            ],
+            "translit": "və-nō-śə-ʾĒ",
+            "gloss": "armor-bearers / carriers",
+            "isSibling": true,
+            "why": "True נ-ש-א sibling wrapped in prefix וְ- ('and') and construct suffix -ֵי: 'carriers of shield and spear'."
+          },
+          {
+            "id": "c-nashku",
+            "script": "נָשְׁכוּ",
+            "ref": "Num 21:6",
+            "segments": [
+              {
+                "text": "נָ",
+                "role": "shared",
+                "isRoot": false
+              },
+              {
+                "text": "שְׁ",
+                "role": "shared",
+                "isRoot": false
+              },
+              {
+                "text": "כ",
+                "role": "mismatch",
+                "isRoot": false
+              },
+              {
+                "text": "וּ",
+                "role": "affix",
+                "isRoot": false
+              }
+            ],
+            "translit": "nā-shə-KŪ",
+            "gloss": "they bit / oppressed",
+            "isSibling": false,
+            "falseRoot": "נ - ש - ך",
+            "why": "Visual near-twin! Shares נ-ש, but ends in כ (kaf) — root נ-ש-ך ('to bite / charge interest'), not נ-ש-א."
+          },
+          {
+            "id": "c-hannoseim",
+            "script": "הַנּוֹשְׂאִים",
+            "ref": "Josh 3:15",
+            "segments": [
+              {
+                "text": "הַ",
+                "role": "affix",
+                "isRoot": false
+              },
+              {
+                "text": "נּוֹ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "שְׂ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "א",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "ִים",
+                "role": "affix",
+                "isRoot": false
+              }
+            ],
+            "translit": "han-nō-śə-ʾĪM",
+            "gloss": "those who carry",
+            "isSibling": true,
+            "why": "True נ-ש-א sibling with article הַ- ('the') and plural -ִים: priests 'carrying' the ark into the Jordan."
+          },
+          {
+            "id": "c-soleach",
+            "script": "סֹלֵחַ",
+            "ref": "Ps 103:3",
+            "segments": [
+              {
+                "text": "סֹ",
+                "role": "mismatch",
+                "isRoot": false
+              },
+              {
+                "text": "לֵ",
+                "role": "mismatch",
+                "isRoot": false
+              },
+              {
+                "text": "חַ",
+                "role": "mismatch",
+                "isRoot": false
+              }
+            ],
+            "translit": "sō-LĒ-aḥ",
+            "gloss": "pardoning / forgiving",
+            "isSibling": false,
+            "falseRoot": "ס - ל - ח",
+            "why": "Semantic decoy! Meaning 'pardoning', its consonants are ס-ל-ח — zero overlap with נ-ש-א."
+          }
+        ],
+        "revealInsight": "Visual near-twins נָשְׁקוּ (נ-ש-ק, kiss) and נָשְׁכוּ (נ-ש-ך, bite) mimic the first two consonants נ-ש, while סֹלֵחַ (ס-ל-ח) is a meaning decoy. Only נְשִׂיאִים, וְנֹשְׂאֵי, and הַנּוֹשְׂאִים preserve the full נ-ש-א root."
+      },
+      "act3": {
+        "prompt": "What single physical image unites 'borne' (Isa 53:4) with 'princes' (Num 1:16), 'armor-bearers' (1 Chr 12:25), and 'those who carry' (Josh 3:15)?",
+        "howToPlay": "Choose the concrete physical action behind the נ-ש-א root family for an immediate lexicon reveal.",
+        "recapChips": [
+          "Isa 53:4 · borne",
+          "Num 1:16 · lifted leaders",
+          "1 Chr 12:25 · carriers",
+          "Josh 3:15 · bearers"
+        ],
+        "options": [
+          {
+            "id": "a",
+            "label": "Pouring anointing oil from a bronze horn",
+            "isCorrect": false
+          },
+          {
+            "id": "b",
+            "label": "Physically lifting a heavy weight off someone",
+            "isCorrect": true
+          },
+          {
+            "id": "c",
+            "label": "Washing linen garments in a desert spring",
+            "isCorrect": false
+          }
+        ],
+        "rootLabel": "Lifting & carrying a weight",
+        "insight": "In Biblical Hebrew, nāśāʾ pictures physically lifting and carrying a burden—from hoisting sorrow onto one's shoulders (Isa 53:4) to carrying shields or the ark (1 Chr 12:25; Josh 3:15) or 'lifting up' tribal leaders as princes (Num 1:16). Context keeps each branch distinct, whether literal cargo or elevated status."
+      },
+      "concordance": {
+        "strongs": "H5375",
+        "testament": "OT",
+        "totalOccurrences": 654,
+        "buckets": [
+          {
+            "id": "lift_up",
+            "label": "lift up",
+            "count": 184
+          },
+          {
+            "id": "bear_carry",
+            "label": "bear / carry",
+            "count": 142
+          },
+          {
+            "id": "forgive",
+            "label": "forgive",
+            "count": 28
+          },
+          {
+            "id": "take",
+            "label": "take",
+            "count": 19
+          }
+        ],
+        "entries": [
+          {
+            "ref": "Isaiah 53:4",
+            "bucketId": "bear_carry",
+            "textBefore": "Surely he has ",
+            "targetWord": "borne",
+            "textAfter": " our griefs and carried our sorrows.",
+            "manuscriptForm": "נָשָׂא",
+            "translit": "nāśāʾ",
+            "manuscriptTag": "1QIsaᵃ · Dead Sea Scrolls",
+            "senseTag": "carry a burden"
+          },
+          {
+            "ref": "Genesis 4:13",
+            "bucketId": "bear_carry",
+            "textBefore": "Cain said to the LORD, 'My punishment is greater than I can ",
+            "targetWord": "bear",
+            "textAfter": ".'",
+            "manuscriptForm": "נְשֹׂא",
+            "translit": "nəśōʾ",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "endure / carry weight"
+          },
+          {
+            "ref": "Exodus 34:7",
+            "bucketId": "forgive",
+            "textBefore": "...keeping steadfast love for thousands, ",
+            "targetWord": "forgiving",
+            "textAfter": " iniquity and transgression and sin.",
+            "manuscriptForm": "נֹשֵׂא",
+            "translit": "nōśēʾ",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "lift away guilt"
+          },
+          {
+            "ref": "Psalm 32:5",
+            "bucketId": "forgive",
+            "textBefore": "I said, 'I will confess my transgressions to the LORD,' and you ",
+            "targetWord": "forgave",
+            "textAfter": " the iniquity of my sin.",
+            "manuscriptForm": "נָשָׂאתָ",
+            "translit": "nāśāʾtā",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "pardon / lift off"
+          },
+          {
+            "ref": "Numbers 6:26",
+            "bucketId": "lift_up",
+            "textBefore": "The LORD ",
+            "targetWord": "lift up",
+            "textAfter": " his countenance upon you and give you peace.",
+            "manuscriptForm": "יִשָּׂא",
+            "translit": "yiśśāʾ",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "turn face in favor"
+          },
+          {
+            "ref": "Psalm 121:1",
+            "bucketId": "lift_up",
+            "textBefore": "I ",
+            "targetWord": "lift up",
+            "textAfter": " my eyes to the hills. From where does my help come?",
+            "manuscriptForm": "אֶשָּׂא",
+            "translit": "ʾeśśāʾ",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "raise one's gaze"
+          },
+          {
+            "ref": "Exodus 20:7",
+            "bucketId": "take",
+            "textBefore": "You shall not ",
+            "targetWord": "take",
+            "textAfter": " the name of the LORD your God in vain.",
+            "manuscriptForm": "תִשָּׂא",
+            "translit": "ṯiśśāʾ",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "take up upon lips"
+          }
+        ]
+      }
+    },
+    {
+      "id": "run2",
+      "runNumber": 2,
+      "title": "The Unbroken Whole",
+      "word": "שָׁלוֹם",
+      "phonetic": "sha-LŌM",
+      "speechText": "sha-lohm",
+      "language": "Ancient Hebrew",
+      "dir": "rtl",
+      "strongs": "H7965",
+      "rootSkeleton": "ש · ל · ם",
+      "rootLetters": [
+        {
+          "glyph": "ש",
+          "name": "Shin"
+        },
+        {
+          "glyph": "ל",
+          "name": "Lamed"
+        },
+        {
+          "glyph": "ם",
+          "name": "Mem"
+        }
+      ],
+      "totalOccurrences": 237,
+      "act2Mode": "modeC",
+      "hunts": {
+        "anchor": {
+          "id": "run2-anchor",
+          "huntLabel": "Act 1 · Anchor Hunt",
+          "reference": "Psalm 34:14",
+          "fullVerseEn": "Turn away from evil and do good; seek peace and pursue it.",
+          "highlightTargetEn": "peace",
+          "targetOriginal": "שָׁלוֹם",
+          "targetDisplay": "שָׁלוֹם",
+          "transliteration": "šālôm",
+          "gloss": "peace",
+          "manuscriptTitle": "Leningrad Codex (Ms. Firkovich B 19 A)",
+          "dateLabel": "1008 CE",
+          "provenance": "National Library of Russia, Saint Petersburg · Fol. 371v",
+          "scholarlyNote": "Notice the towering lamed (ל) ascender rising above the baseline in šālôm; in community life it means unbroken relational harmony.",
+          "scrollJourney": {
+            "book": "Psalms",
+            "chapterRef": "Ps 34:14",
+            "manuscriptShort": "Leningrad",
+            "yearLabel": "1008 CE",
+            "bookId": "psalms"
+          },
+          "imageWidth": 760,
+          "imageHeight": 580,
+          "bbox": {
+            "x": 0.1444,
+            "y": 0.5148,
+            "w": 0.1429,
+            "h": 0.1099
+          },
+          "bboxPx": {
+            "x": 110,
+            "y": 299,
+            "w": 109,
+            "h": 64
+          },
+          "targetBoxSize": {
+            "w": 0.1686,
+            "h": 0.1374
+          },
+          "hintBand": {
+            "yMin": 0.4698,
+            "yMax": 0.6697
+          },
+          "stripCrop": {
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.1444,
+              "y": 0.3753,
+              "w": 0.1429,
+              "h": 0.2471
+            },
+            "imageUrl": "/data/daily-puzzles/assets/unified/r2_h1_strip.webp"
+          },
+          "imageUrl": "/data/daily-puzzles/assets/unified/r2_h1.webp"
+        },
+        "varA": {
+          "id": "run2-varA",
+          "huntLabel": "Act 4A · Scroll Variation",
+          "reference": "Jeremiah 29:11",
+          "fullVerseEn": "For I know the plans I have for you, declares the LORD, plans for welfare and not for evil, to give you a future and a hope.",
+          "highlightTargetEn": "welfare",
+          "targetOriginal": "שָׁלוֹם",
+          "targetDisplay": "שָׁלוֹם",
+          "transliteration": "šālôm",
+          "gloss": "welfare / flourishing",
+          "manuscriptTitle": "Leningrad Codex (Ms. Firkovich B 19 A)",
+          "dateLabel": "1008 CE",
+          "provenance": "National Library of Russia, Saint Petersburg · Fol. 261v",
+          "scholarlyNote": "Written near the margin of the column, Jeremiah's promise uses šālôm for civic stability, safety, and thriving wholeness in exile.",
+          "scrollJourney": {
+            "book": "Jeremiah",
+            "chapterRef": "Jer 29:11",
+            "manuscriptShort": "Leningrad",
+            "yearLabel": "1008 CE",
+            "bookId": "jeremiah"
+          },
+          "imageWidth": 760,
+          "imageHeight": 580,
+          "bbox": {
+            "x": 0.6126,
+            "y": 0.2467,
+            "w": 0.1501,
+            "h": 0.1274
+          },
+          "bboxPx": {
+            "x": 466,
+            "y": 143,
+            "w": 114,
+            "h": 74
+          },
+          "targetBoxSize": {
+            "w": 0.1771,
+            "h": 0.1593
+          },
+          "hintBand": {
+            "yMin": 0.2104,
+            "yMax": 0.4104
+          },
+          "imageUrl": "/data/daily-puzzles/assets/unified/r2_h2.webp"
+        },
+        "varB": {
+          "id": "run2-varB",
+          "huntLabel": "Act 4B · Scroll Variation",
+          "reference": "Psalm 38:3",
+          "fullVerseEn": "There is no soundness in my flesh because of your indignation; there is no health in my bones because of my sin.",
+          "highlightTargetEn": "health",
+          "targetOriginal": "שָׁלוֹם",
+          "targetDisplay": "שָׁלוֹם",
+          "transliteration": "šālôm",
+          "gloss": "health / soundness",
+          "manuscriptTitle": "Leningrad Codex (Ms. Firkovich B 19 A)",
+          "dateLabel": "1008 CE",
+          "provenance": "National Library of Russia, Saint Petersburg · Fol. 372v",
+          "scholarlyNote": "Applied to the human body, šālôm describes bones that are completely intact and unfractured—translated here as 'health'.",
+          "scrollJourney": {
+            "book": "Psalms",
+            "chapterRef": "Ps 38:3",
+            "manuscriptShort": "Leningrad",
+            "yearLabel": "1008 CE",
+            "bookId": "psalms"
+          },
+          "imageWidth": 760,
+          "imageHeight": 580,
+          "bbox": {
+            "x": 0.144,
+            "y": 0.7192,
+            "w": 0.1485,
+            "h": 0.1174
+          },
+          "bboxPx": {
+            "x": 109,
+            "y": 417,
+            "w": 113,
+            "h": 68
+          },
+          "targetBoxSize": {
+            "w": 0.1752,
+            "h": 0.1467
+          },
+          "hintBand": {
+            "yMin": 0.6779,
+            "yMax": 0.8779
+          },
+          "imageUrl": "/data/daily-puzzles/assets/unified/r2_h3.webp"
+        }
+      },
+      "act2": {
+        "mode": "modeC",
+        "title": "Root Family Tree",
+        "howToPlay": "Select 3 genuine Hebrew siblings built on ש-ל-ם (even inside prefixes & suffixes), then tap Graft 3 Roots. Watch out for visual near-twins!",
+        "skeletonLetters": [
+          "ש",
+          "ל",
+          "ם"
+        ],
+        "rootLabel": "Wholeness / intactness",
+        "anchor": {
+          "ref": "Psalm 34:14",
+          "manuscript": "Leningrad Codex",
+          "date": "1008 CE",
+          "originalForm": "שָׁלוֹם",
+          "translit": "šālôm",
+          "textBefore": "Turn away from evil and do good; seek ",
+          "targetWord": "peace",
+          "textAfter": " and pursue it.",
+          "stripCrop": {
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.1444,
+              "y": 0.3753,
+              "w": 0.1429,
+              "h": 0.2471
+            },
+            "imageUrl": "/data/daily-puzzles/assets/unified/r2_h1_strip.webp"
+          }
+        },
+        "candidates": [
+          {
+            "id": "c-vishallem",
+            "script": "וִישַׁלֵּם",
+            "ref": "Exod 22:1",
+            "segments": [
+              {
+                "text": "וִי",
+                "role": "affix",
+                "isRoot": false
+              },
+              {
+                "text": "שַׁ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "לֵּ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "ם",
+                "role": "root",
+                "isRoot": true
+              }
+            ],
+            "translit": "vī-shal-LĒM",
+            "gloss": "he must repay in full",
+            "isSibling": true,
+            "why": "True ש-ל-ם sibling with prefix וִי-: paying back restitution makes a broken ledger whole again."
+          },
+          {
+            "id": "c-shalvah",
+            "script": "שַׁלְוָה",
+            "ref": "Prov 17:1",
+            "segments": [
+              {
+                "text": "שַׁ",
+                "role": "shared",
+                "isRoot": false
+              },
+              {
+                "text": "לְ",
+                "role": "shared",
+                "isRoot": false
+              },
+              {
+                "text": "וָ",
+                "role": "mismatch",
+                "isRoot": false
+              },
+              {
+                "text": "ה",
+                "role": "affix",
+                "isRoot": false
+              }
+            ],
+            "translit": "shal-VĀH",
+            "gloss": "tranquility / ease",
+            "isSibling": false,
+            "falseRoot": "ש - ל - ו",
+            "why": "Double trap! Means 'tranquility' and starts with ש-ל, but its 3rd consonant is ו (vav, root ש-ל-ו), not ם (mem)."
+          },
+          {
+            "id": "c-shelamim",
+            "script": "שְׁלָמִים",
+            "ref": "Lev 3:1",
+            "segments": [
+              {
+                "text": "שְׁ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "לָ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "מ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "ִים",
+                "role": "affix",
+                "isRoot": false
+              }
+            ],
+            "translit": "shə-lā-MĪM",
+            "gloss": "fellowship offerings",
+            "isSibling": true,
+            "why": "True ש-ל-ם sibling + plural -ִים: shared covenant meals celebrating wholeness with God and neighbor."
+          },
+          {
+            "id": "c-shalach",
+            "script": "שָׁלַח",
+            "ref": "Gen 8:7",
+            "segments": [
+              {
+                "text": "שָׁ",
+                "role": "shared",
+                "isRoot": false
+              },
+              {
+                "text": "לַ",
+                "role": "shared",
+                "isRoot": false
+              },
+              {
+                "text": "ח",
+                "role": "mismatch",
+                "isRoot": false
+              }
+            ],
+            "translit": "shā-LAḤ",
+            "gloss": "to send out",
+            "isSibling": false,
+            "falseRoot": "ש - ל - ח",
+            "why": "Visual near-twin! Shares ש-ל, but ends in ח (chet) — root ש-ל-ח ('to send out'), not ש-ל-ם."
+          },
+          {
+            "id": "c-shelemot",
+            "script": "שְׁלֵמוֹת",
+            "ref": "Deut 27:6",
+            "segments": [
+              {
+                "text": "שְׁ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "לֵ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "מ",
+                "role": "root",
+                "isRoot": true
+              },
+              {
+                "text": "וֹת",
+                "role": "affix",
+                "isRoot": false
+              }
+            ],
+            "translit": "shə-lē-MŌT",
+            "gloss": "uncut / whole stones",
+            "isSibling": true,
+            "why": "True ש-ל-ם sibling + plural -וֹת: Deuteronomy 27:6 commands building altars from uncut, unchiseled 'whole' stones."
+          },
+          {
+            "id": "c-sheqet",
+            "script": "שֶׁקֶט",
+            "ref": "1 Chr 22:9",
+            "segments": [
+              {
+                "text": "שֶׁ",
+                "role": "shared",
+                "isRoot": false
+              },
+              {
+                "text": "קֶ",
+                "role": "mismatch",
+                "isRoot": false
+              },
+              {
+                "text": "ט",
+                "role": "mismatch",
+                "isRoot": false
+              }
+            ],
+            "translit": "SHE-qet",
+            "gloss": "quietness / rest",
+            "isSibling": false,
+            "falseRoot": "ש - ק - ט",
+            "why": "Semantic decoy! Sounds like 'peace' and starts with ש, but uses ק-ט (root ש-ק-ט, 'quietness') instead of ל-ם."
+          }
+        ],
+        "revealInsight": "Near-twins שַׁלְוָה (ש-ל-ו, tranquility) and שָׁלַח (ש-ל-ח, send) diverge on the 3rd consonant, while שֶׁקֶט (ש-ק-ט) is a synonym decoy. Only וִישַׁלֵּם, שְׁלָמִים, and שְׁלֵמוֹת share the intact ש-ל-ם root."
+      },
+      "act3": {
+        "prompt": "What core idea unites 'peace' (Ps 34:14) with 'repay in full' (Exod 22:1), 'fellowship offerings' (Lev 3:1), and 'uncut stones' (Deut 27:6)?",
+        "howToPlay": "Select the unifying image behind the ש-ל-ם root family.",
+        "recapChips": [
+          "Ps 34:14 · peace",
+          "Exod 22:1 · repay in full",
+          "Lev 3:1 · fellowship offerings",
+          "Deut 27:6 · uncut stones"
+        ],
+        "options": [
+          {
+            "id": "a",
+            "label": "Wholeness — nothing missing, cracked, or unpaid",
+            "isCorrect": true
+          },
+          {
+            "id": "b",
+            "label": "Silence in a walled courtyard at dusk",
+            "isCorrect": false
+          },
+          {
+            "id": "c",
+            "label": "Measuring olive oil into cedar vessels",
+            "isCorrect": false
+          }
+        ],
+        "rootLabel": "Wholeness / intactness",
+        "insight": "Biblical šālôm names the state of being complete and unfractured—whether relational harmony (Ps 34:14), restoring a debt in full (Exod 22:1), shared covenant meals (Lev 3:1), or uncut altar stones (Deut 27:6). Each context specifies what kind of intactness is in view."
+      },
+      "concordance": {
+        "strongs": "H7965",
+        "testament": "OT",
+        "totalOccurrences": 237,
+        "buckets": [
+          {
+            "id": "peace",
+            "label": "peace",
+            "count": 170
+          },
+          {
+            "id": "welfare",
+            "label": "well / welfare",
+            "count": 33
+          },
+          {
+            "id": "safe",
+            "label": "safe / prosperity",
+            "count": 22
+          },
+          {
+            "id": "health",
+            "label": "health",
+            "count": 12
+          }
+        ],
+        "entries": [
+          {
+            "ref": "Psalm 34:14",
+            "bucketId": "peace",
+            "textBefore": "Turn away from evil and do good; seek ",
+            "targetWord": "peace",
+            "textAfter": " and pursue it.",
+            "manuscriptForm": "שָׁלוֹם",
+            "translit": "šālôm",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "communal harmony"
+          },
+          {
+            "ref": "Isaiah 9:6",
+            "bucketId": "peace",
+            "textBefore": "...Everlasting Father, Prince of ",
+            "targetWord": "Peace",
+            "textAfter": ".",
+            "manuscriptForm": "שָׁלוֹם",
+            "translit": "šālôm",
+            "manuscriptTag": "1QIsaᵃ · Dead Sea Scrolls",
+            "senseTag": "royal order & peace"
+          },
+          {
+            "ref": "Psalm 122:6",
+            "bucketId": "peace",
+            "textBefore": "Pray for the ",
+            "targetWord": "peace",
+            "textAfter": " of Jerusalem! 'May they be secure who love you!'",
+            "manuscriptForm": "שְׁלוֹם",
+            "translit": "šəlôm",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "civic security"
+          },
+          {
+            "ref": "Jeremiah 29:11",
+            "bucketId": "welfare",
+            "textBefore": "For I know the plans I have for you, declares the LORD, plans for ",
+            "targetWord": "welfare",
+            "textAfter": " and not for evil.",
+            "manuscriptForm": "שָׁלוֹם",
+            "translit": "šālôm",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "flourishing well-being"
+          },
+          {
+            "ref": "Genesis 43:27",
+            "bucketId": "welfare",
+            "textBefore": "And he inquired about their ",
+            "targetWord": "welfare",
+            "textAfter": " and said, 'Is your father well?'",
+            "manuscriptForm": "לְשָׁלוֹם",
+            "translit": "ləšālôm",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "asking how someone fares"
+          },
+          {
+            "ref": "Psalm 38:3",
+            "bucketId": "health",
+            "textBefore": "There is no soundness in my flesh... there is no ",
+            "targetWord": "health",
+            "textAfter": " in my bones because of my sin.",
+            "manuscriptForm": "שָׁלוֹם",
+            "translit": "šālôm",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "bodily soundness"
+          },
+          {
+            "ref": "Psalm 73:3",
+            "bucketId": "safe",
+            "textBefore": "For I was envious of the arrogant when I saw the ",
+            "targetWord": "prosperity",
+            "textAfter": " of the wicked.",
+            "manuscriptForm": "שְׁלוֹם",
+            "translit": "šəlôm",
+            "manuscriptTag": "Leningrad Codex · OT",
+            "senseTag": "ease & prosperity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "run3",
+      "runNumber": 3,
+      "title": "The Ordered Word",
+      "word": "λόγος",
+      "phonetic": "LO-gos",
+      "speechText": "lo-gos",
+      "language": "Koine Greek",
+      "dir": "ltr",
+      "strongs": "G3056",
+      "rootSkeleton": "λ · ο · γ",
+      "rootLetters": [
+        {
+          "glyph": "Λ",
+          "name": "Lambda"
+        },
+        {
+          "glyph": "Ο",
+          "name": "Omicron"
+        },
+        {
+          "glyph": "Γ",
+          "name": "Gamma"
+        }
+      ],
+      "totalOccurrences": 330,
+      "act2Mode": "modeB",
+      "hunts": {
+        "anchor": {
+          "id": "run3-anchor",
+          "huntLabel": "Act 1 · Anchor Hunt",
+          "reference": "John 1:1",
+          "fullVerseEn": "In the beginning was the Word, and the Word was with God, and the Word was God.",
+          "highlightTargetEn": "Word",
+          "targetOriginal": "ΛΟΓΟC",
+          "targetDisplay": "λόγος",
+          "transliteration": "logos",
+          "gloss": "Word",
+          "manuscriptTitle": "Codex Bezae Cantabrigiensis",
+          "dateLabel": "5th century CE",
+          "provenance": "Cambridge University Library (MS Nn.2.41) · John 1:1",
+          "scholarlyNote": "Written in crisp horizontal Greek uncials (ΕΝΑΡΧΗΗΝΟΛΟΓΟC) with no spaces between words and a lunate sigma (C) at the end.",
+          "scrollJourney": {
+            "book": "John",
+            "chapterRef": "John 1:1",
+            "manuscriptShort": "Codex Bezae",
+            "yearLabel": "5th c. CE",
+            "bookId": "john"
+          },
+          "imageWidth": 760,
+          "imageHeight": 580,
+          "bbox": {
+            "x": 0.3438,
+            "y": 0.166,
+            "w": 0.1719,
+            "h": 0.0779
+          },
+          "bboxPx": {
+            "x": 261,
+            "y": 96,
+            "w": 131,
+            "h": 45
+          },
+          "targetBoxSize": {
+            "w": 0.2028,
+            "h": 0.0974
+          },
+          "hintBand": {
+            "yMin": 0.1193,
+            "yMax": 0.2907
+          },
+          "stripCrop": {
+            "width": 560,
+            "height": 190,
+            "box": {
+              "x": 0.3438,
+              "y": 0.3733,
+              "w": 0.1719,
+              "h": 0.1751
+            },
+            "imageUrl": "/data/daily-puzzles/assets/unified/r3_h1_strip.webp"
+          },
+          "imageUrl": "/data/daily-puzzles/assets/unified/r3_h1.webp"
+        },
+        "varA": {
+          "id": "run3-varA",
+          "huntLabel": "Act 4A · Scroll Variation",
+          "reference": "Philippians 4:15",
+          "fullVerseEn": "...no church shared with me in the matter of giving and receiving, except you alone.",
+          "highlightTargetEn": "matter",
+          "targetOriginal": "ΛΟΓΟΝ",
+          "targetDisplay": "λόγον",
+          "transliteration": "logon",
+          "gloss": "matter / ledger account",
+          "manuscriptTitle": "Papyrus 46 (Chester Beatty II)",
+          "dateLabel": "c. 200 CE",
+          "provenance": "Chester Beatty Library, Dublin · Paul's Letters",
+          "scholarlyNote": "Dating within 150 years of Paul, P46 writes ΕΙϹΛΟΓΟΝ ('into the account')—an ancient bookkeeping term for financial credits and debits.",
+          "scrollJourney": {
+            "book": "Philippians",
+            "chapterRef": "Phil 4:15",
+            "manuscriptShort": "Papyrus 46",
+            "yearLabel": "c. 200 CE",
+            "bookId": "philippians"
+          },
+          "imageWidth": 760,
+          "imageHeight": 580,
+          "bbox": {
+            "x": 0.5209,
+            "y": 0.4024,
+            "w": 0.1643,
+            "h": 0.0793
+          },
+          "bboxPx": {
+            "x": 396,
+            "y": 233,
+            "w": 125,
+            "h": 46
+          },
+          "targetBoxSize": {
+            "w": 0.1939,
+            "h": 0.0991
+          },
+          "hintBand": {
+            "yMin": 0.3548,
+            "yMax": 0.5293
+          },
+          "imageUrl": "/data/daily-puzzles/assets/unified/r3_h2.webp"
+        },
+        "varB": {
+          "id": "run3-varB",
+          "huntLabel": "Act 4B · Scroll Variation",
+          "reference": "1 Timothy 1:15",
+          "fullVerseEn": "The saying is trustworthy and deserving of full acceptance, that Christ Jesus came into the world to save sinners.",
+          "highlightTargetEn": "saying",
+          "targetOriginal": "ΛΟΓΟC",
+          "targetDisplay": "λόγος",
+          "transliteration": "logos",
+          "gloss": "saying / trusted maxim",
+          "manuscriptTitle": "Codex Sinaiticus",
+          "dateLabel": "4th century CE",
+          "provenance": "British Library (Add MS 43725) · 1 Timothy 1:15",
+          "scholarlyNote": "The oldest complete surviving New Testament codex writes ΠΙϹΤΟϹΟΛΟΓΟϹ ('trustworthy is the saying') to introduce an early church maxim.",
+          "scrollJourney": {
+            "book": "1 Timothy",
+            "chapterRef": "1 Tim 1:15",
+            "manuscriptShort": "Sinaiticus",
+            "yearLabel": "4th c. CE",
+            "bookId": "1-timothy"
+          },
+          "imageWidth": 760,
+          "imageHeight": 580,
+          "bbox": {
+            "x": 0.2574,
+            "y": 0.4563,
+            "w": 0.1574,
+            "h": 0.0752
+          },
+          "bboxPx": {
+            "x": 196,
+            "y": 265,
+            "w": 120,
+            "h": 44
+          },
+          "targetBoxSize": {
+            "w": 0.1857,
+            "h": 0.094
+          },
+          "hintBand": {
+            "yMin": 0.4112,
+            "yMax": 0.5766
+          },
+          "imageUrl": "/data/daily-puzzles/assets/unified/r3_h3.webp"
+        }
+      },
+      "act2": {
+        "mode": "modeB",
+        "title": "Context Sense Match",
+        "howToPlay": "Three fresh NT verses (not used in Act 4) use λόγος in different everyday senses. Slot 3 of the 6 English tiles into the blanks, then tap Check Matches once!",
+        "slots": [
+          {
+            "id": "r3-s1",
+            "ref": "Matt 12:36",
+            "originalForm": "ΛΟΓΟΝ",
+            "translit": "logon",
+            "morphHint": "accusative · ΛΟΓΟΝ",
+            "textBefore": "On the day of judgment people will give an ",
+            "textAfter": " for every careless word they speak.",
+            "correctTileId": "t-account"
+          },
+          {
+            "id": "r3-s2",
+            "ref": "Acts 10:29",
+            "originalForm": "ΛΟΓΩ",
+            "translit": "logō",
+            "morphHint": "dative · ΛΟΓΩ",
+            "textBefore": "So I ask for what ",
+            "textAfter": " you sent for me.",
+            "correctTileId": "t-reason"
+          },
+          {
+            "id": "r3-s3",
+            "ref": "Luke 5:15",
+            "originalForm": "ΛΟΓΟC",
+            "translit": "logos",
+            "morphHint": "nominative · ΛΟΓΟC",
+            "textBefore": "Yet even more the ",
+            "textAfter": " about him went abroad, and great crowds gathered.",
+            "correctTileId": "t-report"
+          }
+        ],
+        "tiles": [
+          {
+            "id": "t-account",
+            "label": "account",
+            "isDecoy": false
+          },
+          {
+            "id": "t-promise",
+            "label": "promise",
+            "isDecoy": true,
+            "decoyExplain": "Decoy! A formal 'promise' in NT Greek uses ἐπαγγελία (epangelia), not λόγος."
+          },
+          {
+            "id": "t-reason",
+            "label": "reason",
+            "isDecoy": false
+          },
+          {
+            "id": "t-command",
+            "label": "command",
+            "isDecoy": true,
+            "decoyExplain": "Decoy! A direct 'command' uses ἐντολή (entolē) or παράγγελμα rather than λόγος."
+          },
+          {
+            "id": "t-report",
+            "label": "report",
+            "isDecoy": false
+          },
+          {
+            "id": "t-oath",
+            "label": "oath",
+            "isDecoy": true,
+            "decoyExplain": "Decoy! A sworn 'oath' uses ὅρκος (horkos, e.g., Matt 14:7), never λόγος."
+          }
+        ],
+        "revealInsight": "Everyday Koine Greek uses λόγος for an 'account' rendered at reckoning (Matt 12:36), a 'reason' or cause (Acts 10:29), and a public 'report' (Luke 5:15)—while 'promise', 'command', and 'oath' belong to other Greek words."
+      },
+      "act3": {
+        "prompt": "Which underlying concept connects 'Word' (John 1:1), 'account' (Matt 12:36), 'reason' (Acts 10:29), and 'report' (Luke 5:15)?",
+        "howToPlay": "Choose the core idea behind Greek λόγος (from λέγω, 'gather, count, tell').",
+        "recapChips": [
+          "John 1:1 · Word",
+          "Matt 12:36 · account",
+          "Acts 10:29 · reason",
+          "Luke 5:15 · report"
+        ],
+        "options": [
+          {
+            "id": "a",
+            "label": "Carving boundary markers in limestone",
+            "isCorrect": false
+          },
+          {
+            "id": "b",
+            "label": "A spoken account — a reasoned word that weighs & orders reality",
+            "isCorrect": true
+          },
+          {
+            "id": "c",
+            "label": "Sealing a royal scroll with molten wax",
+            "isCorrect": false
+          }
+        ],
+        "rootLabel": "Reasoned account & ordered speech",
+        "insight": "Related to the verb legō ('to gather, count, or lay out in order'), logos names an ordered reckoning—whether giving an account of every spoken word (Matt 12:36), explaining a reason (Acts 10:29), spreading a report (Luke 5:15), or God's creative Word (John 1:1)."
+      },
+      "concordance": {
+        "strongs": "G3056",
+        "testament": "NT",
+        "totalOccurrences": 330,
+        "buckets": [
+          {
+            "id": "word",
+            "label": "word / message",
+            "count": 218
+          },
+          {
+            "id": "saying",
+            "label": "saying / speech",
+            "count": 50
+          },
+          {
+            "id": "account",
+            "label": "account / matter",
+            "count": 16
+          },
+          {
+            "id": "reason",
+            "label": "reason / report",
+            "count": 14
+          }
+        ],
+        "entries": [
+          {
+            "ref": "John 1:1",
+            "bucketId": "word",
+            "textBefore": "In the beginning was the ",
+            "targetWord": "Word",
+            "textAfter": ", and the Word was with God, and the Word was God.",
+            "manuscriptForm": "λόγος",
+            "translit": "logos",
+            "manuscriptTag": "Codex Bezae · 5th c. CE",
+            "senseTag": "divine self-expression"
+          },
+          {
+            "ref": "Hebrews 4:12",
+            "bucketId": "word",
+            "textBefore": "For the ",
+            "targetWord": "word",
+            "textAfter": " of God is living and active, sharper than any two-edged sword.",
+            "manuscriptForm": "λόγος",
+            "translit": "logos",
+            "manuscriptTag": "Papyrus 46 · c. 200 CE",
+            "senseTag": "living divine message"
+          },
+          {
+            "ref": "1 Timothy 1:15",
+            "bucketId": "saying",
+            "textBefore": "The ",
+            "targetWord": "saying",
+            "textAfter": " is trustworthy and deserving of full acceptance...",
+            "manuscriptForm": "λόγος",
+            "translit": "logos",
+            "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+            "senseTag": "trusted church maxim"
+          },
+          {
+            "ref": "Matthew 7:24",
+            "bucketId": "saying",
+            "textBefore": "Everyone then who hears these ",
+            "targetWord": "words",
+            "textAfter": " of mine and does them will be like a wise man.",
+            "manuscriptForm": "λόγους",
+            "translit": "logous",
+            "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+            "senseTag": "spoken teachings"
+          },
+          {
+            "ref": "Philippians 4:15",
+            "bucketId": "account",
+            "textBefore": "...no church shared with me in the ",
+            "targetWord": "matter",
+            "textAfter": " of giving and receiving, except you alone.",
+            "manuscriptForm": "λόγον",
+            "translit": "logon",
+            "manuscriptTag": "Papyrus 46 · c. 200 CE",
+            "senseTag": "financial ledger / account"
+          },
+          {
+            "ref": "Luke 16:2",
+            "bucketId": "account",
+            "textBefore": "Turn in the ",
+            "targetWord": "account",
+            "textAfter": " of your management, for you can no longer be manager.",
+            "manuscriptForm": "λόγον",
+            "translit": "logon",
+            "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+            "senseTag": "stewardship reckoning"
+          },
+          {
+            "ref": "Acts 10:29",
+            "bucketId": "reason",
+            "textBefore": "May I ask for what ",
+            "targetWord": "reason",
+            "textAfter": " you sent for me?",
+            "manuscriptForm": "λόγῳ",
+            "translit": "logō",
+            "manuscriptTag": "Codex Sinaiticus · 4th c. CE",
+            "senseTag": "ordered rationale"
+          }
+        ]
+      }
+    }
+  ]
+}
