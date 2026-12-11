@@ -140,11 +140,85 @@
   transform: rotate(180deg);
 }
 
+.scroll-book-picker-btn--overview {
+  cursor: default;
+}
+
+.scroll-book-order {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(246, 200, 95, 0.78);
+  flex-shrink: 0;
+}
+
+.scroll-book-sep {
+  font-size: 13px;
+  color: rgba(244, 236, 224, 0.36);
+  flex-shrink: 0;
+}
+
 .scroll-top-right {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.scroll-top-read-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.38);
+  background: rgba(246, 200, 95, 0.14);
+  color: var(--tendril-gold);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.scroll-top-read-btn:hover {
+  background: rgba(246, 200, 95, 0.24);
+  border-color: rgba(246, 200, 95, 0.62);
+}
+
+.scroll-top-read-btn:active {
+  transform: scale(0.95);
+}
+
+.scroll-overview-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(244, 236, 224, 0.78);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.scroll-overview-toggle-btn:hover {
+  color: var(--scroll-parchment);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(246, 200, 95, 0.36);
+}
+
+.scroll-overview-toggle-btn:active {
+  transform: scale(0.95);
 }
 
 .scroll-translation-toggle {
@@ -227,7 +301,7 @@
   .scroll-book-picker-btn {
     flex: 1 1 auto;
     min-width: 96px;
-    padding: 4px;
+    padding: 4px 2px;
     gap: 4px;
   }
   .scroll-book-title {
@@ -238,6 +312,22 @@
   }
   .scroll-top-right {
     gap: 4px;
+  }
+  .scroll-overview-toggle-btn {
+    width: 26px;
+    height: 26px;
+    min-height: 26px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  .scroll-overview-toggle-label {
+    display: none;
+  }
+  .scroll-top-read-btn {
+    min-height: 26px;
+    padding: 3px 9px;
+    font-size: 11.5px;
   }
   .scroll-translation-toggle {
     gap: 2px;
@@ -1175,6 +1265,10 @@
   padding: 20px 42px 20px;
 }
 
+.scroll-chapter-inner--overview {
+  padding: 20px 30px 24px;
+}
+
 /* Per-Sheet Ancient Imperfections & Stitched Kollemata Seams */
 .scroll-page-fx {
   position: absolute;
@@ -1619,6 +1713,29 @@
   flex-shrink: 0;
   color: var(--tendril-gold);
   animation: dockChevronBob 2s ease-in-out infinite;
+}
+
+.scroll-overview-read-dock {
+  border-color: rgba(246, 200, 95, 0.5);
+  background: linear-gradient(135deg, rgba(28, 22, 16, 0.94), rgba(14, 15, 26, 0.94));
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.58),
+    0 0 22px rgba(246, 200, 95, 0.16);
+  touch-action: manipulation;
+}
+
+.scroll-overview-read-dock:hover {
+  border-color: rgba(246, 200, 95, 0.78);
+}
+
+.scroll-overview-read-dock:active {
+  transform: scale(0.97);
+}
+
+.scroll-overview-dock-icon,
+.scroll-overview-dock-arrow {
+  flex-shrink: 0;
+  color: var(--tendril-gold);
 }
 
 /* ---------- Reduced Motion Safety ---------- */

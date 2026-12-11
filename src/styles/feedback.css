@@ -57,13 +57,14 @@
   bottom: calc(var(--safe-bottom, 0px) + 186px);
 }
 
-.fb-trigger-btn[data-pos='scroll'] {
+.fb-trigger-btn[data-pos='scroll'],
+.fb-trigger-btn[data-pos='overview'],
+.fb-trigger-btn[data-pos='tour'] {
   bottom: calc(var(--safe-bottom, 0px) + 64px);
   right: calc(var(--safe-right, 0px) + 10px);
   left: auto;
 }
 
-.fb-trigger-btn[data-pos='overview'],
 .fb-trigger-btn[data-pos='provenance'],
 .fb-trigger-btn[data-pos='codex'],
 .fb-trigger-btn[data-pos='codices_list'],

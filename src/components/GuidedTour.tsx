@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Sparkles, X } from 'lucide-react';
-import type { CosmicStage } from '../types/mobile';
+import type { CosmicStage, ScrollMode } from '../types/mobile';
 import { getModalPortalRoot } from '../utils/portalRoot';
 import { hapticLight, hapticSelection } from '../utils/haptics';
 import '../styles/guidedTour.css';
@@ -18,6 +18,7 @@ export interface GuidedTourProps {
   isActive: boolean;
   stepIndex: number;
   stage: CosmicStage;
+  scrollMode?: ScrollMode;
   selectedBookId: string | null;
   onStepChange: (nextIndex: number) => void;
   onClose: () => void;
@@ -36,7 +37,7 @@ const TOUR_STEPS: TourStepSpec[] = [
   {
     id: 'explore-shelf',
     title: 'Preview Sources Before Opening',
-    body: 'Scrub or tap any of the 66 scrolls to watch its ancient manuscript traditions light up and see the exact Source Basis breakdown before you open the book.',
+    body: 'Swipe or scrub any of the 66 scrolls — see its ancient source breakdown right below before you unroll it.',
     selectors: [
       '[data-tour="stage1-dock"]',
       '[data-testid="prebook-source-dock"]',
@@ -48,18 +49,18 @@ const TOUR_STEPS: TourStepSpec[] = [
   {
     id: 'trace-flow',
     title: 'Trace How Sources Shaped the Book',
-    body: 'Follow how Dead Sea Scrolls, Septuagint, Masoretic codices, and early translations flowed together. Tap any node in the flow diagram to inspect its lineage.',
+    body: 'Inside the unrolled scroll, see how ancient witnesses, critical texts, and English translations shaped this book — then tap Read to open the scripture.',
     selectors: [
-      '[data-tour="overview-flow"]',
-      '[data-testid="mobile-book-flow"]',
-      '[data-tour="overview-hero"]',
+      '[data-tour="scroll-provenance-chain"]',
+      '[data-testid="scroll-provenance-chain"]',
+      '[data-testid="floating-scroll-reader"]',
     ],
     preferTop: false,
   },
   {
     id: 'read-scroll',
     title: 'Read & Uncover Verse Witnesses',
-    body: 'Open any chapter to read on the parchment scroll. Tap a verse—or swipe up View Sources—to compare word-for-word photographs of the earliest surviving manuscripts.',
+    body: 'Tap Read to open any chapter on the parchment scroll. Tap a verse—or swipe up View Sources—to compare word-for-word photographs of the earliest surviving manuscripts.',
     selectors: [
       '[data-tour="scroll-reader-verse"]',
       '[data-testid="scroll-provenance-dock"]',
@@ -107,6 +108,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
   isActive,
   stepIndex,
   stage,
+  scrollMode,
   selectedBookId,
   onStepChange,
   onClose,
@@ -170,7 +172,17 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
         return;
       }
 
-      const tRect = target.getBoundingClientRect();
+      let tRect = target.getBoundingClientRect();
+      const visibleTop = (rootRect ? rootRect.top : 0) + 52;
+      const visibleBottom = (rootRect ? rootRect.bottom : window.innerHeight) - 70;
+      if (
+        step.id === 'trace-flow' &&
+        (tRect.top > visibleBottom - 40 || tRect.bottom < visibleTop + 40)
+      ) {
+        target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        tRect = target.getBoundingClientRect();
+      }
+
       const pad = 6;
       const relTop = (rootRect ? tRect.top - rootRect.top : tRect.top) - pad;
       const relLeft = (rootRect ? tRect.left - rootRect.left : tRect.left) - pad;
@@ -178,7 +190,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
         top: Math.max(4, relTop),
         left: Math.max(4, relLeft),
         width: Math.min(containerW - 8, tRect.width + pad * 2),
-        height: Math.min(containerH - 8, tRect.height + pad * 2),
+        height: Math.min(containerH - 8, Math.min(tRect.height + pad * 2, containerH * 0.56)),
         containerW,
         containerH,
       });
@@ -186,13 +198,15 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
 
     const raf = window.requestAnimationFrame(measure);
     const timer = window.setTimeout(measure, 320);
+    const settleTimer = window.setTimeout(measure, 640);
     window.addEventListener('resize', measure, { passive: true });
     return () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(timer);
+      window.clearTimeout(settleTimer);
       window.removeEventListener('resize', measure);
     };
-  }, [isActive, step.selectors, stage, selectedBookId, clampedIdx]);
+  }, [isActive, step.id, step.selectors, stage, scrollMode, selectedBookId, clampedIdx]);
 
   if (!isActive) return null;
 

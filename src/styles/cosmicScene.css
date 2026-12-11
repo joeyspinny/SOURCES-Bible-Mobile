@@ -493,101 +493,6 @@
   overflow: visible;
 }
 
-/* Projected 3D Tradition Constellation Pills (Stage 1) */
-.cosmic-tradition-pill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 22px;
-  padding: 2.5px 7.5px;
-  border-radius: 999px;
-  border: 1px solid rgba(244, 236, 224, 0.16);
-  background: rgba(6, 9, 20, 0.72);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: rgba(244, 236, 224, 0.88);
-  font-family: var(--font-sans);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  cursor: pointer;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.52);
-  will-change: transform, opacity;
-  transition:
-    border-color 150ms ease,
-    background-color 150ms ease,
-    color 150ms ease,
-    box-shadow 150ms ease;
-}
-
-.cosmic-tradition-pill.is-quiet {
-  padding: 2px 6px;
-  font-size: 9.5px;
-  border-color: rgba(244, 236, 224, 0.1);
-  color: rgba(244, 236, 224, 0.66);
-}
-
-.cosmic-tradition-pill.is-active {
-  border-color: color-mix(in srgb, var(--trad-color, #f6c85f) 56%, rgba(244, 236, 224, 0.22));
-  background: rgba(10, 14, 28, 0.84);
-  color: #f8f2e8;
-}
-
-.cosmic-tradition-pill.is-filter-active,
-.cosmic-tradition-pill.is-highlighted {
-  border-color: var(--trad-color, #f6c85f);
-  background: color-mix(in srgb, var(--trad-color, #f6c85f) 22%, rgba(8, 12, 24, 0.92));
-  color: #ffffff;
-  box-shadow:
-    0 0 16px color-mix(in srgb, var(--trad-color, #f6c85f) 32%, transparent),
-    0 4px 14px rgba(0, 0, 0, 0.6);
-}
-
-.cosmic-tradition-pill:hover {
-  border-color: var(--trad-color, #f6c85f);
-  color: #ffffff;
-}
-
-.cosmic-tradition-pill-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  box-shadow: 0 0 7px currentColor;
-}
-
-.cosmic-tradition-pill-label {
-  line-height: 1;
-}
-
-.cosmic-tradition-pill-badge {
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 1;
-  padding: 1.5px 4.5px;
-  border-radius: 999px;
-  background: rgba(244, 236, 224, 0.11);
-  color: #f6e7c6;
-}
-
-@container app-shell (max-width: 440px) {
-  .cosmic-tradition-pill {
-    padding: 2px 6.5px;
-    gap: 4px;
-    font-size: 10px;
-  }
-
-  .cosmic-tradition-pill-badge {
-    font-size: 9px;
-    padding: 1px 4px;
-  }
-}
-
 /* Streamlined 2-Tier Stage 1 Bottom Dock (PreBookSourceDock + Slim Scrubber) */
 .cosmic-bottom-stack {
   position: absolute;
@@ -607,66 +512,6 @@
     rgba(2, 3, 8, 0.96) 100%
   );
   pointer-events: auto;
-}
-
-.cosmic-tradition-filter-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  max-width: calc(100% - 24px);
-  padding: 4px 8px 4px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(246, 200, 95, 0.36);
-  background: rgba(11, 16, 32, 0.92);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  color: #f4ece0;
-  font-size: 11px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.58);
-}
-
-.cosmic-tradition-filter-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.cosmic-tradition-filter-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cosmic-tradition-filter-about {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  border: 1px solid rgba(246, 200, 95, 0.4);
-  background: rgba(246, 200, 95, 0.14);
-  color: #f6c85f;
-  font-family: var(--font-sans);
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.cosmic-tradition-filter-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: rgba(244, 236, 224, 0.12);
-  color: #f4ece0;
-  cursor: pointer;
-  flex-shrink: 0;
 }
 
 .cosmic-prebook-card {
@@ -692,7 +537,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 7px;
 }
 
@@ -719,13 +564,13 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 5px 8px;
+  gap: 3px 6px;
   min-width: 0;
 }
 
 .cosmic-prebook-title {
   font-family: var(--font-serif);
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1.08;
   letter-spacing: 0.01em;
@@ -733,7 +578,7 @@
 }
 
 .cosmic-prebook-sub {
-  font-size: 10px;
+  font-size: 9.5px;
   color: rgba(244, 236, 224, 0.66);
   white-space: nowrap;
 }
@@ -743,9 +588,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 7px 14px;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 11px;
   border-radius: 999px;
   border: 1px solid rgba(246, 200, 95, 0.72);
   background: linear-gradient(
@@ -755,7 +600,7 @@
   );
   color: #f6c85f;
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.015em;
   white-space: nowrap;
@@ -798,21 +643,6 @@
   font-size: 9.5px;
   color: rgba(244, 236, 224, 0.64);
   white-space: nowrap;
-}
-
-.cosmic-source-inspect-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(246, 200, 95, 0.45);
-  background: rgba(246, 200, 95, 0.15);
-  color: #f6c85f;
-  font-family: var(--font-sans);
-  font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .cosmic-source-bar {
@@ -862,12 +692,12 @@
 
 .cosmic-source-chip:hover:not(.is-static) {
   border-color: rgba(244, 236, 224, 0.34);
+  background: rgba(244, 236, 224, 0.11);
   color: #ffffff;
 }
 
-.cosmic-source-chip.is-selected {
-  background: rgba(244, 236, 224, 0.13);
-  color: #ffffff;
+.cosmic-source-chip:active:not(.is-static) {
+  transform: scale(0.97);
 }
 
 .cosmic-source-chip.is-static {
@@ -883,12 +713,6 @@
 }
 
 /* Compact short-landscape layout (e.g. Phone Landscape 844x390) */
-.cosmic-scene-root--compact .cosmic-tradition-pill {
-  min-height: 19px;
-  padding: 1.5px 6px;
-  font-size: 9.5px;
-}
-
 .cosmic-bottom-stack--compact {
   gap: 4px;
   padding: 4px 0 calc(var(--safe-bottom) + 5px);
