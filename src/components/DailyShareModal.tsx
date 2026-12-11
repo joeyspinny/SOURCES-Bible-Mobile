@@ -40,7 +40,38 @@ export interface RootBranchSharePayload {
   }>;
 }
 
-export type DailySharePayload = ScrollSeekSharePayload | RootBranchSharePayload;
+export interface UnifiedDailyRunSharePayload {
+  game: 'daily-run';
+  day: string;
+  runNumber: number;
+  title: string;
+  word: string;
+  phonetic: string;
+  language: string;
+  strongs: string;
+  rootSkeleton: string;
+  act2Mode: 'modeC' | 'modeB';
+  rootLabel: string;
+  totalScore: number;
+  rankTitle: string;
+  streakCount: number;
+  act1Score: number;
+  act2Score: number;
+  act3Score: number;
+  act4aScore: number;
+  act4bScore: number;
+  anchorRef: string;
+  anchorManuscript: string;
+  varARef: string;
+  varAManuscript: string;
+  varBRef: string;
+  varBManuscript: string;
+}
+
+export type DailySharePayload =
+  | ScrollSeekSharePayload
+  | RootBranchSharePayload
+  | UnifiedDailyRunSharePayload;
 
 export interface DailyShareModalProps {
   isOpen: boolean;
@@ -434,6 +465,195 @@ function renderRootBranchShareCard(
   ctx.fillText('Can you spot the manuscript outlier? · SOURCES Bible', W / 2, 686);
 }
 
+function wrapCanvasLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = String(text || '').split(/\s+/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(next).width <= maxWidth) {
+      cur = next;
+    } else {
+      if (cur) lines.push(cur);
+      cur = w;
+      if (lines.length === maxLines - 1) break;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  if (lines.length === maxLines && words.length > 0) {
+    lines[maxLines - 1] = fitCanvasText(ctx, lines[maxLines - 1], maxWidth);
+  }
+  return lines;
+}
+
+function renderUnifiedDailyRunShareCard(
+  canvas: HTMLCanvasElement,
+  payload: UnifiedDailyRunSharePayload,
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const W = 600;
+  const H = 740;
+  canvas.width = W;
+  canvas.height = H;
+
+  // Strictly opaque #F7F3EA archival parchment background (zero transparency bleed)
+  ctx.fillStyle = '#F7F3EA';
+  ctx.fillRect(0, 0, W, H);
+
+  // Double archival museum framing borders
+  ctx.strokeStyle = '#C4B08A';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(18, 18, W - 36, H - 36);
+
+  ctx.strokeStyle = '#B6862C';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(26, 26, W - 52, H - 52);
+
+  // Header
+  ctx.fillStyle = '#7B6B58';
+  ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(
+    `DAILY SCROLL RUN · RUN ${payload.runNumber} (${payload.strongs}) · ${payload.day}`,
+    W / 2,
+    46,
+  );
+
+  ctx.fillStyle = '#231B14';
+  ctx.font = '700 31px Palatino, Georgia, serif';
+  ctx.fillText(fitCanvasText(ctx, `${payload.word} · ${payload.phonetic}`, W - 100), W / 2, 68);
+
+  ctx.strokeStyle = '#D9C9AA';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(60, 116);
+  ctx.lineTo(W - 60, 116);
+  ctx.stroke();
+
+  // Hero score card
+  ctx.fillStyle = '#FCF9F2';
+  drawRoundedRectPath(ctx, 50, 132, W - 100, 132, 12);
+  ctx.fill();
+  ctx.strokeStyle = '#D9C9AA';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#231B14';
+  ctx.font = '700 48px Palatino, Georgia, serif';
+  ctx.fillText(`${payload.totalScore.toLocaleString()} / 1,000`, W / 2, 148);
+
+  ctx.fillStyle = '#B85232';
+  ctx.font = 'italic 600 17.5px Palatino, Georgia, serif';
+  ctx.fillText(payload.rankTitle, W / 2, 208);
+
+  ctx.fillStyle = '#7A5614';
+  ctx.font = '700 13.5px system-ui, -apple-system, sans-serif';
+  ctx.fillText(`🔥 ${payload.streakCount} Streak   ·   ${payload.language}`, W / 2, 236);
+
+  // 5 Act rows (1, 2, 3, 4A, 4B)
+  const rows = [
+    {
+      pip: '1',
+      label: 'Act 1 · Anchor Hunt',
+      detail: `${payload.anchorRef} · ${shortCorpusTag(payload.anchorManuscript)}`,
+      pts: payload.act1Score,
+      max: 250,
+    },
+    {
+      pip: '2',
+      label: payload.act2Mode === 'modeC' ? 'Act 2 · Root Family Tree' : 'Act 2 · Context Match',
+      detail: payload.act2Mode === 'modeC' ? `Root ${payload.rootSkeleton}` : '3 fresh contexts matched',
+      pts: payload.act2Score,
+      max: 200,
+    },
+    {
+      pip: '3',
+      label: 'Act 3 · Common Imagery',
+      detail: payload.rootLabel || 'Physical root image',
+      pts: payload.act3Score,
+      max: 150,
+    },
+    {
+      pip: '4A',
+      label: 'Act 4A · Variation Hunt 1',
+      detail: `${payload.varARef} · ${shortCorpusTag(payload.varAManuscript)}`,
+      pts: payload.act4aScore,
+      max: 200,
+    },
+    {
+      pip: '4B',
+      label: 'Act 4B · Variation Hunt 2',
+      detail: `${payload.varBRef} · ${shortCorpusTag(payload.varBManuscript)}`,
+      pts: payload.act4bScore,
+      max: 200,
+    },
+  ];
+
+  let rowY = 282;
+  const rowH = 58;
+  const rowGap = 10;
+  rows.forEach((r) => {
+    ctx.fillStyle = '#FCF9F2';
+    drawRoundedRectPath(ctx, 50, rowY, W - 100, rowH, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#D9C9AA';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const pct = r.max > 0 ? r.pts / r.max : 0;
+    ctx.fillStyle = pct >= 0.8 ? '#3F6A47' : pct > 0 ? '#B6862C' : '#B85232';
+    drawRoundedRectPath(ctx, 64, rowY + 14, 32, 30, 7);
+    ctx.fill();
+
+    ctx.fillStyle = '#FCF9F2';
+    ctx.font = '700 13px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(r.pip, 80, rowY + 29);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#231B14';
+    ctx.font = '700 14px system-ui, -apple-system, sans-serif';
+    ctx.fillText(fitCanvasText(ctx, r.label, 315), 108, rowY + 11);
+
+    ctx.fillStyle = '#5C4D3C';
+    ctx.font = '500 12.5px system-ui, -apple-system, sans-serif';
+    ctx.fillText(fitCanvasText(ctx, r.detail, 315), 108, rowY + 32);
+
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#231B14';
+    ctx.font = '700 14px ui-monospace, Menlo, monospace';
+    ctx.fillText(`${r.pts}/${r.max}`, W - 64, rowY + 29);
+
+    rowY += rowH + rowGap;
+  });
+
+  // Footer references & branding
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#5C4D3C';
+  ctx.font = '500 12.5px Palatino, Georgia, serif';
+  const provText = `${payload.anchorRef} · ${payload.varARef} · ${payload.varBRef}`;
+  const lines = wrapCanvasLines(ctx, provText, W - 100, 2);
+  lines.forEach((ln, idx) => {
+    ctx.fillText(ln, W / 2, 640 + idx * 17);
+  });
+
+  ctx.fillStyle = '#3F6A47';
+  ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+  ctx.fillText('Can you beat my Daily Scroll Run? · SOURCES Bible', W / 2, 684);
+}
+
 export const DailyShareModal: React.FC<DailyShareModalProps> = ({
   isOpen,
   payload,
@@ -445,6 +665,7 @@ export const DailyShareModal: React.FC<DailyShareModalProps> = ({
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const lastFocusedRef = useRef<HTMLElement | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [linkCopyStatus, setLinkCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [nativeShareBusy, setNativeShareBusy] = useState(false);
 
   const canNativeShare = useMemo(
@@ -454,6 +675,16 @@ export const DailyShareModal: React.FC<DailyShareModalProps> = ({
 
   const shareText = useMemo(() => {
     if (!payload) return '';
+    if (payload.game === 'daily-run') {
+      return [
+        `Daily Scroll Run (${payload.day}) · Run ${payload.runNumber}: ${payload.word} (${payload.phonetic})`,
+        `Score: ${payload.totalScore.toLocaleString()} / 1,000 (${payload.rankTitle}) · 🔥 ${payload.streakCount} Streak`,
+        `Act 1: ${payload.act1Score}/250 · Act 2: ${payload.act2Score}/200 · Act 3: ${payload.act3Score}/150 · Act 4: ${payload.act4aScore + payload.act4bScore}/400`,
+        `${payload.anchorRef} → ${payload.varARef} → ${payload.varBRef}`,
+        `Challenge link: ${challengeUrl}`,
+      ].join('\n');
+    }
+
     if (payload.game === 'scroll-seek') {
       const glyphs = payload.items
         .slice(0, 5)
@@ -492,6 +723,7 @@ export const DailyShareModal: React.FC<DailyShareModalProps> = ({
     if (!isOpen) return;
     lastFocusedRef.current = document.activeElement as HTMLElement | null;
     setCopyStatus('idle');
+    setLinkCopyStatus('idle');
 
     const focusTimer = window.setTimeout(() => {
       closeBtnRef.current?.focus();
@@ -523,50 +755,75 @@ export const DailyShareModal: React.FC<DailyShareModalProps> = ({
   // Draw crisp opaque 600x740 canvas whenever open/payload updates
   useEffect(() => {
     if (!isOpen || !payload || !canvasRef.current) return;
-    if (payload.game === 'scroll-seek') {
+    if (payload.game === 'daily-run') {
+      renderUnifiedDailyRunShareCard(canvasRef.current, payload);
+    } else if (payload.game === 'scroll-seek') {
       renderScrollSeekShareCard(canvasRef.current, payload);
     } else {
       renderRootBranchShareCard(canvasRef.current, payload);
     }
   }, [isOpen, payload]);
 
+  const copyToClipboard = useCallback(async (text: string): Promise<boolean> => {
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied) {
+      execCommandCopyFallback(text);
+      copied = true;
+    }
+    return copied;
+  }, []);
+
   const handleCopyChallenge = useCallback(async () => {
     if (!shareText) return;
     void hapticSelection();
     try {
-      let copied = false;
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        try {
-          await navigator.clipboard.writeText(shareText);
-          copied = true;
-        } catch {
-          copied = false;
-        }
-      }
-      if (!copied) {
-        execCommandCopyFallback(shareText);
-      }
+      await copyToClipboard(shareText);
       setCopyStatus('copied');
       window.setTimeout(() => setCopyStatus('idle'), 1800);
     } catch {
       setCopyStatus('error');
       window.setTimeout(() => setCopyStatus('idle'), 2000);
     }
-  }, [shareText]);
+  }, [copyToClipboard, shareText]);
+
+  const handleCopyLinkOnly = useCallback(async () => {
+    if (!challengeUrl) return;
+    void hapticSelection();
+    try {
+      await copyToClipboard(challengeUrl);
+      setLinkCopyStatus('copied');
+      window.setTimeout(() => setLinkCopyStatus('idle'), 1800);
+    } catch {
+      setLinkCopyStatus('error');
+      window.setTimeout(() => setLinkCopyStatus('idle'), 2000);
+    }
+  }, [challengeUrl, copyToClipboard]);
 
   const handleDownloadPng = useCallback(() => {
     if (!payload || !canvasRef.current) return;
     void hapticSelection();
-    if (payload.game === 'scroll-seek') {
+    if (payload.game === 'daily-run') {
+      renderUnifiedDailyRunShareCard(canvasRef.current, payload);
+    } else if (payload.game === 'scroll-seek') {
       renderScrollSeekShareCard(canvasRef.current, payload);
     } else {
       renderRootBranchShareCard(canvasRef.current, payload);
     }
     const a = document.createElement('a');
     a.download =
-      payload.game === 'scroll-seek'
-        ? `scroll-seek-${payload.day}-${payload.dailyScore}.png`
-        : `root-and-branch-${payload.day}-streak-${payload.streakCount}.png`;
+      payload.game === 'daily-run'
+        ? `daily-scroll-run-${payload.day}-run${payload.runNumber}-${payload.totalScore}.png`
+        : payload.game === 'scroll-seek'
+          ? `scroll-seek-${payload.day}-${payload.dailyScore}.png`
+          : `root-and-branch-${payload.day}-streak-${payload.streakCount}.png`;
     a.href = canvasRef.current.toDataURL('image/png');
     a.click();
   }, [payload]);
@@ -578,9 +835,11 @@ export const DailyShareModal: React.FC<DailyShareModalProps> = ({
     try {
       await navigator.share({
         title:
-          payload.game === 'scroll-seek'
-            ? `Scroll Seek · ${payload.dailyScore} / 1,000`
-            : `Root & Branch · 🔥 ${payload.streakCount}-Day Streak`,
+          payload.game === 'daily-run'
+            ? `Daily Scroll Run · ${payload.totalScore} / 1,000`
+            : payload.game === 'scroll-seek'
+              ? `Scroll Seek · ${payload.dailyScore} / 1,000`
+              : `Root & Branch · 🔥 ${payload.streakCount}-Day Streak`,
         text: shareText,
         url: challengeUrl,
       });
@@ -593,11 +852,13 @@ export const DailyShareModal: React.FC<DailyShareModalProps> = ({
 
   if (!isOpen || !payload || typeof document === 'undefined') return null;
 
-  const isGreenTheme = payload.game === 'root-and-branch';
+  const isGreenTheme = payload.game === 'root-and-branch' || payload.game === 'daily-run';
   const modalTitle =
-    payload.game === 'scroll-seek'
-      ? 'Share & Challenge a Friend'
-      : 'Root & Branch Streak';
+    payload.game === 'daily-run'
+      ? 'Share Daily Scroll Run'
+      : payload.game === 'scroll-seek'
+        ? 'Share & Challenge a Friend'
+        : 'Root & Branch Streak';
 
   return createPortal(
     <div
@@ -643,8 +904,26 @@ export const DailyShareModal: React.FC<DailyShareModalProps> = ({
           />
         </div>
 
-        <div className="dg-share-link-box" data-testid="daily-share-url">
-          {challengeUrl}
+        <div className="dg-share-link-row">
+          <div className="dg-share-link-box" data-testid="daily-share-url">
+            {challengeUrl}
+          </div>
+          <button
+            type="button"
+            className="dg-share-copy-link-btn"
+            onClick={() => void handleCopyLinkOnly()}
+            data-testid="daily-copy-link-btn"
+            aria-label="Copy challenge link"
+          >
+            {linkCopyStatus === 'copied' ? <Check size={13} /> : <Copy size={13} />}
+            <span>
+              {linkCopyStatus === 'copied'
+                ? 'Copied'
+                : linkCopyStatus === 'error'
+                  ? 'Failed'
+                  : 'Copy Link'}
+            </span>
+          </button>
         </div>
 
         <div className="dg-modal-actions-stack">
@@ -678,7 +957,7 @@ export const DailyShareModal: React.FC<DailyShareModalProps> = ({
                   ? 'Copied!'
                   : copyStatus === 'error'
                     ? 'Copy Failed'
-                    : 'Copy Link & Text'}
+                    : 'Copy Share Text'}
               </span>
             </button>
 

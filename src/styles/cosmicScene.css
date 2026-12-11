@@ -156,9 +156,10 @@
 
 .cosmic-subtitle {
   margin: 5px 0 0;
-  font-size: 12px;
+  font-size: clamp(9.5px, 2.75cqw, 12px);
+  white-space: nowrap;
   color: rgba(244, 236, 224, 0.66);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.015em;
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85);
 }
 
@@ -190,94 +191,118 @@
   pointer-events: auto;
 }
 
-/* Compact Daily Scripture Games Strip (<= 86px tall) */
+/* Single Hero Daily Scroll Run Card on Stage 0 Home (<= 72px tall) */
 .daily-games-home-section {
   width: 100%;
   max-width: 480px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
 
-.daily-games-home-label {
-  font-family: var(--font-sans);
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 12px;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  text-align: center;
-  color: rgba(244, 236, 224, 0.58);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
-}
-
-.daily-games-home-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.daily-game-home-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 4px;
+.daily-run-home-card {
+  box-sizing: border-box;
+  width: 100%;
   min-height: 54px;
-  max-height: 64px;
-  padding: 7px 10px;
-  border-radius: 13px;
-  border: 1px solid rgba(246, 200, 95, 0.28);
-  background: rgba(11, 15, 28, 0.84);
+  max-height: 70px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 15px;
+  border: 1px solid rgba(246, 200, 95, 0.34);
+  background: linear-gradient(
+    135deg,
+    rgba(16, 22, 42, 0.9) 0%,
+    rgba(9, 13, 26, 0.92) 100%
+  );
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   color: #f4ece0;
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.58),
+    0 0 22px rgba(246, 200, 95, 0.1);
   transition: border-color 160ms ease, background-color 160ms ease, transform 120ms ease;
 }
 
-.daily-game-home-card:hover {
-  border-color: rgba(246, 200, 95, 0.58);
-  background: rgba(17, 23, 42, 0.92);
+.daily-run-home-card:hover {
+  border-color: rgba(246, 200, 95, 0.65);
+  background: linear-gradient(
+    135deg,
+    rgba(22, 30, 54, 0.94) 0%,
+    rgba(12, 17, 34, 0.95) 100%
+  );
 }
 
-.daily-game-home-card:active {
-  transform: scale(0.97);
+.daily-run-home-card:active {
+  transform: scale(0.98);
 }
 
-.daily-game-home-top {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  width: 100%;
-}
-
-.daily-game-home-icon {
+.daily-run-home-emblem {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(246, 200, 95, 0.36);
+  background: radial-gradient(
+    circle at 35% 30%,
+    rgba(246, 200, 95, 0.24) 0%,
+    rgba(182, 128, 44, 0.12) 100%
+  );
+  color: #f6c85f;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgba(246, 200, 95, 0.9);
   flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 244, 212, 0.18);
 }
 
-.daily-game-home-title {
+.daily-run-home-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.daily-run-home-title {
   font-family: var(--font-serif);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
   line-height: 1.15;
-  color: #f4ece0;
+  color: #f8f1e4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.daily-run-home-word-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: rgba(246, 200, 95, 0.88);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.daily-run-home-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
 .daily-game-home-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
+  padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid rgba(246, 200, 95, 0.34);
   background: rgba(246, 200, 95, 0.12);
@@ -294,6 +319,12 @@
   border-color: rgba(114, 196, 138, 0.45);
   background: rgba(63, 106, 71, 0.28);
   color: #a9e5b8;
+}
+
+.daily-game-home-pill.is-streak {
+  border-color: rgba(236, 148, 74, 0.48);
+  background: rgba(236, 148, 74, 0.16);
+  color: #ffbe7a;
 }
 
 /* Sleek Glowing Bottom Handle Dock for Codices, Scrolls & Lexicons */
@@ -1265,6 +1296,248 @@
 .cosmic-fallback-book-tile--selected {
   border-color: rgba(246, 200, 95, 0.72);
   background: rgba(246, 200, 95, 0.14);
+}
+
+/* ================================================================
+   3D DAILY FLIGHT HUD (Top Dark-Glass Ribbon + Quiet Bottom Bar)
+   ================================================================ */
+.daily-flight-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + 12px) 12px calc(var(--safe-bottom) + 12px);
+  box-sizing: border-box;
+}
+
+.daily-flight-top-ribbon {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 10px 13px 11px;
+  border-radius: 16px;
+  border: 1px solid rgba(246, 200, 95, 0.34);
+  background: linear-gradient(
+    180deg,
+    rgba(11, 16, 32, 0.9) 0%,
+    rgba(5, 8, 18, 0.94) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.68),
+    0 0 28px rgba(246, 200, 95, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-sizing: border-box;
+}
+
+.daily-flight-top-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.daily-flight-act-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.42);
+  background: rgba(246, 200, 95, 0.14);
+  color: #f6c85f;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.daily-flight-ticker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgba(143, 247, 226, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  min-width: 0;
+}
+
+.daily-flight-route-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.daily-flight-route-title {
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #f8f1e4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.daily-flight-gloss-pill {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  background: rgba(244, 236, 224, 0.07);
+  color: rgba(244, 236, 224, 0.86);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.daily-flight-sub-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.daily-flight-subtitle {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: rgba(244, 236, 224, 0.66);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.daily-flight-progress-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 999px;
+  background: rgba(244, 236, 224, 0.12);
+  overflow: visible;
+}
+
+.daily-flight-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5ec2e6 0%, #f6c85f 100%);
+  box-shadow: 0 0 10px rgba(246, 200, 95, 0.55);
+  will-change: width;
+}
+
+.daily-flight-progress-dot {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff3cf;
+  border: 2px solid #f6c85f;
+  box-shadow:
+    0 0 12px rgba(246, 200, 95, 0.95),
+    0 0 4px #ffffff;
+  transform: translate(-50%, -50%);
+  will-change: left;
+}
+
+.daily-flight-bottom-bar {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 7px 10px 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.14);
+  background: rgba(7, 10, 22, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  box-sizing: border-box;
+}
+
+.daily-flight-timer-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  color: rgba(244, 236, 224, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.daily-flight-timer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f6c85f;
+  box-shadow: 0 0 8px rgba(246, 200, 95, 0.85);
+  flex-shrink: 0;
+}
+
+.daily-flight-skip-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.45);
+  background: rgba(246, 200, 95, 0.14);
+  color: #f6c85f;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.daily-flight-skip-btn:hover {
+  border-color: rgba(246, 200, 95, 0.72);
+  background: rgba(246, 200, 95, 0.24);
+}
+
+.daily-flight-skip-btn:active {
+  transform: scale(0.96);
+}
+
+.cosmic-scene-root--compact .daily-flight-hud {
+  padding: calc(var(--safe-top) + 7px) 12px calc(var(--safe-bottom) + 7px);
+}
+
+.cosmic-scene-root--compact .daily-flight-top-ribbon {
+  padding: 7px 11px 8px;
+  gap: 3px;
+}
+
+.cosmic-scene-root--compact .daily-flight-route-title {
+  font-size: 13.5px;
 }
 
 @media (prefers-reduced-motion: reduce) {

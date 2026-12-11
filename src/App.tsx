@@ -3,7 +3,12 @@ import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { HelpCircle, Maximize2, RotateCw, Smartphone, Tablet } from 'lucide-react';
 import type { CosmicStage, WordSearchQuery } from './types/mobile';
-import type { ChallengeContext, DailyGameId, DailyPuzzleBundle } from './types/dailyGames';
+import type {
+  ChallengeContext,
+  DailyFlightSpec,
+  DailyGameId,
+  DailyPuzzleBundle,
+} from './types/dailyGames';
 import { buildVerseTendrils } from './types/mobile';
 import {
   ALL_BOOKS,
@@ -23,6 +28,7 @@ import { FeedbackComposer } from './components/FeedbackComposer';
 import { WordSearchSheet } from './components/WordSearchSheet';
 import { ScrollSeekGame, type ScrollSeekCompletionPayload } from './components/ScrollSeekGame';
 import { RootBranchGame, type RootBranchStreakInfo } from './components/RootBranchGame';
+import { UnifiedDailyRunGame } from './components/UnifiedDailyRunGame';
 import { INTRO_JOURNEY_STEPS } from './data/introJourney';
 import { getIntermediarySourceById } from './data/intermediarySources';
 import { hapticLight, hapticSelection } from './utils/haptics';
@@ -37,6 +43,7 @@ import {
   parseChallengeFromUrl,
   saveRootBranchDailyResult,
   saveScrollSeekDailyResult,
+  saveUnifiedDailyRunResult,
   submitWitnessBox,
 } from './utils/dailyGamesApi';
 
@@ -146,6 +153,7 @@ export function App() {
   const [dailyBundleLoading, setDailyBundleLoading] = useState<boolean>(false);
   const [dailyBundleError, setDailyBundleError] = useState<string | null>(null);
   const [dailySummaryRevision, setDailySummaryRevision] = useState<number>(0);
+  const [dailyFlight, setDailyFlight] = useState<DailyFlightSpec | null>(null);
 
   // Fetch daily puzzle bundle for active day (eagerly on mount & when day changes)
   useEffect(() => {
@@ -678,6 +686,7 @@ export function App() {
       scrollSeekScore: s.scrollSeek.score,
       rootBranchStreak: s.rootAndBranch.streak,
       rootBranchDoneToday: s.rootAndBranch.completedToday,
+      dailyRun: s.dailyRun,
     };
   }, [dailyDay, dailySummaryRevision]);
 
@@ -689,12 +698,14 @@ export function App() {
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
     setWordSearchQuery(null);
+    setDailyFlight(null);
     setActiveDailyChallenge((prev) => (prev?.game === game ? prev : null));
     setDailyDay(getTodayDateStr());
     setActiveDailyGame(game);
   }, []);
 
   const handleCloseDailyGame = useCallback(() => {
+    setDailyFlight(null);
     setActiveDailyGame(null);
     setActiveDailyChallenge(null);
     setStage('bible');
@@ -702,8 +713,14 @@ export function App() {
     if (typeof window !== 'undefined' && window.location.search) {
       try {
         const params = new URLSearchParams(window.location.search);
-        if (params.has('game') || params.has('challengeScore') || params.has('challengeStreak')) {
+        if (
+          params.has('game') ||
+          params.has('run') ||
+          params.has('challengeScore') ||
+          params.has('challengeStreak')
+        ) {
           params.delete('game');
+          params.delete('run');
           params.delete('challengeScore');
           params.delete('challengeStreak');
           const nextSearch = params.toString();
@@ -715,6 +732,41 @@ export function App() {
       }
     }
   }, []);
+
+  const handleStartDailyFlight = useCallback((spec: Omit<DailyFlightSpec, 'active'>) => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setDailyFlight(null);
+      return;
+    }
+    setDailyFlight({ ...spec, active: true });
+  }, []);
+
+  const handleCompleteDailyFlight = useCallback(() => {
+    setDailyFlight(null);
+  }, []);
+
+  const handleCompleteUnifiedRun = useCallback(
+    (payload: {
+      day: string;
+      runId: string;
+      runNumber: number;
+      score: number;
+      streak: number;
+      completedRunIds: string[];
+    }) => {
+      saveUnifiedDailyRunResult(payload.day, {
+        runId: payload.runId,
+        score: payload.score,
+        streak: payload.streak,
+        completedRunIds: payload.completedRunIds,
+      });
+      setDailySummaryRevision((v) => v + 1);
+    },
+    [],
+  );
 
   const handleScrollSeekComplete = useCallback((summary: ScrollSeekCompletionPayload) => {
     const bonusStatus: 'unplayed' | 'verified' | 'flagged' =
@@ -751,7 +803,7 @@ export function App() {
     (query: WordSearchQuery) => {
       handleClickWord({
         ...query,
-        sourceVerseRef: query.sourceVerseRef || 'From Root & Branch',
+        sourceVerseRef: query.sourceVerseRef || 'From Daily Scroll Run',
       });
     },
     [handleClickWord],
@@ -835,7 +887,9 @@ export function App() {
         onOpenSourcesList={handleOpenSourcesList}
         onOpenDailyGame={handleOpenDailyGame}
         dailyGamesSummary={dailyGamesSummary}
-        paused={Boolean(activeDailyGame || wordSearchQuery)}
+        paused={Boolean((activeDailyGame && !dailyFlight?.active) || wordSearchQuery)}
+        dailyFlight={dailyFlight}
+        onDailyFlightComplete={handleCompleteDailyFlight}
       />
 
       {/* Non-overlapping Landing Page Floating Intro + How to Use Pills (Stage 0) */}
@@ -874,6 +928,23 @@ export function App() {
         )}
 
       {/* Daily Scripture Games (Full-height inside .mobile-app-shell, respecting Phone|Tablet|Full) */}
+      {activeDailyGame === 'daily-run' && (
+        <UnifiedDailyRunGame
+          bundle={dailyBundle}
+          day={dailyDay}
+          loading={dailyBundleLoading}
+          error={dailyBundleError}
+          challenge={activeDailyChallenge}
+          flightActive={Boolean(dailyFlight?.active)}
+          onStartFlight={handleStartDailyFlight}
+          onSkipFlight={handleCompleteDailyFlight}
+          onClose={handleCloseDailyGame}
+          onCompleteRun={handleCompleteUnifiedRun}
+          onExploreConcordance={handleExploreConcordanceFromGame}
+          buildShareUrl={buildChallengeShareUrl}
+        />
+      )}
+
       {activeDailyGame === 'scroll-seek' && (
         <ScrollSeekGame
           bundle={dailyBundle}

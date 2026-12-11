@@ -9,6 +9,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(REPO_ROOT, 'public');
 const OUTPUT_DIR = path.join(PUBLIC_DIR, 'data', 'daily-puzzles');
 const CATALOG_PATH = path.join(__dirname, 'catalog', 'daily-games-catalog.json');
+const UNIFIED_CATALOG_PATH = path.join(__dirname, 'catalog', 'unified-daily-runs.json');
 
 const ANCHOR_DATE = '2026-12-10';
 const SCHEMA_VERSION = '3.0';
@@ -261,6 +262,53 @@ export function validateBundle(bundle) {
       assertPublicAssetExists(tc.proofCrop.imageUrl, `rb:${p.id}.choice.${tc.id}.proofCrop`);
     }
   }
+
+  const unifiedRuns = bundle.unifiedRuns;
+  if (!Array.isArray(unifiedRuns) || unifiedRuns.length !== 3) {
+    throw new Error(`unifiedRuns for ${bundle.date} must contain exactly 3 full 4-Act runs`);
+  }
+  for (const run of unifiedRuns) {
+    if (!run || !run.hunts || !run.act2 || !run.act3 || !run.concordance) {
+      throw new Error(`unifiedRuns entry ${run?.id} in ${bundle.date} is missing required sections`);
+    }
+    for (const hk of ['anchor', 'varA', 'varB']) {
+      const h = run.hunts[hk];
+      if (!h) {
+        throw new Error(`unifiedRuns ${run.id} missing hunt ${hk}`);
+      }
+      if (h.imageWidth !== 760 || h.imageHeight !== 580) {
+        throw new Error(`unifiedRuns ${run.id}.${hk} must be 760x580 (got ${h.imageWidth}x${h.imageHeight})`);
+      }
+      if (!h.scrollJourney?.bookId) {
+        throw new Error(`unifiedRuns ${run.id}.${hk} missing scrollJourney.bookId`);
+      }
+      assertNormalizedBox(h.bbox, `unified:${run.id}.${hk}.bbox`);
+      assertPublicAssetExists(h.imageUrl, `unified:${run.id}.${hk}`);
+      if (hk === 'anchor' && h.stripCrop) {
+        assertNormalizedBox(h.stripCrop.box, `unified:${run.id}.anchor.stripCrop`);
+        assertPublicAssetExists(h.stripCrop.imageUrl, `unified:${run.id}.anchor.stripCrop`);
+      }
+      if ((hk === 'varA' || hk === 'varB') && h.stripCrop) {
+        throw new Error(`unifiedRuns ${run.id}.${hk} must not include spoiler stripCrop`);
+      }
+    }
+    if (run.act2Mode === 'modeC') {
+      if (!Array.isArray(run.act2.candidates) || run.act2.candidates.length !== 6) {
+        throw new Error(`unifiedRuns ${run.id} Mode C must have 6 candidates`);
+      }
+      if (run.act2.anchor?.stripCrop?.imageUrl) {
+        assertNormalizedBox(run.act2.anchor.stripCrop.box, `unified:${run.id}.act2.anchor.stripCrop`);
+        assertPublicAssetExists(run.act2.anchor.stripCrop.imageUrl, `unified:${run.id}.act2.anchor.stripCrop`);
+      }
+    } else if (run.act2Mode === 'modeB') {
+      if (!Array.isArray(run.act2.tiles) || run.act2.tiles.length !== 6) {
+        throw new Error(`unifiedRuns ${run.id} Mode B must have 6 tiles`);
+      }
+      if (!Array.isArray(run.act2.slots) || run.act2.slots.length !== 3) {
+        throw new Error(`unifiedRuns ${run.id} Mode B must have 3 slots`);
+      }
+    }
+  }
 }
 
 async function runGeminiValidation(sampleBundle, skipGemini) {
@@ -389,7 +437,11 @@ async function main() {
   if (!fs.existsSync(CATALOG_PATH)) {
     throw new Error(`Missing catalog at ${CATALOG_PATH}`);
   }
+  if (!fs.existsSync(UNIFIED_CATALOG_PATH)) {
+    throw new Error(`Missing unified runs catalog at ${UNIFIED_CATALOG_PATH}`);
+  }
   const catalog = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8'));
+  const unifiedCatalog = JSON.parse(fs.readFileSync(UNIFIED_CATALOG_PATH, 'utf8'));
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
   const generatedAt = new Date().toISOString();
@@ -416,6 +468,7 @@ async function main() {
         featuredDayIndex,
         puzzles: catalog.rootAndBranchPuzzles,
       },
+      unifiedRuns: unifiedCatalog.runs,
     };
     dates.push(dateStr);
     bundles.push(bundle);

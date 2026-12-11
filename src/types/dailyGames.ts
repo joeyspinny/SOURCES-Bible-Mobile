@@ -143,6 +143,173 @@ export interface RootBranchPuzzle {
   };
 }
 
+export interface UnifiedScrollJourney {
+  book: string;
+  bookId: string;
+  chapterRef: string;
+  manuscriptShort: string;
+  yearLabel: string;
+}
+
+export interface UnifiedStripCrop {
+  imageUrl: string;
+  width: number;
+  height: number;
+  box: NormalizedBox;
+}
+
+export interface UnifiedHuntItem {
+  id: string;
+  huntLabel: string;
+  reference: string;
+  fullVerseEn: string;
+  highlightTargetEn: string;
+  targetOriginal: string;
+  targetDisplay: string;
+  transliteration: string;
+  gloss: string;
+  manuscriptTitle: string;
+  dateLabel: string;
+  provenance: string;
+  scholarlyNote: string;
+  scrollJourney: UnifiedScrollJourney;
+  imageUrl: string;
+  imageWidth: number;
+  imageHeight: number;
+  bbox: NormalizedBox;
+  bboxPx?: { x: number; y: number; w: number; h: number };
+  targetBoxSize: { w: number; h: number };
+  hintBand: { yMin: number; yMax: number };
+  stripCrop?: UnifiedStripCrop;
+}
+
+export interface UnifiedAct2Segment {
+  text: string;
+  role?: 'root' | 'affix' | 'shared' | 'mismatch';
+  isRoot?: boolean;
+}
+
+export interface UnifiedAct2Candidate {
+  id: string;
+  script: string;
+  ref: string;
+  segments: UnifiedAct2Segment[];
+  translit: string;
+  gloss: string;
+  isSibling: boolean;
+  falseRoot?: string;
+  why: string;
+}
+
+export interface UnifiedAct2ModeC {
+  mode: 'modeC';
+  title: string;
+  howToPlay: string;
+  skeletonLetters: string[];
+  rootLabel: string;
+  anchor: {
+    ref: string;
+    originalForm: string;
+    translit: string;
+    gloss: string;
+    manuscript: string;
+    date: string;
+    stripCrop: UnifiedStripCrop;
+  };
+  candidates: UnifiedAct2Candidate[];
+  revealInsight: string;
+}
+
+export interface UnifiedAct2Slot {
+  id: string;
+  ref: string;
+  originalForm: string;
+  translit: string;
+  morphHint?: string;
+  textBefore: string;
+  textAfter: string;
+  correctTileId: string;
+  manuscript?: string;
+  date?: string;
+}
+
+export interface UnifiedAct2Tile {
+  id: string;
+  label: string;
+  isDecoy: boolean;
+  decoyExplain?: string;
+}
+
+export interface UnifiedAct2ModeB {
+  mode: 'modeB';
+  title: string;
+  howToPlay: string;
+  slots: UnifiedAct2Slot[];
+  tiles: UnifiedAct2Tile[];
+  revealInsight: string;
+}
+
+export interface UnifiedAct3Option {
+  id: string;
+  label: string;
+  isCorrect: boolean;
+}
+
+export interface UnifiedAct3Data {
+  prompt: string;
+  howToPlay: string;
+  recapChips?: string[];
+  options: UnifiedAct3Option[];
+  rootLabel: string;
+  insight: string;
+}
+
+export interface UnifiedConcordanceData {
+  strongs: string;
+  testament: 'OT' | 'NT';
+  totalOccurrences: number;
+  englishQuery?: string;
+  buckets: RootBranchConcordanceBucket[];
+  entries: RootBranchConcordanceEntry[];
+}
+
+export interface UnifiedDailyRun {
+  id: string;
+  runNumber: number;
+  title: string;
+  word: string;
+  phonetic: string;
+  speechText: string;
+  language: string;
+  dir: 'rtl' | 'ltr';
+  strongs: string;
+  rootSkeleton: string;
+  rootLetters: Array<{ glyph: string; name: string } | string>;
+  totalOccurrences: number;
+  act2Mode: 'modeC' | 'modeB';
+  hunts: {
+    anchor: UnifiedHuntItem;
+    varA: UnifiedHuntItem;
+    varB: UnifiedHuntItem;
+  };
+  act2: UnifiedAct2ModeC | UnifiedAct2ModeB;
+  act3: UnifiedAct3Data;
+  concordance: UnifiedConcordanceData;
+}
+
+export interface DailyFlightSpec {
+  active: boolean;
+  flightKey: string;
+  fromBookId: string | null;
+  toBookId: string;
+  actBadge: string;
+  fromTitle: string;
+  fromSubtitle: string;
+  toTitle: string;
+  toSubtitle: string;
+  targetGloss?: string;
+}
+
 export interface DailyPuzzleBundle {
   schemaVersion: string;
   date: string;
@@ -158,6 +325,7 @@ export interface DailyPuzzleBundle {
     featuredDayIndex: number;
     puzzles: RootBranchPuzzle[];
   };
+  unifiedRuns?: UnifiedDailyRun[];
 }
 
 export interface DailyPuzzleManifest {
@@ -167,11 +335,12 @@ export interface DailyPuzzleManifest {
   dates: string[];
 }
 
-export type DailyGameId = 'scroll-seek' | 'root-and-branch';
+export type DailyGameId = 'daily-run' | 'scroll-seek' | 'root-and-branch';
 
 export interface ChallengeContext {
   game: DailyGameId;
   day: string;
+  runNumber?: number;
   challengeScore?: number;
   challengeStreak?: number;
 }
