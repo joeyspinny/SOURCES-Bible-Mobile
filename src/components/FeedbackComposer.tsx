@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   Copy,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
+import { getModalPortalRoot } from '../utils/portalRoot';
 import { telemetry } from '../utils/telemetry';
 import '../styles/feedback.css';
 
@@ -1429,6 +1431,19 @@ export function FeedbackComposer({
     setIsOpen(false);
   }, [stopRecordingInternal]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        handleCloseComposer();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isOpen, handleCloseComposer]);
+
   const toCanvasPoint = useCallback((e: React.PointerEvent<HTMLCanvasElement>): StrokePoint => {
     const canvas = annotationCanvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
@@ -1819,278 +1834,280 @@ export function FeedbackComposer({
         </button>
       )}
 
-      {isOpen && (
-        <div
-          className="fb-backdrop"
-          data-feedback-ignore="true"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Annotated Feedback Studio"
-          onClick={handleCloseComposer}
-        >
-          <div className="fb-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="fb-header">
-              <div className="fb-title-group">
-                <h2 className="fb-title">Send Feedback</h2>
-                <div className="fb-context-line">{contextSummary}</div>
-              </div>
-              <div className="fb-header-actions">
-                <button
-                  type="button"
-                  className={`fb-icon-btn${showOpsDrawer ? ' fb-icon-btn--active' : ''}`}
-                  onClick={() => setShowOpsDrawer((v) => !v)}
-                  aria-label="Configure Ops server URL"
-                  title="Ops server URL settings"
-                >
-                  <Settings size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="fb-icon-btn"
-                  onClick={handleCloseComposer}
-                  aria-label="Close feedback studio"
-                >
-                  <X size={15} />
-                </button>
-              </div>
-            </div>
-
-            <div className="fb-body">
-              {showOpsDrawer && (
-                <div className="fb-ops-drawer" data-testid="feedback-ops-drawer">
-                  <input
-                    type="url"
-                    className="fb-ops-input"
-                    value={opsInput}
-                    onChange={(e) => setOpsInput(e.target.value)}
-                    placeholder="https://your-ops-server.onrender.com"
-                    aria-label="Ops server endpoint URL"
-                  />
-                  <button type="button" className="fb-ops-save-btn" onClick={handleSaveOpsUrl}>
-                    {opsInput.trim() ? 'Save URL' : 'Clear'}
+      {isOpen &&
+        createPortal(
+          <div
+            className="fb-backdrop"
+            data-feedback-ignore="true"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Annotated Feedback Studio"
+            onClick={handleCloseComposer}
+          >
+            <div className="fb-panel" onClick={(e) => e.stopPropagation()}>
+              <div className="fb-header">
+                <div className="fb-title-group">
+                  <h2 className="fb-title">Send Feedback</h2>
+                  <div className="fb-context-line">{contextSummary}</div>
+                </div>
+                <div className="fb-header-actions">
+                  <button
+                    type="button"
+                    className={`fb-icon-btn${showOpsDrawer ? ' fb-icon-btn--active' : ''}`}
+                    onClick={() => setShowOpsDrawer((v) => !v)}
+                    aria-label="Configure Ops server URL"
+                    title="Ops server URL settings"
+                  >
+                    <Settings size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="fb-icon-btn"
+                    onClick={handleCloseComposer}
+                    aria-label="Close feedback studio"
+                  >
+                    <X size={15} />
                   </button>
                 </div>
-              )}
+              </div>
 
-              {triageResult ? (
-                <div className="fb-result-card" data-testid="feedback-submit-result">
-                  <div className="fb-result-title">
-                    <CheckCircle2 size={16} />
-                    <span>{triageResult.statusText}</span>
-                  </div>
-                  <div className="fb-result-sub">{triageResult.detailText}</div>
-                  {triageResult.issueUrl && (
-                    <a
-                      href={triageResult.issueUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="fb-result-link"
-                    >
-                      View tracking issue <ExternalLink size={11} style={{ display: 'inline' }} />
-                    </a>
-                  )}
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
-                    <button
-                      type="button"
-                      className="fb-ops-save-btn"
-                      onClick={handleCloseComposer}
-                    >
-                      Done
+              <div className="fb-body">
+                {showOpsDrawer && (
+                  <div className="fb-ops-drawer" data-testid="feedback-ops-drawer">
+                    <input
+                      type="url"
+                      className="fb-ops-input"
+                      value={opsInput}
+                      onChange={(e) => setOpsInput(e.target.value)}
+                      placeholder="https://your-ops-server.onrender.com"
+                      aria-label="Ops server endpoint URL"
+                    />
+                    <button type="button" className="fb-ops-save-btn" onClick={handleSaveOpsUrl}>
+                      {opsInput.trim() ? 'Save URL' : 'Clear'}
                     </button>
                   </div>
-                </div>
-              ) : (
-                <>
-                  {screenshot && screenshot.dataUrl && (
-                    <div className="fb-canvas-section">
-                      <div className="fb-toolbar">
-                        <div className="fb-ink-group" role="group" aria-label="Annotation ink color">
-                          {INK_COLORS.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              className={`fb-ink-btn${inkColor === c.hex ? ' fb-ink-btn--active' : ''}`}
-                              data-testid={`feedback-color-${c.id}`}
-                              onClick={() => setInkColor(c.hex)}
-                              aria-label={`${c.label} ink`}
-                              title={`${c.label} ink`}
-                            >
-                              <span
-                                className="fb-ink-swatch"
-                                style={{ backgroundColor: c.hex }}
-                              />
-                            </button>
-                          ))}
-                          <span className="fb-draw-hint">Circle or draw on screen</span>
-                        </div>
+                )}
 
-                        <div className="fb-canvas-actions">
-                          <button
-                            type="button"
-                            className="fb-mini-btn"
-                            data-testid="feedback-undo-btn"
-                            onClick={handleUndo}
-                            disabled={strokes.length === 0}
-                          >
-                            <Undo2 size={12} />
-                            <span>Undo</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="fb-mini-btn"
-                            data-testid="feedback-clear-btn"
-                            onClick={handleClearStrokes}
-                            disabled={strokes.length === 0}
-                          >
-                            <Trash2 size={12} />
-                            <span>Clear</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="fb-canvas-frame">
-                        <div className="fb-canvas-stack">
-                          <img
-                            src={screenshot.dataUrl}
-                            alt="Captured app screen"
-                            className="fb-screenshot-img"
-                          />
-                          <canvas
-                            ref={annotationCanvasRef}
-                            width={screenshot.width}
-                            height={screenshot.height}
-                            className="fb-annotation-canvas"
-                            data-testid="feedback-annotation-canvas"
-                            onPointerDown={handleCanvasPointerDown}
-                            onPointerMove={handleCanvasPointerMove}
-                            onPointerUp={finishActiveStroke}
-                            onPointerCancel={finishActiveStroke}
-                          />
-                        </div>
-                      </div>
+                {triageResult ? (
+                  <div className="fb-result-card" data-testid="feedback-submit-result">
+                    <div className="fb-result-title">
+                      <CheckCircle2 size={16} />
+                      <span>{triageResult.statusText}</span>
                     </div>
-                  )}
-
-                  <div className="fb-cats-row" role="group" aria-label="Feedback category">
-                    {CATEGORIES.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        className={`fb-cat-pill${category === cat ? ' fb-cat-pill--active' : ''}`}
-                        data-testid={`feedback-cat-${cat.toLowerCase()}`}
-                        onClick={() => setCategory(cat)}
+                    <div className="fb-result-sub">{triageResult.detailText}</div>
+                    {triageResult.issueUrl && (
+                      <a
+                        href={triageResult.issueUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="fb-result-link"
                       >
-                        {cat}
+                        View tracking issue <ExternalLink size={11} style={{ display: 'inline' }} />
+                      </a>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                      <button
+                        type="button"
+                        className="fb-ops-save-btn"
+                        onClick={handleCloseComposer}
+                      >
+                        Done
                       </button>
-                    ))}
+                    </div>
                   </div>
+                ) : (
+                  <>
+                    {screenshot && screenshot.dataUrl && (
+                      <div className="fb-canvas-section">
+                        <div className="fb-toolbar">
+                          <div className="fb-ink-group" role="group" aria-label="Annotation ink color">
+                            {INK_COLORS.map((c) => (
+                              <button
+                                key={c.id}
+                                type="button"
+                                className={`fb-ink-btn${inkColor === c.hex ? ' fb-ink-btn--active' : ''}`}
+                                data-testid={`feedback-color-${c.id}`}
+                                onClick={() => setInkColor(c.hex)}
+                                aria-label={`${c.label} ink`}
+                                title={`${c.label} ink`}
+                              >
+                                <span
+                                  className="fb-ink-swatch"
+                                  style={{ backgroundColor: c.hex }}
+                                />
+                              </button>
+                            ))}
+                            <span className="fb-draw-hint">Circle or draw on screen</span>
+                          </div>
 
-                  <div className="fb-voice-row">
-                    <button
-                      type="button"
-                      className={`fb-voice-btn${isRecording ? ' fb-voice-btn--recording' : ''}`}
-                      data-testid="feedback-voice-btn"
-                      onClick={handleToggleVoice}
-                    >
-                      {isRecording ? (
-                        <>
-                          <span className="fb-voice-dot" aria-hidden="true" />
-                          <Square size={12} />
-                          <span>Stop · {formatTimer(recordSeconds)}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Mic size={13} />
-                          <span>{audioDataUrl ? 'Re-record Voice' : 'Record Voice Note'}</span>
-                        </>
-                      )}
-                    </button>
+                          <div className="fb-canvas-actions">
+                            <button
+                              type="button"
+                              className="fb-mini-btn"
+                              data-testid="feedback-undo-btn"
+                              onClick={handleUndo}
+                              disabled={strokes.length === 0}
+                            >
+                              <Undo2 size={12} />
+                              <span>Undo</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="fb-mini-btn"
+                              data-testid="feedback-clear-btn"
+                              onClick={handleClearStrokes}
+                              disabled={strokes.length === 0}
+                            >
+                              <Trash2 size={12} />
+                              <span>Clear</span>
+                            </button>
+                          </div>
+                        </div>
 
-                    {audioDataUrl && !isRecording && (
-                      <div className="fb-audio-preview">
-                        <audio controls src={audioDataUrl} className="fb-audio-el" />
-                        <button
-                          type="button"
-                          className="fb-mini-btn"
-                          onClick={handleClearAudio}
-                          aria-label="Remove voice note"
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        <div className="fb-canvas-frame">
+                          <div className="fb-canvas-stack">
+                            <img
+                              src={screenshot.dataUrl}
+                              alt="Captured app screen"
+                              className="fb-screenshot-img"
+                            />
+                            <canvas
+                              ref={annotationCanvasRef}
+                              width={screenshot.width}
+                              height={screenshot.height}
+                              className="fb-annotation-canvas"
+                              data-testid="feedback-annotation-canvas"
+                              onPointerDown={handleCanvasPointerDown}
+                              onPointerMove={handleCanvasPointerMove}
+                              onPointerUp={finishActiveStroke}
+                              onPointerCancel={finishActiveStroke}
+                            />
+                          </div>
+                        </div>
                       </div>
                     )}
-                  </div>
 
-                  {voiceStatus && <div className="fb-status-msg">{voiceStatus}</div>}
-
-                  {transcript && (
-                    <div className="fb-transcript-box">
-                      <strong>Transcript:</strong> {transcript}
+                    <div className="fb-cats-row" role="group" aria-label="Feedback category">
+                      {CATEGORIES.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          className={`fb-cat-pill${category === cat ? ' fb-cat-pill--active' : ''}`}
+                          data-testid={`feedback-cat-${cat.toLowerCase()}`}
+                          onClick={() => setCategory(cat)}
+                        >
+                          {cat}
+                        </button>
+                      ))}
                     </div>
-                  )}
 
-                  <textarea
-                    className="fb-textarea"
-                    data-testid="feedback-text-input"
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    placeholder="What happened or what would make this better?"
-                  />
-
-                  {submitError && (
-                    <div className="fb-status-msg fb-status-msg--error">{submitError}</div>
-                  )}
-
-                  <div className="fb-footer">
-                    <div className="fb-fallback-actions">
+                    <div className="fb-voice-row">
                       <button
                         type="button"
-                        className="fb-mini-btn"
-                        onClick={() => void handleDownloadPng()}
-                        title="Download annotated screenshot PNG"
+                        className={`fb-voice-btn${isRecording ? ' fb-voice-btn--recording' : ''}`}
+                        data-testid="feedback-voice-btn"
+                        onClick={handleToggleVoice}
                       >
-                        <Download size={12} />
-                        <span>PNG</span>
+                        {isRecording ? (
+                          <>
+                            <span className="fb-voice-dot" aria-hidden="true" />
+                            <Square size={12} />
+                            <span>Stop · {formatTimer(recordSeconds)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Mic size={13} />
+                            <span>{audioDataUrl ? 'Re-record Voice' : 'Record Voice Note'}</span>
+                          </>
+                        )}
                       </button>
-                      {!opsEndpoint && (
+
+                      {audioDataUrl && !isRecording && (
+                        <div className="fb-audio-preview">
+                          <audio controls src={audioDataUrl} className="fb-audio-el" />
+                          <button
+                            type="button"
+                            className="fb-mini-btn"
+                            onClick={handleClearAudio}
+                            aria-label="Remove voice note"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {voiceStatus && <div className="fb-status-msg">{voiceStatus}</div>}
+
+                    {transcript && (
+                      <div className="fb-transcript-box">
+                        <strong>Transcript:</strong> {transcript}
+                      </div>
+                    )}
+
+                    <textarea
+                      className="fb-textarea"
+                      data-testid="feedback-text-input"
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      placeholder="What happened or what would make this better?"
+                    />
+
+                    {submitError && (
+                      <div className="fb-status-msg fb-status-msg--error">{submitError}</div>
+                    )}
+
+                    <div className="fb-footer">
+                      <div className="fb-fallback-actions">
                         <button
                           type="button"
                           className="fb-mini-btn"
-                          onClick={() => void handleDownloadBundle()}
-                          title="Download feedback JSON bundle"
+                          onClick={() => void handleDownloadPng()}
+                          title="Download annotated screenshot PNG"
                         >
                           <Download size={12} />
-                          <span>JSON</span>
+                          <span>PNG</span>
                         </button>
-                      )}
+                        {!opsEndpoint && (
+                          <button
+                            type="button"
+                            className="fb-mini-btn"
+                            onClick={() => void handleDownloadBundle()}
+                            title="Download feedback JSON bundle"
+                          >
+                            <Download size={12} />
+                            <span>JSON</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="fb-mini-btn"
+                          onClick={() => void handleCopySummary()}
+                          title="Copy feedback summary"
+                        >
+                          <Copy size={12} />
+                          <span>{copiedSummary ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+
                       <button
                         type="button"
-                        className="fb-mini-btn"
-                        onClick={() => void handleCopySummary()}
-                        title="Copy feedback summary"
+                        className="fb-submit-btn"
+                        data-testid="feedback-submit-btn"
+                        disabled={!hasContent || submitting}
+                        onClick={() => void handleSubmit()}
                       >
-                        <Copy size={12} />
-                        <span>{copiedSummary ? 'Copied' : 'Copy'}</span>
+                        <Send size={13} />
+                        <span>{submitting ? 'Sending...' : 'Send Feedback'}</span>
                       </button>
                     </div>
-
-                    <button
-                      type="button"
-                      className="fb-submit-btn"
-                      data-testid="feedback-submit-btn"
-                      disabled={!hasContent || submitting}
-                      onClick={() => void handleSubmit()}
-                    >
-                      <Send size={13} />
-                      <span>{submitting ? 'Sending...' : 'Send Feedback'}</span>
-                    </button>
-                  </div>
-                </>
-              )}
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          getModalPortalRoot(),
+        )}
     </>
   );
 }

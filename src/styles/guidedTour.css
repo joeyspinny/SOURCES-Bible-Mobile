@@ -1,0 +1,169 @@
+/* ==========================================================================
+   GuidedTour — Live In-Context 4-Step Spotlight Tour (P9)
+   ========================================================================== */
+
+.gt-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  pointer-events: none;
+}
+
+.desktop-device-frame .gt-layer {
+  position: absolute;
+}
+
+.gt-spotlight-ring {
+  position: absolute;
+  border-radius: 14px;
+  border: 2px solid rgba(246, 200, 95, 0.92);
+  box-shadow:
+    0 0 0 9999px rgba(2, 3, 8, 0.64),
+    0 0 24px rgba(246, 200, 95, 0.45);
+  pointer-events: none;
+  transition:
+    top 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gt-dim-fallback {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 3, 8, 0.62);
+  pointer-events: none;
+}
+
+.gt-card {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  max-width: 380px;
+  margin: 0 auto;
+  padding: 13px 15px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(246, 200, 95, 0.46);
+  background: linear-gradient(180deg, rgba(14, 19, 36, 0.98) 0%, rgba(7, 10, 22, 0.99) 100%);
+  color: #f4ece0;
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.85),
+    0 0 28px rgba(246, 200, 95, 0.16);
+  pointer-events: auto;
+  animation: gtCardPop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gtCardPop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.gt-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.gt-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f6c85f;
+}
+
+.gt-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(244, 236, 224, 0.8);
+  cursor: pointer;
+}
+
+.gt-title {
+  margin: 0 0 5px;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.18;
+  color: #f9f2e4;
+}
+
+.gt-body {
+  margin: 0 0 11px;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: rgba(244, 236, 224, 0.82);
+}
+
+.gt-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gt-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.gt-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(244, 236, 224, 0.24);
+  transition: width 160ms ease, background-color 160ms ease;
+}
+
+.gt-dot.is-active {
+  width: 16px;
+  background: #f6c85f;
+}
+
+.gt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 236, 224, 0.18);
+  background: rgba(244, 236, 224, 0.06);
+  color: rgba(244, 236, 224, 0.88);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.gt-btn--primary {
+  border-color: rgba(246, 200, 95, 0.72);
+  background: rgba(246, 200, 95, 0.22);
+  color: #ffe394;
+  font-weight: 600;
+}

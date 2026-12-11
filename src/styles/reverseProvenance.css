@@ -886,6 +886,11 @@
   animation: rpsFadeIn 160ms ease-out forwards;
 }
 
+.desktop-device-frame .rps-backdrop,
+.desktop-device-frame .rps-qumran-lightbox {
+  position: absolute;
+}
+
 .rps-qumran-lightbox-panel {
   width: 100%;
   max-width: 520px;

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, ArrowRight, Compass, X } from 'lucide-react';
 import {
   INTRO_JOURNEY_STEPS,
   type JourneyManuscriptCard,
 } from '../data/introJourney';
 import { assetUrl } from '../utils/assetUrl';
 import { hapticLight, hapticSelection } from '../utils/haptics';
+import { getModalPortalRoot } from '../utils/portalRoot';
 import {
   clientPointToNormalizedLocal,
   getActiveScreenRotation,
@@ -20,6 +22,7 @@ export interface IntroJourneyOverlayProps {
   onStepChange: (nextIndex: number) => void;
   onClose: () => void;
   onContinueToHowToUse?: () => void;
+  onStartGuidedTour?: () => void;
   onSkip?: () => void;
   onInspectCodexFromJourney: (sourceId: string, stepIndex: number) => void;
   onJumpToVerseFromJourney: (bookId: string, chapter: number, verse: number) => void;
@@ -35,6 +38,7 @@ export function IntroJourneyOverlay({
   onStepChange,
   onClose,
   onContinueToHowToUse,
+  onStartGuidedTour,
   onSkip,
   onInspectCodexFromJourney: _onInspectCodexFromJourney,
   onJumpToVerseFromJourney: _onJumpToVerseFromJourney,
@@ -119,8 +123,15 @@ export function IntroJourneyOverlay({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        document.querySelector('.fb-backdrop, .gt-layer, .ws-backdrop, .isv-overlay')
+      ) {
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopImmediatePropagation();
         if (enlargedCard) {
           setEnlargedCard(null);
         } else {
@@ -138,8 +149,8 @@ export function IntroJourneyOverlay({
         if (!isFirstStep) goToStep(clampedIndex - 1);
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [clampedIndex, enlargedCard, goToStep, handleNext, isFirstStep, isOpen, onClose]);
 
   // Instagram-Stories left/right tap navigation + horizontal swipe (rotation-aware)
@@ -254,7 +265,7 @@ export function IntroJourneyOverlay({
 
   if (!isOpen || !step) return null;
 
-  return (
+  return createPortal(
     <section
       className="ij-overlay"
       role="dialog"
@@ -402,6 +413,25 @@ export function IntroJourneyOverlay({
             </p>
           )}
 
+          {/* Quiet Live Guided Tour Entry at End of Story */}
+          {isLastStep && onStartGuidedTour && (
+            <div className="ij-tour-cta-wrap">
+              <button
+                type="button"
+                className="ij-tour-btn"
+                data-testid="intro-guided-tour-btn"
+                onClick={() => {
+                  void hapticLight();
+                  onStartGuidedTour();
+                }}
+              >
+                <Compass size={14} aria-hidden="true" />
+                <span>Take a 30-second Guided Tour</span>
+                <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
           {/* Subtle First-Page Tap Micro-Cue */}
           {isFirstStep && (
             <p className="ij-tap-micro-cue" aria-hidden="true">
@@ -434,7 +464,9 @@ export function IntroJourneyOverlay({
           data-testid="journey-next-btn"
           onClick={handleNext}
         >
-          <span>{isLastStep ? 'Next: How to Use' : 'Next'}</span>
+          <span>
+            {isLastStep ? (onContinueToHowToUse ? 'Next: How to Use' : 'Done') : 'Next'}
+          </span>
           <ArrowRight size={13} aria-hidden="true" />
         </button>
       </footer>
@@ -475,7 +507,8 @@ export function IntroJourneyOverlay({
           </div>
         </div>
       )}
-    </section>
+    </section>,
+    getModalPortalRoot(),
   );
 }
 

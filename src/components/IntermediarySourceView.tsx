@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   BookOpen,
@@ -13,6 +14,7 @@ import {
   type IntermediarySourceBook,
 } from '../data/intermediarySources';
 import { hapticLight, hapticSelection } from '../utils/haptics';
+import { getModalPortalRoot } from '../utils/portalRoot';
 import { getActiveScreenRotation, toRotatedDelta } from '../utils/screenRotation';
 import '../styles/intermediarySource.css';
 
@@ -84,13 +86,20 @@ export function IntermediarySourceView({
     if (!source) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (
+          event.defaultPrevented ||
+          document.querySelector('.fb-backdrop, .gt-layer, .ws-backdrop')
+        ) {
+          return;
+        }
         event.preventDefault();
+        event.stopImmediatePropagation();
         void hapticLight();
         onBack();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [source, onBack]);
 
   // Reset expanded state & scroll position whenever switching sibling books or closing
@@ -168,12 +177,22 @@ export function IntermediarySourceView({
     onDirectReturn ? directReturnLabel?.trim() || 'Back to Bible' : '';
   const categoryLabel = INTERMEDIARY_SOURCE_CATEGORY_LABELS[source.category];
 
-  return (
+  const renderBidiSafeTitle = (title: string) =>
+    title.split(/([\u0590-\u05FF\u0600-\u06FF\u0700-\u074F]+)/g).map((part, idx) =>
+      /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F]/.test(part) ? (
+        <bdi key={idx}>{part}</bdi>
+      ) : (
+        part
+      ),
+    );
+
+  return createPortal(
     <div
       className={`isv-overlay${isExpanded ? ' is-expanded' : ''}`}
       data-testid="isv-overlay"
       data-expanded={isExpanded ? 'true' : 'false'}
-      role="region"
+      role="dialog"
+      aria-modal="true"
       aria-label={`${source.title} source inspection`}
     >
       {/* Top Action Bar: Contextual Back (left) + 1-Tap Direct Return to Reading/Bible (right) */}
@@ -268,11 +287,13 @@ export function IntermediarySourceView({
                   />
                   {categoryLabel}
                 </span>
-                <span className="isv-spine-code">{source.spineLabel}</span>
+                <span className="isv-spine-code">
+                  {renderBidiSafeTitle(source.spineLabel)}
+                </span>
               </div>
 
               <h2 id="isv-book-title" className="isv-title">
-                {source.title}
+                {renderBidiSafeTitle(source.title)}
               </h2>
               <p className="isv-subtitle">{source.subtitle}</p>
 
@@ -382,7 +403,8 @@ export function IntermediarySourceView({
           )}
         </section>
       </div>
-    </div>
+    </div>,
+    getModalPortalRoot(),
   );
 }
 

@@ -140,11 +140,85 @@
   transform: rotate(180deg);
 }
 
+.scroll-book-picker-btn--overview {
+  cursor: default;
+}
+
+.scroll-book-order {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(246, 200, 95, 0.78);
+  flex-shrink: 0;
+}
+
+.scroll-book-sep {
+  font-size: 13px;
+  color: rgba(244, 236, 224, 0.36);
+  flex-shrink: 0;
+}
+
 .scroll-top-right {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.scroll-top-read-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.38);
+  background: rgba(246, 200, 95, 0.14);
+  color: var(--tendril-gold);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.scroll-top-read-btn:hover {
+  background: rgba(246, 200, 95, 0.24);
+  border-color: rgba(246, 200, 95, 0.62);
+}
+
+.scroll-top-read-btn:active {
+  transform: scale(0.95);
+}
+
+.scroll-overview-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid rgba(244, 236, 224, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(244, 236, 224, 0.78);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.scroll-overview-toggle-btn:hover {
+  color: var(--scroll-parchment);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(246, 200, 95, 0.36);
+}
+
+.scroll-overview-toggle-btn:active {
+  transform: scale(0.95);
 }
 
 .scroll-translation-toggle {
@@ -197,8 +271,75 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+.scroll-back-label-compact {
+  display: none;
+}
+
 .scroll-search-icon-btn:active {
   transform: scale(0.94);
+}
+
+@container app-shell (max-width: 430px) {
+  .scroll-top-bar {
+    padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 10px) 6px
+      calc(var(--safe-left) + 10px);
+  }
+  .scroll-top-row {
+    gap: 4px;
+  }
+  .scroll-back-btn {
+    padding: 4px 6px 4px 2px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .scroll-back-label {
+    display: none;
+  }
+  .scroll-back-label-compact {
+    display: inline;
+  }
+  .scroll-book-picker-btn {
+    flex: 1 1 auto;
+    min-width: 96px;
+    padding: 4px 2px;
+    gap: 4px;
+  }
+  .scroll-book-title {
+    font-size: 16.5px;
+  }
+  .scroll-book-chapter-num {
+    font-size: 16px;
+  }
+  .scroll-top-right {
+    gap: 4px;
+  }
+  .scroll-overview-toggle-btn {
+    width: 26px;
+    height: 26px;
+    min-height: 26px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  .scroll-overview-toggle-label {
+    display: none;
+  }
+  .scroll-top-read-btn {
+    min-height: 26px;
+    padding: 3px 9px;
+    font-size: 11.5px;
+  }
+  .scroll-translation-toggle {
+    gap: 2px;
+  }
+  .scroll-trans-btn {
+    font-size: 10.5px;
+    padding: 3px 2px;
+  }
+  .scroll-search-icon-btn {
+    width: 26px;
+    height: 26px;
+  }
 }
 
 /* Tap-to-open Chapter Picker Popover */
@@ -1033,14 +1174,14 @@
   top: 50%;
   transform: translateY(-50%);
   z-index: 9;
-  width: 22px;
-  height: 44px;
+  width: 19px;
+  height: 40px;
   padding: 0;
-  border: 1px solid rgba(112, 82, 46, 0.22);
-  background: rgba(244, 236, 224, 0.62);
+  border: 1px solid rgba(112, 82, 46, 0.2);
+  background: rgba(244, 236, 224, 0.56);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  color: rgba(58, 36, 16, 0.78);
+  color: rgba(58, 36, 16, 0.74);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1052,18 +1193,18 @@
     transform 120ms ease,
     left 300ms cubic-bezier(0.22, 1, 0.36, 1),
     right 300ms cubic-bezier(0.22, 1, 0.36, 1);
-  opacity: 0.72;
+  opacity: 0.58;
 }
 
 .scroll-edge-arrow--left {
-  left: 18px;
-  border-radius: 0 10px 10px 0;
+  left: 12px;
+  border-radius: 0 9px 9px 0;
   border-left: 0;
 }
 
 .scroll-edge-arrow--right {
-  right: 18px;
-  border-radius: 10px 0 0 10px;
+  right: 12px;
+  border-radius: 9px 0 0 9px;
   border-right: 0;
 }
 
@@ -1121,7 +1262,11 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 20px 28px 20px;
+  padding: 20px 42px 20px;
+}
+
+.scroll-chapter-inner--overview {
+  padding: 20px 30px 24px;
 }
 
 /* Per-Sheet Ancient Imperfections & Stitched Kollemata Seams */
@@ -1570,6 +1715,29 @@
   animation: dockChevronBob 2s ease-in-out infinite;
 }
 
+.scroll-overview-read-dock {
+  border-color: rgba(246, 200, 95, 0.5);
+  background: linear-gradient(135deg, rgba(28, 22, 16, 0.94), rgba(14, 15, 26, 0.94));
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.58),
+    0 0 22px rgba(246, 200, 95, 0.16);
+  touch-action: manipulation;
+}
+
+.scroll-overview-read-dock:hover {
+  border-color: rgba(246, 200, 95, 0.78);
+}
+
+.scroll-overview-read-dock:active {
+  transform: scale(0.97);
+}
+
+.scroll-overview-dock-icon,
+.scroll-overview-dock-arrow {
+  flex-shrink: 0;
+  color: var(--tendril-gold);
+}
+
 /* ---------- Reduced Motion Safety ---------- */
 @media (prefers-reduced-motion: reduce) {
   .scroll-assembly--unfurling .scroll-roller--left,
@@ -1618,7 +1786,7 @@
     height: min(650px, calc(100% - 14px));
   }
   .scroll-chapter-inner {
-    padding: 22px 34px 24px;
+    padding: 22px 42px 24px;
   }
   .scroll-verse-text {
     font-size: 20px;
@@ -1663,7 +1831,7 @@
     height: 30px;
   }
   .scroll-chapter-inner {
-    padding: 16px 26px 12px;
+    padding: 16px 40px 12px;
   }
   .scroll-parchment-footer {
     padding: 4px 22px 14px;
@@ -1734,15 +1902,15 @@
 
 .floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-edge-arrow--left,
 .floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-edge-arrow--left {
-  left: 6px;
+  left: 4px;
 }
 
 .floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-edge-arrow--right,
 .floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-edge-arrow--right {
-  right: 6px;
+  right: 4px;
 }
 
 .floating-scroll-stage[data-scroll-zoom='expanded'] .scroll-chapter-inner,
 .floating-scroll-stage[data-scroll-zoom='verse-focus'] .scroll-chapter-inner {
-  padding: 18px 22px 18px;
+  padding: 18px 34px 18px;
 }

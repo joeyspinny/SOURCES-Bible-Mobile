@@ -4,7 +4,7 @@
 
 .fb-trigger-btn {
   position: absolute;
-  z-index: 65;
+  z-index: 92;
   width: 36px;
   height: 36px;
   border-radius: 999px;
@@ -44,20 +44,25 @@
 
 /* Non-overlapping stage-aware positioning on mobile */
 .fb-trigger-btn[data-pos='landing'] {
-  top: calc(var(--safe-top, 0px) + 88px);
-  right: calc(var(--safe-right, 0px) + 12px);
-  bottom: auto;
+  top: auto;
   left: auto;
+  bottom: calc(var(--safe-bottom, 0px) + 84px);
+  right: calc(var(--safe-right, 0px) + 12px);
 }
 
 .fb-trigger-btn[data-pos='exploded'] {
-  top: calc(var(--safe-top, 0px) + 52px);
-  left: calc(var(--safe-left, 0px) + 12px);
+  top: auto;
+  left: auto;
+  right: calc(var(--safe-right, 0px) + 10px);
+  bottom: calc(var(--safe-bottom, 0px) + 186px);
 }
 
-.fb-trigger-btn[data-pos='scroll'] {
-  bottom: calc(var(--safe-bottom, 0px) + 12px);
-  left: calc(var(--safe-left, 0px) + 12px);
+.fb-trigger-btn[data-pos='scroll'],
+.fb-trigger-btn[data-pos='overview'],
+.fb-trigger-btn[data-pos='tour'] {
+  bottom: calc(var(--safe-bottom, 0px) + 64px);
+  right: calc(var(--safe-right, 0px) + 10px);
+  left: auto;
 }
 
 .fb-trigger-btn[data-pos='provenance'],
@@ -81,9 +86,9 @@
 
 /* Modal Backdrop & Studio Panel */
 .fb-backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 140;
   background: rgba(2, 4, 10, 0.8);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -92,6 +97,10 @@
   justify-content: center;
   padding: calc(var(--safe-top, 0px) + 10px) 10px calc(var(--safe-bottom, 0px) + 10px);
   animation: fbFadeIn 160ms ease;
+}
+
+.desktop-device-frame .fb-backdrop {
+  position: absolute;
 }
 
 @keyframes fbFadeIn {

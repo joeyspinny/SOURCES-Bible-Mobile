@@ -1,6 +1,10 @@
 import type { BookAnalysis, Manuscript, ManuscriptTradition } from './bible';
 
-export type CosmicStage = 'bible' | 'exploded' | 'scroll';
+export type CosmicStage = 'bible' | 'exploded' | 'overview' | 'scroll';
+
+export type ScrollMode = 'overview' | 'read';
+
+export type NavDestination = 'explore' | 'sources' | 'story';
 
 export interface TendrilSpec {
   id: string;

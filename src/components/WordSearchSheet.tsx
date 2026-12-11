@@ -1,13 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   BookOpen,
   ChevronRight,
+  ScrollText,
   Search,
   Sparkles,
   X,
 } from 'lucide-react';
+import type { BookAnalysis, Manuscript } from '../types/bible';
 import type { WordSearchQuery } from '../types/mobile';
+import { ALL_BOOKS, ALL_MANUSCRIPTS } from '../data/sharedData';
+import { INTERMEDIARY_SOURCES } from '../data/intermediarySources';
+import { getTraditionColor } from '../constants/traditions';
 import {
   normalizeSearchWord,
   normalizeStrongsCode,
@@ -16,16 +22,333 @@ import {
 } from '../hooks/useWordSearch';
 import { useLexiconEntry, normalizeStrongs } from '../hooks/useLexicon';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
+import { getModalPortalRoot } from '../utils/portalRoot';
 import '../styles/wordSearch.css';
 
 export interface WordSearchSheetProps {
+  isOpen?: boolean;
   query: WordSearchQuery | null;
   translationId: string;
+  books?: BookAnalysis[];
+  manuscripts?: Manuscript[];
   onClose: () => void;
+  onSelectBook?: (bookId: string) => void;
+  onSelectManuscript?: (manuscriptId: string) => void;
   onJumpToVerse: (bookId: string, chapter: number, verse: number) => void;
 }
 
 const STRONGS_INPUT_RE = /^[hgHG]\s*\d{1,4}$/;
+
+const EXTRA_BOOK_ALIASES: Record<string, string> = {
+  gen: 'genesis',
+  ge: 'genesis',
+  gn: 'genesis',
+  exod: 'exodus',
+  exo: 'exodus',
+  ex: 'exodus',
+  lev: 'leviticus',
+  lv: 'leviticus',
+  num: 'numbers',
+  nm: 'numbers',
+  deut: 'deuteronomy',
+  dt: 'deuteronomy',
+  josh: 'joshua',
+  judg: 'judges',
+  jdg: 'judges',
+  '1sam': '1-samuel',
+  '1sa': '1-samuel',
+  '2sam': '2-samuel',
+  '2sa': '2-samuel',
+  '1kgs': '1-kings',
+  '1ki': '1-kings',
+  '2kgs': '2-kings',
+  '2ki': '2-kings',
+  '1chr': '1-chronicles',
+  '1ch': '1-chronicles',
+  '2chr': '2-chronicles',
+  '2ch': '2-chronicles',
+  neh: 'nehemiah',
+  est: 'esther',
+  ps: 'psalms',
+  psa: 'psalms',
+  psalm: 'psalms',
+  prov: 'proverbs',
+  pro: 'proverbs',
+  pr: 'proverbs',
+  eccl: 'ecclesiastes',
+  ecc: 'ecclesiastes',
+  qoh: 'ecclesiastes',
+  song: 'song-of-solomon',
+  sos: 'song-of-solomon',
+  sng: 'song-of-solomon',
+  cant: 'song-of-solomon',
+  isa: 'isaiah',
+  is: 'isaiah',
+  jer: 'jeremiah',
+  lam: 'lamentations',
+  ezek: 'ezekiel',
+  eze: 'ezekiel',
+  dan: 'daniel',
+  dn: 'daniel',
+  hos: 'hosea',
+  obad: 'obadiah',
+  ob: 'obadiah',
+  jon: 'jonah',
+  mic: 'micah',
+  nah: 'nahum',
+  hab: 'habakkuk',
+  zeph: 'zephaniah',
+  hag: 'haggai',
+  zech: 'zechariah',
+  mal: 'malachi',
+  matt: 'matthew',
+  mt: 'matthew',
+  mk: 'mark',
+  mrk: 'mark',
+  lk: 'luke',
+  jn: 'john',
+  joh: 'john',
+  act: 'acts',
+  rom: 'romans',
+  ro: 'romans',
+  '1cor': '1-corinthians',
+  '2cor': '2-corinthians',
+  gal: 'galatians',
+  eph: 'ephesians',
+  phil: 'philippians',
+  php: 'philippians',
+  col: 'colossians',
+  '1thess': '1-thessalonians',
+  '1th': '1-thessalonians',
+  '2thess': '2-thessalonians',
+  '2th': '2-thessalonians',
+  '1tim': '1-timothy',
+  '1ti': '1-timothy',
+  '2tim': '2-timothy',
+  '2ti': '2-timothy',
+  tit: 'titus',
+  phlm: 'philemon',
+  phm: 'philemon',
+  heb: 'hebrews',
+  jas: 'james',
+  jam: 'james',
+  '1pet': '1-peter',
+  '1pe': '1-peter',
+  '2pet': '2-peter',
+  '2pe': '2-peter',
+  '1jn': '1-john',
+  '1jo': '1-john',
+  '2jn': '2-john',
+  '2jo': '2-john',
+  '3jn': '3-john',
+  '3jo': '3-john',
+  rev: 'revelation',
+  rv: 'revelation',
+};
+
+function normalizeSearchStr(val: string): string {
+  return val
+    .replace(/\u{1D513}/gu, 'p')
+    .replace(/ᵠ/g, 'q')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function compactSearchStr(val: string): string {
+  return normalizeSearchStr(val).replace(/[^a-z0-9]/g, '');
+}
+
+interface DirectPassageMatch {
+  book: BookAnalysis;
+  chapter: number;
+  verse?: number;
+  label: string;
+}
+
+function parseDirectPassage(
+  rawQuery: string,
+  books: BookAnalysis[],
+): DirectPassageMatch | null {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return null;
+
+  const spaced =
+    /^([1-3]?\s*[A-Za-z][A-Za-z.\s]*?)\s+(\d{1,3})(?:[:.\s]+(\d{1,3}))?(?:\s*[-–]\s*\d{1,3})?$/.exec(
+      trimmed,
+    );
+  const compact = !spaced
+    ? /^([1-3]?\s*[A-Za-z][A-Za-z.\s]*?)(\d{1,3})[:.](\d{1,3})(?:\s*[-–]\s*\d{1,3})?$/.exec(
+        trimmed,
+      )
+    : null;
+  const match = spaced ?? compact;
+  if (!match) return null;
+
+  const rawBook = match[1].trim().replace(/\.+$/, '');
+  const chapter = Number.parseInt(match[2], 10);
+  const verse = match[3] ? Number.parseInt(match[3], 10) : undefined;
+  if (!Number.isFinite(chapter) || chapter < 1) return null;
+  if (verse !== undefined && (!Number.isFinite(verse) || verse < 1 || verse > 176)) {
+    return null;
+  }
+
+  const normBook = normalizeSearchStr(rawBook);
+  const compBook = compactSearchStr(rawBook);
+
+  let book =
+    books.find(
+      (b) =>
+        b.id === normBook ||
+        b.id === EXTRA_BOOK_ALIASES[compBook] ||
+        normalizeSearchStr(b.name) === normBook ||
+        normalizeSearchStr(b.abbreviation) === normBook ||
+        compactSearchStr(b.name) === compBook,
+    ) ?? null;
+
+  if (!book && normBook.length >= 3) {
+    const candidates = books.filter(
+      (b) =>
+        normalizeSearchStr(b.name).startsWith(normBook) ||
+        normalizeSearchStr(b.abbreviation).startsWith(normBook),
+    );
+    if (candidates.length === 1) {
+      book = candidates[0];
+    }
+  }
+
+  if (!book || chapter > book.chapterCount) return null;
+
+  return {
+    book,
+    chapter,
+    verse,
+    label: verse !== undefined ? `${book.name} ${chapter}:${verse}` : `${book.name} ${chapter}`,
+  };
+}
+
+function findBookMatches(rawQuery: string, books: BookAnalysis[], limit = 5): BookAnalysis[] {
+  const q = normalizeSearchStr(rawQuery.trim());
+  if (!q) return [];
+  const qCompact = compactSearchStr(q);
+  const aliasId = EXTRA_BOOK_ALIASES[qCompact];
+
+  const scored: Array<{ book: BookAnalysis; score: number }> = [];
+  for (const book of books) {
+    const nameNorm = normalizeSearchStr(book.name);
+    const abbrNorm = normalizeSearchStr(book.abbreviation);
+    const nameCompact = compactSearchStr(book.name);
+    let score = 0;
+    if (aliasId === book.id || nameNorm === q || abbrNorm === q || book.id === q) {
+      score = 100;
+    } else if (
+      nameNorm.startsWith(q) ||
+      abbrNorm.startsWith(q) ||
+      (qCompact && nameCompact.startsWith(qCompact))
+    ) {
+      score = 80;
+    } else if (nameNorm.includes(q) || (qCompact.length >= 2 && nameCompact.includes(qCompact))) {
+      score = 50;
+    }
+    if (score > 0) scored.push({ book, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.book.order - b.book.order);
+  return scored.slice(0, limit).map((s) => s.book);
+}
+
+interface ManuscriptSearchItem {
+  id: string;
+  label: string;
+  sublabel: string;
+  color: string;
+}
+
+function findManuscriptMatches(
+  rawQuery: string,
+  manuscripts: Manuscript[],
+  limit = 5,
+): ManuscriptSearchItem[] {
+  const q = normalizeSearchStr(rawQuery.trim());
+  if (!q || q.length < 2) return [];
+  const qCompact = compactSearchStr(q);
+
+  const scored: Array<{ item: ManuscriptSearchItem; score: number }> = [];
+  const seenIds = new Set<string>();
+
+  for (const src of INTERMEDIARY_SOURCES) {
+    const tNorm = normalizeSearchStr(src.title);
+    const sNorm = normalizeSearchStr(src.shortTitle);
+    const idNorm = normalizeSearchStr(src.id);
+    let score = 0;
+    if (idNorm === q || sNorm === q || tNorm === q) score = 105;
+    else if (sNorm.startsWith(q) || tNorm.startsWith(q)) score = 85;
+    else if (tNorm.includes(q) || sNorm.includes(q) || idNorm.includes(q)) score = 60;
+    if (score > 0) {
+      seenIds.add(src.id);
+      scored.push({
+        item: {
+          id: src.id,
+          label: src.shortTitle,
+          sublabel: src.dateDisplay,
+          color: src.accentColor,
+        },
+        score,
+      });
+    }
+  }
+
+  for (const ms of manuscripts) {
+    if (seenIds.has(ms.id)) continue;
+    const idNorm = normalizeSearchStr(ms.id);
+    const sigNorm = normalizeSearchStr(ms.siglum);
+    const nameNorm = normalizeSearchStr(ms.name);
+    const sigCompact = compactSearchStr(ms.siglum);
+    const idCompact = compactSearchStr(ms.id);
+    let score = 0;
+    if (idNorm === q || sigNorm === q || (qCompact && (idCompact === qCompact || sigCompact === qCompact))) {
+      score = 100;
+    } else if (
+      sigNorm.startsWith(q) ||
+      idNorm.startsWith(q) ||
+      (qCompact.length >= 2 && (sigCompact.startsWith(qCompact) || idCompact.startsWith(qCompact)))
+    ) {
+      score = 82;
+    } else if (nameNorm.includes(q) || sigNorm.includes(q)) {
+      score = 54;
+    }
+    if (score > 0) {
+      scored.push({
+        item: {
+          id: ms.id,
+          label: ms.siglum || ms.name,
+          sublabel: ms.dateDisplay,
+          color: getTraditionColor(ms.tradition),
+        },
+        score,
+      });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((s) => s.item);
+}
+
+const QUICK_START_CHIPS: Array<{
+  id: string;
+  label: string;
+  tag: string;
+  kind: 'passage' | 'manuscript' | 'strongs';
+  bookId?: string;
+  chapter?: number;
+  verse?: number;
+  manuscriptId?: string;
+  strongs?: string;
+}> = [
+  { id: 'qs-isa', label: 'Isaiah 53:11', tag: 'Passage', kind: 'passage', bookId: 'isaiah', chapter: 53, verse: 11 },
+  { id: 'qs-1qisa', label: '1QIsaᵃ', tag: 'Scroll', kind: 'manuscript', manuscriptId: '1qisa-a' },
+  { id: 'qs-h216', label: 'אוֹר H216', tag: 'Hebrew', kind: 'strongs', strongs: 'H0216' },
+  { id: 'qs-g3056', label: 'λόγος G3056', tag: 'Greek', kind: 'strongs', strongs: 'G3056' },
+];
 
 function renderHighlightedText(text: string, ranges: MatchedRange[]): React.ReactNode {
   if (!text) return null;
@@ -59,11 +382,18 @@ function renderHighlightedText(text: string, ranges: MatchedRange[]): React.Reac
 }
 
 export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
+  isOpen,
   query,
   translationId,
+  books = ALL_BOOKS,
+  manuscripts = ALL_MANUSCRIPTS,
   onClose,
+  onSelectBook,
+  onSelectManuscript,
   onJumpToVerse,
 }) => {
+  const sheetOpen = Boolean(isOpen || query);
+
   const [customInput, setCustomInput] = useState<string>('');
   const [debouncedInput, setDebouncedInput] = useState<string>('');
   const [isCustomActive, setIsCustomActive] = useState<boolean>(false);
@@ -74,15 +404,13 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
   const [bookSort, setBookSort] = useState<'freq' | 'canon'>('freq');
   const [expandedLexiconDef, setExpandedLexiconDef] = useState<boolean>(false);
 
-  // Drag-to-dismiss gesture state
   const [dragOffsetY, setDragOffsetY] = useState<number>(0);
   const dragStartYRef = useRef<number | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // Sync incoming query prop into local search state
   useEffect(() => {
-    if (!query) {
+    if (!sheetOpen) {
       setCustomInput('');
       setDebouncedInput('');
       setIsCustomActive(false);
@@ -91,65 +419,66 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
       return;
     }
 
-    const hasStrongs = Boolean(query.strongs && normalizeStrongsCode(query.strongs));
+    const q = query ?? {};
+    const hasStrongs = Boolean(q.strongs && normalizeStrongsCode(q.strongs));
+    const hasInitialWord = Boolean(q.englishWord?.trim() || hasStrongs);
     setMode(hasStrongs ? 'strongs' : 'english');
     setCustomInput(
-      query.englishWord?.trim() || (hasStrongs ? normalizeStrongsCode(query.strongs) : ''),
+      q.englishWord?.trim() || (hasStrongs ? normalizeStrongsCode(q.strongs) : ''),
     );
     setDebouncedInput('');
-    setIsCustomActive(false);
+    setIsCustomActive(!hasInitialWord);
     setBookFilter(null);
     setTestamentFilter('all');
     setDragOffsetY(0);
     setExpandedLexiconDef(false);
-  }, [query]);
 
-  // Debounce live search typing
+    if (!hasInitialWord) {
+      const t = window.setTimeout(() => inputRef.current?.focus(), 60);
+      return () => window.clearTimeout(t);
+    }
+  }, [sheetOpen, query]);
+
   useEffect(() => {
     if (!isCustomActive) return;
     const handle = window.setTimeout(() => {
       setDebouncedInput(customInput.trim());
-    }, 150);
+    }, 140);
     return () => window.clearTimeout(handle);
   }, [customInput, isCustomActive]);
 
   // Escape key dismissal
   useEffect(() => {
-    if (!query) return;
+    if (!sheetOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (e.defaultPrevented || document.querySelector('.fb-backdrop, .gt-layer')) {
+          return;
+        }
         e.preventDefault();
+        e.stopImmediatePropagation();
         void hapticLight();
         onClose();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [query, onClose]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [sheetOpen, onClose]);
 
-  // Build effective query object passed to useWordSearch
   const effectiveQuery = useMemo<WordSearchQuery | null>(() => {
-    if (!query) return null;
-    if (!isCustomActive) return query;
+    if (!sheetOpen) return null;
+    if (!isCustomActive && query) return query;
 
     const trimmed = debouncedInput.trim();
-    if (!trimmed) {
-      return {};
-    }
+    if (!trimmed) return {};
 
     if (STRONGS_INPUT_RE.test(trimmed.replace(/\s+/g, ''))) {
-      const code = normalizeStrongsCode(trimmed.replace(/\s+/g, ''));
-      return {
-        strongs: code,
-      };
+      return { strongs: normalizeStrongsCode(trimmed.replace(/\s+/g, '')) };
     }
 
-    return {
-      englishWord: trimmed,
-    };
-  }, [query, isCustomActive, debouncedInput]);
+    return { englishWord: trimmed };
+  }, [sheetOpen, query, isCustomActive, debouncedInput]);
 
-  // Auto-align mode when user types a Strong's code vs English word
   useEffect(() => {
     if (!isCustomActive) return;
     const trimmed = debouncedInput.trim().replace(/\s+/g, '');
@@ -160,11 +489,30 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
     }
   }, [isCustomActive, debouncedInput]);
 
+  const liveSearchText = isCustomActive ? debouncedInput : customInput;
+  const directPassage = useMemo(
+    () => (isCustomActive ? parseDirectPassage(liveSearchText, books) : null),
+    [isCustomActive, liveSearchText, books],
+  );
+  const matchedBooks = useMemo(
+    () => (isCustomActive && !directPassage?.verse ? findBookMatches(liveSearchText, books, 5) : []),
+    [isCustomActive, directPassage, liveSearchText, books],
+  );
+  const matchedManuscripts = useMemo(
+    () =>
+      isCustomActive && !directPassage?.verse
+        ? findManuscriptMatches(liveSearchText, manuscripts, 5)
+        : [],
+    [isCustomActive, directPassage, liveSearchText, manuscripts],
+  );
+
   const canUseStrongs = Boolean(
     effectiveQuery?.strongs && normalizeStrongsCode(effectiveQuery.strongs),
   );
   const canUseEnglish = Boolean(
-    effectiveQuery?.englishWord && normalizeSearchWord(effectiveQuery.englishWord),
+    effectiveQuery?.englishWord &&
+      !directPassage &&
+      normalizeSearchWord(effectiveQuery.englishWord),
   );
 
   const activeMode: 'strongs' | 'english' =
@@ -175,6 +523,8 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
         : canUseStrongs
           ? 'strongs'
           : 'english';
+
+  const wordQueryForHook = directPassage ? {} : effectiveQuery;
 
   const {
     loading,
@@ -190,7 +540,7 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
     suggestions,
     results,
     loadMore,
-  } = useWordSearch(effectiveQuery, activeMode, translationId, {
+  } = useWordSearch(wordQueryForHook, activeMode, translationId, {
     bookFilter,
     testamentFilter,
     pageSize: 30,
@@ -202,10 +552,9 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
     null;
 
   const { entry: lexiconEntry, loading: lexiconLoading } = useLexiconEntry(
-    query ? activeStrongsForLexicon : null,
+    sheetOpen ? activeStrongsForLexicon : null,
   );
 
-  // Compute OT/NT distribution totals & sorted book pills
   const { otCount, ntCount, visibleBooks } = useMemo(() => {
     let ot = 0;
     let nt = 0;
@@ -219,16 +568,14 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
         : bookCounts.filter((b) => b.testament === testamentFilter);
 
     const sorted = [...filteredByTestament].sort((a, b) => {
-      if (bookSort === 'freq') {
-        if (b.count !== a.count) return b.count - a.count;
-      }
+      if (bookSort === 'freq' && b.count !== a.count) return b.count - a.count;
       return a.bookIdx - b.bookIdx;
     });
 
     return { otCount: ot, ntCount: nt, visibleBooks: sorted };
   }, [bookCounts, testamentFilter, bookSort]);
 
-  if (!query) return null;
+  if (!sheetOpen) return null;
 
   const handleInputChange = (val: string) => {
     setCustomInput(val);
@@ -258,6 +605,7 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
   };
 
   const handleResetToOriginalQuery = () => {
+    if (!query) return;
     void hapticSelection();
     setIsCustomActive(false);
     setDebouncedInput('');
@@ -278,9 +626,7 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
   const handlePointerMoveHandle = (e: React.PointerEvent<HTMLDivElement>) => {
     if (dragStartYRef.current === null) return;
     const delta = e.clientY - dragStartYRef.current;
-    if (delta > 0) {
-      setDragOffsetY(delta);
-    }
+    if (delta > 0) setDragOffsetY(delta);
   };
 
   const handlePointerUpHandle = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -300,15 +646,16 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
     }
   };
 
+  const hasInitialWordQuery = Boolean(query?.englishWord || query?.strongs);
   const displayOrig =
-    lemmaMeta?.orig || lexiconEntry?.lemma || (!isCustomActive ? query.originalWord : undefined) || '';
+    lemmaMeta?.orig || lexiconEntry?.lemma || (!isCustomActive ? query?.originalWord : undefined) || '';
   const displayTranslit =
     lemmaMeta?.translit ||
     lexiconEntry?.translit ||
-    (!isCustomActive ? query.transliteration : undefined) ||
+    (!isCustomActive ? query?.transliteration : undefined) ||
     '';
   const displayGloss =
-    lemmaMeta?.gloss || lexiconEntry?.shortDef || (!isCustomActive ? query.gloss : undefined) || '';
+    lemmaMeta?.gloss || lexiconEntry?.shortDef || (!isCustomActive ? query?.gloss : undefined) || '';
   const displayStrongs =
     lemmaMeta?.strongs ||
     lexiconEntry?.strongs ||
@@ -317,7 +664,7 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
   const displayHeadline =
     activeMode === 'strongs' && displayOrig
       ? displayOrig
-      : effectiveQuery?.englishWord || displayStrongs || 'Bible Search';
+      : effectiveQuery?.englishWord || displayStrongs || 'Unified Bible & Source Search';
 
   const isHebrewOrAramaic =
     lexiconEntry?.language === 'Hebrew' ||
@@ -329,12 +676,15 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
   const wsVisibleFullDef =
     wsShouldTruncate && !expandedLexiconDef ? `${wsFullDef.slice(0, 175).trimEnd()}…` : wsFullDef;
 
-  return (
+  const isEmptyState = !customInput.trim() && !hasInitialWordQuery;
+
+  const sheetNode = (
     <div
       className="ws-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Cross-Bible Word Search"
+      aria-label="Unified Bible and Manuscript Search"
+      data-testid="unified-search-sheet"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           void hapticLight();
@@ -351,7 +701,6 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
             : undefined
         }
       >
-        {/* Drag handle zone */}
         <div
           className="ws-drag-zone"
           onPointerDown={handlePointerDownHandle}
@@ -362,45 +711,44 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
           <div className="sheet-drag-handle" />
         </div>
 
-        {/* Sheet Header */}
         <header className="ws-header">
           <div className="ws-header-top">
             <div className="ws-eyebrow-group">
               <span className="ws-eyebrow">
                 <Sparkles size={11} />
-                Cross-Bible Concordance
+                Unified Search &amp; Concordance
               </span>
-              {!isCustomActive && query.sourceVerseRef && (
+              {!isCustomActive && query?.sourceVerseRef && (
                 <span className="ws-origin-pill mono-meta" data-testid="ws-origin-pill">
                   {/^from\b/i.test(query.sourceVerseRef)
                     ? query.sourceVerseRef
                     : `from ${query.sourceVerseRef}`}
                 </span>
               )}
-              {isCustomActive && (query.englishWord || query.strongs) && (
+              {isCustomActive && hasInitialWordQuery && (
                 <button
                   type="button"
                   className="ws-reset-pill"
                   onClick={handleResetToOriginalQuery}
                 >
-                  Reset to {query.englishWord || query.strongs}
+                  Reset to {query?.englishWord || query?.strongs}
                 </button>
               )}
             </div>
             <button
               type="button"
               className="ws-close-btn"
+              data-testid="unified-search-close"
               onClick={() => {
                 void hapticLight();
                 onClose();
               }}
-              aria-label="Close word search"
+              aria-label="Close search"
             >
               <X size={18} />
             </button>
           </div>
 
-          {/* Clicked Word & Original Lemma Showcase */}
           <div className="ws-hero">
             <div className="ws-hero-main">
               <h2
@@ -424,17 +772,12 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
                 {displayStrongs && (
                   <span className="ws-strongs-badge mono-meta">{displayStrongs}</span>
                 )}
-                {displayTranslit && (
-                  <span className="ws-translit">{displayTranslit}</span>
-                )}
-                {displayGloss && (
-                  <span className="ws-gloss">“{displayGloss}”</span>
-                )}
+                {displayTranslit && <span className="ws-translit">{displayTranslit}</span>}
+                {displayGloss && <span className="ws-gloss">“{displayGloss}”</span>}
               </div>
             )}
           </div>
 
-          {/* Original Word Definition Card (when inspecting a Strong's lemma) */}
           {(lexiconEntry || (lexiconLoading && activeStrongsForLexicon)) && (
             <div className="ws-lexicon-card" data-testid="ws-lexicon-card">
               {lexiconEntry ? (
@@ -484,7 +827,6 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
             </div>
           )}
 
-          {/* Mode Toggle Pill (when Strong's & English are available) */}
           {(canUseStrongs || canUseEnglish) && (
             <div className="ws-mode-row">
               <div className="ws-mode-toggle" role="tablist" aria-label="Search mode">
@@ -514,17 +856,17 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
             </div>
           )}
 
-          {/* Live Search Box */}
           <div className="ws-search-box">
             <Search size={15} className="ws-search-icon" />
             <input
               ref={inputRef}
               type="search"
               className="ws-search-input"
+              data-testid="unified-search-input"
               value={customInput}
               onChange={(e) => handleInputChange(e.target.value)}
-              placeholder="Type any Bible word or Strong's (e.g. grace, G3056, H7225)…"
-              aria-label="Search any word across the Bible"
+              placeholder="Search books, manuscripts (1QIsaᵃ), passages (Isa 53:11), or Strong's…"
+              aria-label="Search books, manuscripts, passages, or words"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
@@ -545,133 +887,245 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
           </div>
         </header>
 
-        {/* Summary & Book Distribution Strip */}
-        <section className="ws-distribution">
-          <div className="ws-summary-bar">
-            <div className="ws-summary-text">
-              {loading ? (
-                <span>Searching 31,102 verses…</span>
-              ) : totalCount > 0 ? (
-                <>
-                  <strong>
-                    {isTruncated
-                      ? `First 400 of ${totalCount.toLocaleString()}`
-                      : totalCount.toLocaleString()}
-                  </strong>{' '}
-                  {totalCount === 1 ? 'verse' : 'verses'}
-                  {activeMode === 'strongs' && occurrenceCount > totalCount && (
-                    <span className="ws-occur-note">
-                      {' '}
-                      ({occurrenceCount.toLocaleString()} uses)
-                    </span>
-                  )}{' '}
-                  across{' '}
-                  <strong>
-                    {bookCounts.length} {bookCounts.length === 1 ? 'book' : 'books'}
-                  </strong>
-                </>
-              ) : (
-                <span>No verses matched</span>
+        {/* Unified Quick-Start, Passage Jump, Book Matches & Manuscript Matches */}
+        {(isEmptyState ||
+          directPassage ||
+          matchedBooks.length > 0 ||
+          matchedManuscripts.length > 0) && (
+          <div className="ws-unified-sections">
+            {isEmptyState && (
+              <div>
+                <div className="ws-unified-group-label">Quick Try</div>
+                <div className="ws-quick-start-row">
+                  {QUICK_START_CHIPS.map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      className="ws-quick-chip"
+                      onClick={() => {
+                        void hapticSelection();
+                        if (chip.kind === 'passage' && chip.bookId && chip.chapter) {
+                          onJumpToVerse(chip.bookId, chip.chapter, chip.verse ?? 1);
+                        } else if (chip.kind === 'manuscript' && chip.manuscriptId) {
+                          onSelectManuscript?.(chip.manuscriptId);
+                        } else if (chip.kind === 'strongs' && chip.strongs) {
+                          handleInputChange(chip.strongs);
+                          setDebouncedInput(chip.strongs);
+                        }
+                      }}
+                    >
+                      <span>{chip.label}</span>
+                      <span className="ws-quick-chip-tag">{chip.tag}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {directPassage && (
+              <button
+                type="button"
+                className="ws-passage-jump-btn"
+                data-testid="ws-passage-jump-btn"
+                onClick={() => {
+                  void hapticMedium();
+                  onJumpToVerse(
+                    directPassage.book.id,
+                    directPassage.chapter,
+                    directPassage.verse ?? 1,
+                  );
+                }}
+              >
+                <span>Open {directPassage.label}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            )}
+
+            {matchedBooks.length > 0 && (
+              <div>
+                <div className="ws-unified-group-label">Books</div>
+                <div className="ws-entity-strip no-scrollbar">
+                  {matchedBooks.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className="ws-entity-chip"
+                      data-testid={`ws-book-match-${b.id}`}
+                      onClick={() => {
+                        void hapticSelection();
+                        if (onSelectBook) {
+                          onSelectBook(b.id);
+                        } else {
+                          onJumpToVerse(b.id, 1, 1);
+                        }
+                      }}
+                    >
+                      <BookOpen size={12} aria-hidden="true" />
+                      <span>{b.name}</span>
+                      <span className="ws-entity-sub">{b.oldestSourceDateDisplay}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {matchedManuscripts.length > 0 && (
+              <div>
+                <div className="ws-unified-group-label">Ancient Sources &amp; Manuscripts</div>
+                <div className="ws-entity-strip no-scrollbar">
+                  {matchedManuscripts.map((ms) => (
+                    <button
+                      key={ms.id}
+                      type="button"
+                      className="ws-entity-chip"
+                      data-testid={`ws-ms-match-${ms.id}`}
+                      onClick={() => {
+                        void hapticSelection();
+                        onSelectManuscript?.(ms.id);
+                      }}
+                    >
+                      <span
+                        className="ws-entity-dot"
+                        style={{ backgroundColor: ms.color }}
+                        aria-hidden="true"
+                      />
+                      <ScrollText size={12} aria-hidden="true" />
+                      <span>{ms.label}</span>
+                      <span className="ws-entity-sub">{ms.sublabel}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Word Concordance Summary & Book Distribution */}
+        {!directPassage && (totalCount > 0 || loading || bookCounts.length > 0) && (
+          <section className="ws-distribution">
+            <div className="ws-summary-bar">
+              <div className="ws-summary-text">
+                {loading ? (
+                  <span>Searching 31,102 verses…</span>
+                ) : totalCount > 0 ? (
+                  <>
+                    <strong>
+                      {isTruncated
+                        ? `First 400 of ${totalCount.toLocaleString()}`
+                        : totalCount.toLocaleString()}
+                    </strong>{' '}
+                    {totalCount === 1 ? 'verse' : 'verses'}
+                    {activeMode === 'strongs' && occurrenceCount > totalCount && (
+                      <span className="ws-occur-note">
+                        {' '}
+                        ({occurrenceCount.toLocaleString()} uses)
+                      </span>
+                    )}{' '}
+                    across{' '}
+                    <strong>
+                      {bookCounts.length} {bookCounts.length === 1 ? 'book' : 'books'}
+                    </strong>
+                  </>
+                ) : null}
+              </div>
+
+              {bookCounts.length > 1 && (
+                <button
+                  type="button"
+                  className="ws-sort-btn mono-meta"
+                  onClick={() => {
+                    void hapticSelection();
+                    setBookSort((prev) => (prev === 'freq' ? 'canon' : 'freq'));
+                  }}
+                  title="Toggle book order"
+                >
+                  {bookSort === 'freq' ? 'By Freq' : 'Canonical'}
+                </button>
               )}
             </div>
 
-            {bookCounts.length > 1 && (
-              <button
-                type="button"
-                className="ws-sort-btn mono-meta"
-                onClick={() => {
-                  void hapticSelection();
-                  setBookSort((prev) => (prev === 'freq' ? 'canon' : 'freq'));
-                }}
-                title="Toggle book order"
-              >
-                {bookSort === 'freq' ? 'By Freq' : 'Canonical'}
-              </button>
-            )}
-          </div>
-
-          {/* Testament + Book Filter Pills */}
-          {bookCounts.length > 0 && (
-            <>
-              <div className="ws-testament-row">
-                <button
-                  type="button"
-                  className={`ws-filter-chip ${testamentFilter === 'all' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    void hapticSelection();
-                    setTestamentFilter('all');
-                    setBookFilter(null);
-                  }}
-                >
-                  All ({otCount + ntCount})
-                </button>
-                {otCount > 0 && (
+            {bookCounts.length > 0 && (
+              <>
+                <div className="ws-testament-row">
                   <button
                     type="button"
-                    className={`ws-filter-chip ${testamentFilter === 'OT' ? 'is-active' : ''}`}
+                    className={`ws-filter-chip ${testamentFilter === 'all' ? 'is-active' : ''}`}
                     onClick={() => {
                       void hapticSelection();
-                      setTestamentFilter('OT');
+                      setTestamentFilter('all');
                       setBookFilter(null);
                     }}
                   >
-                    OT ({otCount})
+                    All ({otCount + ntCount})
                   </button>
-                )}
-                {ntCount > 0 && (
-                  <button
-                    type="button"
-                    className={`ws-filter-chip ${testamentFilter === 'NT' ? 'is-active' : ''}`}
-                    onClick={() => {
-                      void hapticSelection();
-                      setTestamentFilter('NT');
-                      setBookFilter(null);
-                    }}
-                  >
-                    NT ({ntCount})
-                  </button>
-                )}
-              </div>
-
-              <div className="ws-book-strip no-scrollbar" role="list" aria-label="Book distribution">
-                <button
-                  type="button"
-                  className={`ws-book-pill ${bookFilter === null ? 'is-active' : ''}`}
-                  onClick={() => {
-                    void hapticSelection();
-                    setBookFilter(null);
-                  }}
-                >
-                  <span>All Books</span>
-                  <span className="ws-book-count mono-meta">
-                    {testamentFilter === 'OT'
-                      ? otCount
-                      : testamentFilter === 'NT'
-                        ? ntCount
-                        : otCount + ntCount}
-                  </span>
-                </button>
-                {visibleBooks.map((item) => {
-                  const active = bookFilter === item.bookId;
-                  return (
+                  {otCount > 0 && (
                     <button
-                      key={item.bookId}
                       type="button"
-                      className={`ws-book-pill ${active ? 'is-active' : ''}`}
+                      className={`ws-filter-chip ${testamentFilter === 'OT' ? 'is-active' : ''}`}
                       onClick={() => {
                         void hapticSelection();
-                        setBookFilter(active ? null : item.bookId);
+                        setTestamentFilter('OT');
+                        setBookFilter(null);
                       }}
                     >
-                      <span>{item.abbr}</span>
-                      <span className="ws-book-count mono-meta">{item.count}</span>
+                      OT ({otCount})
                     </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
+                  )}
+                  {ntCount > 0 && (
+                    <button
+                      type="button"
+                      className={`ws-filter-chip ${testamentFilter === 'NT' ? 'is-active' : ''}`}
+                      onClick={() => {
+                        void hapticSelection();
+                        setTestamentFilter('NT');
+                        setBookFilter(null);
+                      }}
+                    >
+                      NT ({ntCount})
+                    </button>
+                  )}
+                </div>
+
+                <div className="ws-book-strip no-scrollbar" role="list" aria-label="Book distribution">
+                  <button
+                    type="button"
+                    className={`ws-book-pill ${bookFilter === null ? 'is-active' : ''}`}
+                    onClick={() => {
+                      void hapticSelection();
+                      setBookFilter(null);
+                    }}
+                  >
+                    <span>All Books</span>
+                    <span className="ws-book-count mono-meta">
+                      {testamentFilter === 'OT'
+                        ? otCount
+                        : testamentFilter === 'NT'
+                          ? ntCount
+                          : otCount + ntCount}
+                    </span>
+                  </button>
+                  {visibleBooks.map((item) => {
+                    const active = bookFilter === item.bookId;
+                    return (
+                      <button
+                        key={item.bookId}
+                        type="button"
+                        className={`ws-book-pill ${active ? 'is-active' : ''}`}
+                        onClick={() => {
+                          void hapticSelection();
+                          setBookFilter(active ? null : item.bookId);
+                        }}
+                      >
+                        <span>{item.abbr}</span>
+                        <span className="ws-book-count mono-meta">{item.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
         {/* Scrollable Verse Matches */}
         <div className="ws-results-scroll">
@@ -682,7 +1136,7 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
             </div>
           )}
 
-          {loading && (
+          {loading && !directPassage && (
             <div className="ws-skeleton-list" aria-busy="true">
               {[0, 1, 2, 3].map((i) => (
                 <div key={i} className="ws-skeleton-card" />
@@ -690,42 +1144,48 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
             </div>
           )}
 
-          {!loading && !error && results.length === 0 && (
-            <div className="ws-empty-card">
-              <BookOpen size={22} className="ws-empty-icon" />
-              <p className="ws-empty-title">
-                {effectiveQuery?.englishWord || effectiveQuery?.strongs
-                  ? `No verses found for "${
-                      effectiveQuery.englishWord || effectiveQuery.strongs
-                    }"`
-                  : 'Type any English word or Strong’s number'}
-              </p>
-              {suggestions.length > 0 ? (
-                <div className="ws-suggestions">
-                  <span className="ws-suggestions-label">Closest words in Bible:</span>
-                  <div className="ws-suggestions-row">
-                    {suggestions.map((word) => (
-                      <button
-                        key={word}
-                        type="button"
-                        className="ws-suggestion-pill"
-                        onClick={() => handlePickSuggestion(word)}
-                      >
-                        {word}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <p className="ws-empty-sub">
-                  Search any English word (like <em>covenant</em>, <em>shepherd</em>,{' '}
-                  <em>grace</em>) or Strong’s ID (<em>G3056</em>, <em>H7225</em>).
+          {!loading &&
+            !error &&
+            !directPassage &&
+            results.length === 0 &&
+            matchedBooks.length === 0 &&
+            matchedManuscripts.length === 0 && (
+              <div className="ws-empty-card">
+                <BookOpen size={22} className="ws-empty-icon" />
+                <p className="ws-empty-title">
+                  {effectiveQuery?.englishWord || effectiveQuery?.strongs
+                    ? `No results found for "${
+                        effectiveQuery.englishWord || effectiveQuery.strongs
+                      }"`
+                    : 'Search books, scrolls, passages, or words'}
                 </p>
-              )}
-            </div>
-          )}
+                {suggestions.length > 0 ? (
+                  <div className="ws-suggestions">
+                    <span className="ws-suggestions-label">Closest words in Bible:</span>
+                    <div className="ws-suggestions-row">
+                      {suggestions.map((word) => (
+                        <button
+                          key={word}
+                          type="button"
+                          className="ws-suggestion-pill"
+                          onClick={() => handlePickSuggestion(word)}
+                        >
+                          {word}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="ws-empty-sub">
+                    Try a book (<em>Isaiah</em>), scroll (<em>1QIsaᵃ</em>), passage (
+                    <em>Isa 53:11</em>), English word (<em>grace</em>), or Strong’s ID (
+                    <em>G3056</em>, <em>H216</em>).
+                  </p>
+                )}
+              </div>
+            )}
 
-          {!loading && !error && results.length > 0 && (
+          {!loading && !error && !directPassage && results.length > 0 && (
             <div className="ws-results-list">
               {results.map((item) => (
                 <button
@@ -747,11 +1207,7 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
                       <span className="ws-verse-ref">{item.ref}</span>
                       {item.originalMatch && (
                         <span className="ws-verse-orig-chip">
-                          <span
-                            className={
-                              isHebrewOrAramaic ? 'ws-rtl' : undefined
-                            }
-                          >
+                          <span className={isHebrewOrAramaic ? 'ws-rtl' : undefined}>
                             {item.originalMatch.orig}
                           </span>
                           <span className="ws-verse-translit">
@@ -795,4 +1251,8 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
       </div>
     </div>
   );
+
+  return createPortal(sheetNode, getModalPortalRoot());
 };
+
+export default WordSearchSheet;

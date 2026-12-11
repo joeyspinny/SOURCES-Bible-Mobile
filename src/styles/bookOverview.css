@@ -1,0 +1,931 @@
+/* ==========================================================================
+   ScrollOverviewFolio — Illuminated Parchment Overview & Mobile Provenance Chain
+   Rendered directly onto the vellum inside FloatingScrollReader.
+   ========================================================================== */
+
+.sf-folio {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 14px;
+  color: var(--scroll-ink, #1e1710);
+}
+
+/* ---------- Section 1: Illuminated Hero (Above the Fold) ---------- */
+.sf-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sf-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sf-emblem-crest {
+  flex-shrink: 0;
+  width: 50px;
+  height: 44px;
+  border-radius: 9px;
+  background: radial-gradient(
+    circle at 30% 25%,
+    var(--sf-leather-hi, #462b19) 0%,
+    var(--sf-leather, #2e1c10) 58%,
+    var(--sf-leather-dark, #1c1008) 100%
+  );
+  border: 1.5px solid var(--sf-gold, #d8b15e);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 242, 194, 0.16),
+    0 4px 12px rgba(42, 24, 10, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.sf-gold-emblem {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sf-gold-emblem svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sf-spine-roman {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--sf-gold-bright, #f6df9c);
+  letter-spacing: 0.08em;
+}
+
+.sf-hero-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.sf-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--scroll-rubric, #8e3824);
+  line-height: 1.25;
+}
+
+.sf-title {
+  margin: 2px 0 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.65rem, 6vw, 2.2rem);
+  font-weight: 700;
+  line-height: 1.04;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-meta-line {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+.sf-inline-siglum-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--scroll-rubric, #8e3824);
+  text-decoration: underline;
+  text-decoration-color: rgba(142, 56, 36, 0.42);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.sf-inline-siglum-btn:hover {
+  text-decoration-color: currentColor;
+}
+
+.sf-about-prose {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 13.25px;
+  line-height: 1.54;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-hero-cta-row {
+  display: flex;
+  align-items: center;
+  padding-top: 2px;
+}
+
+.sf-read-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 177, 94, 0.56);
+  background: linear-gradient(
+    135deg,
+    var(--sf-leather, #3c2414),
+    var(--sf-leather-dark, #221308)
+  );
+  color: #fcf6ea;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(36, 20, 8, 0.22);
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.sf-read-inline-btn:hover {
+  filter: brightness(1.08);
+}
+
+.sf-read-inline-btn:active {
+  transform: scale(0.97);
+}
+
+/* ---------- Shared Section Framing on Parchment ---------- */
+.sf-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(112, 82, 46, 0.2);
+}
+
+.sf-section-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.24rem;
+  font-weight: 700;
+  line-height: 1.18;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-section-sub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+/* ---------- Section 2: Mobile-Native Provenance Chain ---------- */
+.sf-provenance-section {
+  gap: 8px;
+}
+
+.sf-step-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sf-step-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+.sf-basis-bar {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(112, 82, 46, 0.14);
+  border: 1px solid rgba(92, 58, 24, 0.22);
+}
+
+.sf-basis-segment {
+  height: 100%;
+  min-width: 2px;
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sf-witness-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sf-witness-row {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid rgba(92, 58, 24, 0.18);
+  background: rgba(255, 250, 240, 0.34);
+  padding: 7px 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.sf-witness-row:disabled {
+  cursor: default;
+}
+
+.sf-witness-row:not(:disabled):hover {
+  border-color: rgba(142, 56, 36, 0.38);
+  background: rgba(255, 250, 240, 0.56);
+}
+
+.sf-witness-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.sf-witness-row-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+}
+
+.sf-witness-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.sf-witness-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.32;
+  color: var(--scroll-ink, #1e1710);
+  overflow-wrap: break-word;
+}
+
+.sf-witness-trad {
+  font-weight: 600;
+}
+
+.sf-witness-sep {
+  color: var(--scroll-ink-soft, #857460);
+}
+
+.sf-witness-ms {
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+.sf-witness-pct {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-witness-chevron {
+  flex-shrink: 0;
+  color: var(--scroll-ink-soft, #857460);
+}
+
+.sf-chain-connector {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 4px;
+}
+
+.sf-chain-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(168, 122, 42, 0.42);
+  background: rgba(246, 200, 95, 0.16);
+  color: var(--scroll-rubric, #8e3824);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.sf-chain-label {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-style: italic;
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+.sf-critical-band {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(92, 58, 24, 0.24);
+  background: rgba(255, 250, 240, 0.4);
+}
+
+.sf-critical-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sf-critical-title {
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.22;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-critical-sub {
+  font-size: 11.5px;
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+.sf-stability-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(162, 114, 34, 0.36);
+  background: rgba(246, 200, 95, 0.18);
+  color: #6a4410;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.sf-lineage-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.sf-lineage-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(92, 58, 24, 0.22);
+  background: rgba(255, 250, 240, 0.42);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-lineage-pill.is-modern {
+  border-color: rgba(142, 56, 36, 0.42);
+  background: rgba(246, 200, 95, 0.2);
+  font-weight: 600;
+  color: #3a1f0b;
+}
+
+.sf-lineage-arrow {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--scroll-rubric, #8e3824);
+}
+
+/* ---------- Section 3: Historical Witness Plates Strip ---------- */
+.sf-plates-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sf-plates-hint {
+  font-size: 11px;
+  color: var(--scroll-ink-soft, #857460);
+}
+
+.sf-plates-strip {
+  display: flex;
+  gap: 9px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sf-plate-card {
+  flex: 0 0 140px;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: rgba(255, 250, 240, 0.44);
+  border: 1px solid rgba(92, 58, 24, 0.2);
+  border-radius: 9px;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.sf-plate-card:hover {
+  border-color: rgba(142, 56, 36, 0.42);
+  transform: translateY(-1px);
+}
+
+.sf-plate-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+  background: #1e1710;
+}
+
+.sf-plate-placeholder {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: rgba(112, 82, 46, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px;
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+.sf-plate-body {
+  padding: 7px 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sf-plate-trad {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sf-plate-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-plate-meta {
+  font-size: 10px;
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+.sf-plate-col {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(156, 115, 39, 0.34);
+  background: rgba(156, 115, 39, 0.1);
+  color: #6b4c12;
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+/* ---------- Section 4: Collapsible Scholar & Witness Coverage Notes ---------- */
+.sf-scholar-details {
+  border-radius: 8px;
+}
+
+.sf-scholar-summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--scroll-rubric, #8e3824);
+}
+
+.sf-scholar-summary::-webkit-details-marker {
+  display: none;
+}
+
+.sf-scholar-summary::before {
+  content: '▸';
+  font-size: 12px;
+  transition: transform 140ms ease;
+}
+
+.sf-scholar-details[open] .sf-scholar-summary::before {
+  transform: rotate(90deg);
+}
+
+.sf-scholar-body {
+  margin-top: 10px;
+  padding: 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(112, 82, 46, 0.22);
+  background: rgba(255, 250, 240, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.sf-scholar-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sf-scholar-block p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-scholar-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+.sf-lang-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sf-lang-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(92, 58, 24, 0.2);
+  background: rgba(255, 250, 240, 0.5);
+  font-size: 11px;
+}
+
+.sf-coverage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sf-coverage-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sf-coverage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sf-trad-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--scroll-ink, #1e1710);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(30, 23, 16, 0.28);
+  text-underline-offset: 2px;
+}
+
+.sf-trad-static {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-pct-val {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--scroll-ink, #1e1710);
+}
+
+.sf-cov-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(112, 82, 46, 0.16);
+  overflow: hidden;
+}
+
+.sf-cov-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.sf-coverage-note {
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--scroll-ink-muted, #5f5141);
+  padding-left: 15px;
+}
+
+.sf-scholar-examples {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--scroll-ink-muted, #5f5141);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ---------- Section 5: Jump to Chapter ---------- */
+.sf-chapters-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sf-chapter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 6px;
+}
+
+.sf-ch-pill {
+  position: relative;
+  min-height: 36px;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(92, 58, 24, 0.22);
+  background: rgba(255, 250, 240, 0.42);
+  color: var(--scroll-ink, #1e1710);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.sf-ch-pill:hover {
+  border-color: var(--sf-leather, #3c2414);
+  background: rgba(246, 200, 95, 0.22);
+}
+
+.sf-ch-pill.has-spotlight {
+  border-color: rgba(176, 130, 44, 0.62);
+  background: rgba(246, 200, 95, 0.18);
+}
+
+.sf-ch-num {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sf-ch-star {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: 9px;
+  line-height: 1;
+  color: #a67113;
+}
+
+.sf-ch-star.is-inline {
+  position: static;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 4px;
+  font-size: 12px;
+}
+
+.sf-ch-ancient-dot {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 999px;
+  background: var(--accent-dss, #a85a32);
+}
+
+.sf-ch-ancient-dot.is-inline {
+  position: static;
+  display: inline-block;
+  transform: none;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
+.sf-chapter-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--scroll-ink-muted, #5f5141);
+}
+
+/* ---------- Plate Lightbox Modal (Portaled to Viewport) ---------- */
+.sf-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(12, 10, 8, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.desktop-device-frame .sf-lightbox-backdrop {
+  position: absolute;
+}
+
+.sf-lightbox-panel {
+  width: min(560px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--bg-paper, #fcfaf6);
+  color: var(--ink-primary, #1e1b18);
+  border: 1px solid var(--rule-strong, #c6bba8);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
+}
+
+.sf-lightbox-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sf-lightbox-title-block {
+  min-width: 0;
+}
+
+.sf-lightbox-eyebrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.sf-lightbox-title {
+  margin: 4px 0 2px;
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.sf-lightbox-meta {
+  font-size: 11.5px;
+  color: var(--ink-secondary, #6b6054);
+}
+
+.sf-lightbox-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-hairline, #ddd5c7);
+  background: var(--bg-parchment, #f7f4ee);
+  color: var(--ink-primary, #1e1b18);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sf-lightbox-media {
+  border-radius: 10px;
+  border: 1px solid var(--rule-hairline, #ddd5c7);
+  background: #1e1b18;
+  overflow: hidden;
+}
+
+.sf-lightbox-img-wrap {
+  position: relative;
+  max-height: 48vh;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.sf-lightbox-img-wrap.is-zoomed {
+  overflow: auto;
+  cursor: zoom-out;
+}
+
+.sf-lightbox-img {
+  width: 100%;
+  height: auto;
+  max-height: 48vh;
+  object-fit: contain;
+  display: block;
+}
+
+.sf-lightbox-img-wrap.is-zoomed .sf-lightbox-img {
+  width: 175%;
+  max-width: none;
+  max-height: none;
+}
+
+.sf-lightbox-zoom-pill {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(20, 18, 16, 0.78);
+  color: #fcfaf6;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sf-lightbox-placeholder {
+  min-height: 160px;
+  padding: 18px;
+  background: var(--bg-linen, #efeae0);
+  color: var(--ink-primary, #1e1b18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.sf-lightbox-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-primary, #1e1b18);
+}
+
+.sf-lightbox-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule-hairline, #ddd5c7);
+}
+
+.sf-lightbox-repo {
+  font-size: 11.5px;
+  color: var(--ink-secondary, #6b6054);
+}

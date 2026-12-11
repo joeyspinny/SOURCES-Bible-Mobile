@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -32,6 +33,7 @@ import {
 import { getTextualCriticismInsight } from '../data/textualCriticismInsights';
 import { useBibleManifest, useBookText, useOriginalBookText } from '../hooks/useBibleText';
 import { assetUrl } from '../utils/assetUrl';
+import { getModalPortalRoot } from '../utils/portalRoot';
 import {
   resolveGreekFolioForVerse,
   resolveHebrewFolioForVerse,
@@ -81,7 +83,6 @@ export interface ReverseProvenanceSheetProps {
   onZoomOutToScroll?: () => void;
   onClickWord: (query: WordSearchQuery) => void;
   onOpenIntermediarySource?: (sourceId: string) => void;
-  onOpenEsvKeyModal?: () => void;
 }
 
 interface KeyWordBridgeItem {
@@ -1019,7 +1020,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   onZoomOutToScroll,
   onClickWord,
   onOpenIntermediarySource,
-  onOpenEsvKeyModal: _onOpenEsvKeyModal,
 }) => {
   const isOT = book.testament === 'OT';
   const verseRef = `${book.name} ${chapter}:${verse}`;
@@ -1333,7 +1333,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (
+          e.defaultPrevented ||
+          document.querySelector('.fb-backdrop, .gt-layer, .ws-backdrop, .isv-overlay')
+        ) {
+          return;
+        }
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (qumranLightbox) {
           setQumranLightbox(null);
           setQumranLightboxZoomed(false);
@@ -1342,8 +1349,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         }
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [isOpen, onClose, qumranLightbox]);
 
   const curatedProvenance = useMemo(() => {
@@ -1590,8 +1597,20 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     if (resolvedHebrewFolio) exactIds.add(resolvedHebrewFolio.manuscriptId);
     if (resolvedGreekFolio) exactIds.add(resolvedGreekFolio.manuscriptId);
 
+    const shelfWitnessIds = new Set<string>(exactIds);
+    if (curatedProvenance?.originalScrolls) {
+      for (const s of curatedProvenance.originalScrolls) {
+        if (s.manuscriptId) shelfWitnessIds.add(s.manuscriptId);
+      }
+    }
+    const chWitnessIds =
+      book.chapterOldestAges?.find((c) => c.chapter === chapter)?.witnessManuscriptIds ?? [];
+    for (const wId of chWitnessIds) {
+      shelfWitnessIds.add(wId);
+    }
+
     const shelf: IntermediarySourceBook[] = sortBookshelfSourcesOldestFirst(
-      getContributingBookshelfForVerse(book, chapter, verse, exactIds),
+      getContributingBookshelfForVerse(book, chapter, verse, shelfWitnessIds),
     );
     const exactMatchedShelfIds = new Set<string>();
     for (const src of shelf) {
@@ -1604,6 +1623,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     book,
     chapter,
     verse,
+    curatedProvenance,
     primaryPixelWitnesses,
     secondaryPixelWitnesses,
     primaryExactHighlights,
@@ -2434,7 +2454,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         }
       : undefined;
 
-  return (
+  return createPortal(
     <div
       className="rps-backdrop"
       role="dialog"
@@ -3727,11 +3747,6 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                         )}
                         &rdquo;
                       </p>
-                      <p className="rps-hist-era">
-                        {isOT
-                          ? 'Modern critical Hebrew edition integrating Dead Sea Scrolls & Leningrad Codex B19A.'
-                          : 'Modern critical Greek edition anchored on early Egyptian papyri & 4th-century uncial codices.'}
-                      </p>
                     </article>
                   )}
                 </div>
@@ -3834,7 +3849,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    getModalPortalRoot(),
   );
 };
 
