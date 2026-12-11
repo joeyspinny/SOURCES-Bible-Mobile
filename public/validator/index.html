@@ -587,10 +587,42 @@
       color: var(--text-dim);
     }
 
+    .coord-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
     .coord-readout {
       font-family: var(--font-mono);
       font-size: 11px;
       color: var(--text-muted);
+    }
+
+    .btn-reset-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(242, 196, 100, 0.35);
+      background: rgba(242, 196, 100, 0.1);
+      color: var(--gold-bright);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+    }
+
+    .btn-reset-inline:hover:not(:disabled) {
+      background: rgba(242, 196, 100, 0.2);
+      border-color: var(--gold);
+    }
+
+    .btn-reset-inline:disabled {
+      opacity: 0.35;
+      cursor: default;
     }
 
     /* Right Inspector & Action Panel */
@@ -790,13 +822,26 @@
       color: #052e16;
       border-color: rgba(167, 243, 208, 0.5);
       font-size: 14px;
+      transition: transform 90ms ease, filter 130ms ease, opacity 130ms ease, box-shadow 160ms ease, border-color 160ms ease;
     }
 
-    .btn-save-fix {
-      grid-column: 1 / -1;
-      background: linear-gradient(135deg, #f2c464, #d97706);
-      color: #1f1202;
-      border-color: rgba(255, 227, 155, 0.65);
+    .btn-approve.is-edited {
+      border-color: #ffe39b;
+      box-shadow: 0 0 0 2px rgba(242, 196, 100, 0.45), 0 6px 18px rgba(16, 185, 129, 0.32);
+    }
+
+    .btn-approve .edited-dot {
+      display: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #fde68a;
+      box-shadow: 0 0 0 2px rgba(5, 46, 22, 0.45);
+      flex-shrink: 0;
+    }
+
+    .btn-approve.is-edited .edited-dot {
+      display: inline-block;
     }
 
     .btn-reject {
@@ -977,9 +1022,6 @@
             <span class="legend-chip"><span class="swatch swatch-ai"></span>AI Box</span>
             <span class="legend-chip"><span class="swatch swatch-active"></span>Active Box</span>
             <span class="legend-chip" id="communityLegend" style="display:none;"><span class="swatch swatch-community"></span>Community</span>
-            <button type="button" class="btn-compact is-muted" id="resetBoxBtn" style="display:none; padding:3px 9px; font-size:11px;">
-              Reset Box
-            </button>
           </div>
         </div>
 
@@ -1004,7 +1046,10 @@
 
         <div class="stage-foot-hint">
           <span>Drag box or 4 corners · Click image to center · Arrows nudge (±0.15%) · Shift+Arrows resize</span>
-          <span class="coord-readout" id="coordReadout">x: 0.0% y: 0.0% w: 0.0% h: 0.0%</span>
+          <div class="coord-actions">
+            <span class="coord-readout" id="coordReadout">x: 0.0% y: 0.0% w: 0.0% h: 0.0%</span>
+            <button type="button" class="btn-reset-inline" id="resetBoxBtn" style="display:none;" disabled>Reset box</button>
+          </div>
         </div>
       </section>
 
@@ -1042,14 +1087,10 @@
         <div class="community-box-note" id="communityNoteEl" style="display:none;"></div>
 
         <div class="action-grid">
-          <button type="button" class="action-btn btn-approve" id="approveBtn">
-            <span>✓ Approve Box → Validated</span>
+          <button type="button" class="action-btn btn-approve" id="btnApprove">
+            <span class="edited-dot" aria-hidden="true"></span>
+            <span id="btnApproveLabel">✓ Approve Box → Validated</span>
             <span class="kbd">Y / Enter</span>
-          </button>
-
-          <button type="button" class="action-btn btn-save-fix" id="saveFixBtn" disabled>
-            <span>✎ Save Adjusted Box &amp; Approve</span>
-            <span class="kbd">S</span>
           </button>
 
           <button type="button" class="action-btn btn-reject" id="rejectBtn">
@@ -1069,11 +1110,12 @@
         </div>
 
         <div class="shortcut-footer">
-          Shortcuts: <span class="kbd">Y</span>/<span class="kbd">Enter</span> Approve ·
-          <span class="kbd">S</span> Save Fix ·
+          <span class="kbd">Y</span> / <span class="kbd">Enter</span> Approve (applies edits) ·
           <span class="kbd">X</span> Reject ·
           <span class="kbd">Space</span> Skip ·
-          <span class="kbd">Z</span> Undo
+          <span class="kbd">Z</span> Undo ·
+          <span class="kbd">Arrows</span> nudge ·
+          <span class="kbd">Shift+Arrows</span> resize
         </div>
       </aside>
     </main>
@@ -1184,8 +1226,8 @@
         targetGlossEl: $("targetGlossEl"),
         verseContextEl: $("verseContextEl"),
         communityNoteEl: $("communityNoteEl"),
-        approveBtn: $("approveBtn"),
-        saveFixBtn: $("saveFixBtn"),
+        btnApprove: $("btnApprove"),
+        btnApproveLabel: $("btnApproveLabel"),
         rejectBtn: $("rejectBtn"),
         skipBtn: $("skipBtn"),
         undoBtn: $("undoBtn"),
@@ -1216,19 +1258,33 @@
         return state.items[state.currentIndex] || null;
       }
 
+      function syncApproveButtonUi() {
+        const isSuperuser = Boolean(state.superuserEnabled && state.superuserKey.trim());
+        const edited = Boolean(state.isAdjusted);
+        els.btnApprove.classList.toggle("is-edited", edited);
+        if (edited) {
+          els.btnApproveLabel.textContent = isSuperuser
+            ? "✓ Approve Edited Box → Validated"
+            : "✓ Submit Edited Box";
+        } else {
+          els.btnApproveLabel.textContent = isSuperuser
+            ? "✓ Approve Box → Validated"
+            : "✓ Vote Looks Right";
+        }
+      }
+
       function syncSuperuserUi() {
         els.superuserKeyInput.value = state.superuserKey;
         if (state.superuserEnabled && state.superuserKey.trim()) {
           els.superuserPill.classList.remove("is-off");
           els.superuserPillText.textContent = "🔓 Super-User: Active";
           els.toggleSuperuserBtn.textContent = "Disable Mode";
-          els.approveBtn.querySelector("span").textContent = "✓ Approve Box → Validated";
         } else {
           els.superuserPill.classList.add("is-off");
           els.superuserPillText.textContent = "👤 Community Mode";
           els.toggleSuperuserBtn.textContent = "Enable Super-User";
-          els.approveBtn.querySelector("span").textContent = "✓ Vote Looks Right";
         }
+        syncApproveButtonUi();
       }
 
       function renderHealthStats() {
@@ -1261,6 +1317,37 @@
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
+      }
+
+      const UNCIAL_GREEK_MANUSCRIPTS = new Set([
+        "codex-sinaiticus",
+        "codex-vaticanus",
+        "codex-alexandrinus",
+        "codex-bezae",
+        "codex-washingtonianus",
+        "p1",
+        "p9",
+        "p13",
+        "p46",
+        "p52",
+        "p66",
+        "p72",
+        "p75",
+        "p-fouad-266",
+      ]);
+
+      function formatScriptForManuscript(text, manuscriptId, language) {
+        const raw = String(text || "");
+        if (!raw) return "";
+        const ms = String(manuscriptId || "").trim().toLowerCase();
+        const isGreek = /greek/i.test(String(language || "")) || /[\u0370-\u03FF\u1F00-\u1FFF]/.test(raw);
+        const isUncial = UNCIAL_GREEK_MANUSCRIPTS.has(ms) || (isGreek && /^(codex-|p\d)/i.test(ms));
+        if (!isUncial || !isGreek) return raw;
+        return raw
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toUpperCase()
+          .replace(/ς/g, "Σ");
       }
 
       function renderHighlightedVerse(fullVerse, phrase) {
@@ -1356,8 +1443,9 @@
 
         els.coordReadout.textContent = `x: ${state.activeBox.x.toFixed(2)}%  y: ${state.activeBox.y.toFixed(2)}%  w: ${state.activeBox.w.toFixed(2)}%  h: ${state.activeBox.h.toFixed(2)}%`;
         els.resetBoxBtn.style.display = state.isAdjusted ? "inline-flex" : "none";
-        els.saveFixBtn.disabled = !state.isAdjusted || state.busy;
+        els.resetBoxBtn.disabled = !state.isAdjusted || state.busy;
         els.zoomStatusMeta.textContent = state.isAdjusted ? "Adjusted Box (Ready to Save)" : (item.validatedBoxPct ? "Validated Box" : "AI Box");
+        syncApproveButtonUi();
 
         drawZoomPreview();
       }
@@ -1465,23 +1553,27 @@
           els.targetGlossEl.textContent = "";
           els.verseContextEl.innerHTML = "";
           els.communityNoteEl.style.display = "none";
-          els.approveBtn.disabled = true;
+          state.isAdjusted = false;
+          els.btnApprove.disabled = true;
           els.rejectBtn.disabled = true;
           els.skipBtn.disabled = true;
-          els.saveFixBtn.disabled = true;
+          els.resetBoxBtn.style.display = "none";
+          els.resetBoxBtn.disabled = true;
+          syncApproveButtonUi();
           drawZoomPreview();
           return;
         }
 
         els.canvasFrame.style.display = "block";
         els.emptyStageState.style.display = "none";
-        els.approveBtn.disabled = state.busy;
+        els.btnApprove.disabled = state.busy;
         els.rejectBtn.disabled = state.busy;
         els.skipBtn.disabled = state.busy;
 
         const baseBox = item.validatedBoxPct || item.effectiveBoxPct || item.aiBoxPct;
         state.activeBox = clampBox(baseBox);
         state.isAdjusted = false;
+        syncApproveButtonUi();
 
         els.wordRefTitle.textContent = `${item.bookName || item.bookId} ${item.chapter}:${item.verse}`;
         const msName = item.manuscriptName || item.manuscriptId || "";
@@ -1499,7 +1591,8 @@
 
         const isHeb = /hebrew|aramaic/i.test(item.language || "");
         els.targetScriptEl.className = `target-script ${isHeb ? "is-hebrew" : "is-greek"}`;
-        const displayScript = item.origWord || item.ancientWord || "—";
+        const rawScript = item.origWord || item.ancientWord || "—";
+        const displayScript = rawScript === "—" ? "—" : formatScriptForManuscript(rawScript, item.manuscriptId, item.language);
         els.targetScriptEl.innerHTML = isHeb ? `<bdi dir="rtl">${escapeHtml(displayScript)}</bdi>` : escapeHtml(displayScript);
 
         els.targetTranslitEl.textContent = item.translit || "";
@@ -1576,21 +1669,29 @@
         const item = currentItem();
         if (!item || state.busy) return;
 
-        const actualVerdict = verdict === "yes" && state.isAdjusted ? "fix" : verdict;
-        if (actualVerdict === "fix" && !state.isAdjusted && verdict === "fix") {
+        const wasAdjusted = Boolean(state.isAdjusted);
+        const editedBox = { ...state.activeBox };
+        const actualVerdict = verdict === "yes" && wasAdjusted ? "fix" : verdict;
+        if (actualVerdict === "fix" && !wasAdjusted && verdict === "fix") {
           showToast("Drag or nudge the box first before saving a fix");
           return;
         }
 
-        state.busy = true;
-        renderCurrentItem();
-
         const snapshot = {
           item: JSON.parse(JSON.stringify(item)),
           index: state.currentIndex,
-          activeBox: { ...state.activeBox },
-          isAdjusted: state.isAdjusted,
+          activeBox: editedBox,
+          isAdjusted: wasAdjusted,
         };
+
+        state.busy = true;
+        els.btnApprove.disabled = true;
+        els.rejectBtn.disabled = true;
+        els.skipBtn.disabled = true;
+        els.undoBtn.disabled = true;
+        els.prevItemBtn.disabled = true;
+        els.nextItemBtn.disabled = true;
+        els.resetBoxBtn.disabled = true;
 
         const headers = { "Content-Type": "application/json" };
         if (state.superuserEnabled && state.superuserKey.trim()) {
@@ -1602,7 +1703,7 @@
           verdict: actualVerdict,
           voterUid: getVoterUid(),
           source: "superuser_studio",
-          ...(actualVerdict === "fix" ? { proposedBoxPct: state.activeBox } : {}),
+          ...(actualVerdict === "fix" ? { proposedBoxPct: editedBox } : {}),
         };
 
         try {
@@ -1842,8 +1943,7 @@
         }
       });
 
-      els.approveBtn.addEventListener("click", () => submitVote("yes"));
-      els.saveFixBtn.addEventListener("click", () => submitVote("fix"));
+      els.btnApprove.addEventListener("click", () => submitVote(state.isAdjusted ? "fix" : "yes"));
       els.rejectBtn.addEventListener("click", () => submitVote("reject"));
       els.skipBtn.addEventListener("click", skipCurrent);
       els.undoBtn.addEventListener("click", undoLast);
@@ -1928,10 +2028,7 @@
         const key = e.key.toLowerCase();
         if (key === "y" || e.key === "Enter") {
           e.preventDefault();
-          submitVote("yes");
-        } else if (key === "s") {
-          e.preventDefault();
-          if (state.isAdjusted) submitVote("fix");
+          submitVote(state.isAdjusted ? "fix" : "yes");
         } else if (key === "x") {
           e.preventDefault();
           submitVote("reject");

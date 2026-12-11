@@ -221,6 +221,58 @@ function normalizeGreekChar(ch: string): string {
   return nfd.toUpperCase().replace(/ς/g, 'Σ');
 }
 
+const GREEK_CHAR_RE = /[\u0370-\u03FF\u1F00-\u1FFF]/;
+
+const UNCIAL_GREEK_MANUSCRIPT_IDS = new Set([
+  'codex-sinaiticus',
+  'codex-vaticanus',
+  'codex-alexandrinus',
+  'codex-bezae',
+  'codex-washingtonianus',
+  'p1',
+  'p9',
+  'p13',
+  'p46',
+  'p52',
+  'p66',
+  'p72',
+  'p75',
+  'p-fouad-266',
+]);
+
+const NON_GREEK_CODEX_IDS = new Set([
+  'codex-amiatinus',
+  'codex-ambrosianus-syriac',
+]);
+
+export function isUncialGreekManuscript(manuscriptId?: string, language?: string): boolean {
+  if (!manuscriptId) return false;
+  const id = manuscriptId.trim().toLowerCase();
+  if (!id || NON_GREEK_CODEX_IDS.has(id)) return false;
+  if (language && !/greek/i.test(language)) return false;
+  return UNCIAL_GREEK_MANUSCRIPT_IDS.has(id) || /^(codex-|p\d|p-)/i.test(id);
+}
+
+export function formatManuscriptWordScript(
+  text: string,
+  manuscriptId?: string,
+  language?: string,
+): string {
+  if (!text) return text;
+  const hasGreek = GREEK_CHAR_RE.test(text);
+  const isGreekLang = Boolean(language && /greek/i.test(language));
+  if (!hasGreek && !isGreekLang) return text;
+  if (!isUncialGreekManuscript(manuscriptId, language ?? (hasGreek ? 'Greek' : undefined))) {
+    return text;
+  }
+  if (!hasGreek) return text;
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/ς/g, 'Σ');
+}
+
 function isHebrewConsonant(ch: string): boolean {
   const code = ch.charCodeAt(0);
   return code >= 0x05d0 && code <= 0x05ea;
@@ -3270,6 +3322,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                       width: `${eff.box.w}%`,
                                       height: `${eff.box.h}%`,
                                     };
+                                    const wordBoxScript = formatManuscriptWordScript(
+                                      wd.ancient || wd.orig,
+                                      w.manuscriptId,
+                                      w.language,
+                                    );
                                     return (
                                       <button
                                         key={`${wd.idx}-${wIdx}-${wd.line ?? 0}`}
@@ -3280,7 +3337,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                         style={boxStyle}
                                         data-word-idx={wIdx}
                                         data-matched={isMatched ? 'true' : 'false'}
-                                        data-ancient={wd.ancient}
+                                        data-ancient={formatManuscriptWordScript(
+                                          wd.ancient,
+                                          w.manuscriptId,
+                                          w.language,
+                                        )}
                                         data-human-verified={eff.isHumanVerified ? 'true' : 'false'}
                                         onClick={(e) => {
                                           e.stopPropagation();
@@ -3288,10 +3349,10 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                           if (!isActiveSlide) scrollToSlide(sIdx);
                                           handleSelectCropWord(w, wIdx);
                                         }}
-                                        aria-label={`${wd.ancient || wd.orig} — ${wd.gloss}${
+                                        aria-label={`${wordBoxScript} — ${wd.gloss}${
                                           wd.strongs ? ` (${wd.strongs})` : ''
                                         }`}
-                                        title={`${wd.ancient || wd.orig} · "${wd.gloss}"`}
+                                        title={`${wordBoxScript} · "${wd.gloss}"`}
                                       />
                                     );
                                   })}
@@ -3511,49 +3572,64 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                               </div>
                             )}
 
-                            {slidePrimaryWord ? (
-                              <div
-                                className="rps-pixel-readout"
-                                data-testid={isActiveSlide ? 'rps-pixel-word-card' : undefined}
-                              >
-                                <div className="rps-readout-line">
-                                  <span
-                                    className={`rps-readout-ancient ${
-                                      isHebrewOrAramaic && !isGreekWitnessLanguage(w)
-                                        ? 'is-hebrew'
-                                        : 'is-greek'
-                                    }`}
-                                  >
-                                    {slidePrimaryWord.fullAncient || slidePrimaryWord.ancient}
-                                  </span>
-                                  <span className="rps-meta-dot">·</span>
-                                  <span
-                                    className={`rps-readout-orig ${
-                                      isHebrewOrAramaic && !isGreekWitnessLanguage(w)
-                                        ? 'is-hebrew'
-                                        : 'is-greek'
-                                    }`}
-                                  >
-                                    {slidePrimaryWord.orig}
-                                  </span>
-                                  <span className="rps-meta-dot">·</span>
-                                  <span>&ldquo;{slidePrimaryWord.gloss}&rdquo;</span>
-                                  {slidePrimaryWord.strongs && (
-                                    <span className="rps-readout-meta">
-                                      · {slidePrimaryWord.strongs}
+                            {slidePrimaryWord ? (() => {
+                              const pixelAncientScript = formatManuscriptWordScript(
+                                slidePrimaryWord.fullAncient || slidePrimaryWord.ancient,
+                                w.manuscriptId,
+                                w.language,
+                              );
+                              const pixelOrigScript = formatManuscriptWordScript(
+                                slidePrimaryWord.orig,
+                                w.manuscriptId,
+                                w.language,
+                              );
+                              const pixelPrimaryScript = pixelAncientScript || pixelOrigScript;
+                              const pixelSecondaryOrig =
+                                pixelAncientScript &&
+                                pixelOrigScript &&
+                                pixelOrigScript !== pixelAncientScript
+                                  ? pixelOrigScript
+                                  : null;
+                              const scriptClass =
+                                isHebrewOrAramaic && !isGreekWitnessLanguage(w)
+                                  ? 'is-hebrew'
+                                  : 'is-greek';
+                              return (
+                                <div
+                                  className="rps-pixel-readout"
+                                  data-testid={isActiveSlide ? 'rps-pixel-word-card' : undefined}
+                                >
+                                  <div className="rps-readout-line">
+                                    <span className={`rps-readout-ancient ${scriptClass}`}>
+                                      {pixelPrimaryScript}
                                     </span>
-                                  )}
-                                  {slidePrimaryWord.line !== undefined && (
-                                    <span className="rps-readout-meta">
-                                      · Line {slidePrimaryWord.line}
-                                    </span>
+                                    {pixelSecondaryOrig && (
+                                      <>
+                                        <span className="rps-meta-dot">·</span>
+                                        <span className={`rps-readout-orig ${scriptClass}`}>
+                                          {pixelSecondaryOrig}
+                                        </span>
+                                      </>
+                                    )}
+                                    <span className="rps-meta-dot">·</span>
+                                    <span>&ldquo;{slidePrimaryWord.gloss}&rdquo;</span>
+                                    {slidePrimaryWord.strongs && (
+                                      <span className="rps-readout-meta">
+                                        · {slidePrimaryWord.strongs}
+                                      </span>
+                                    )}
+                                    {slidePrimaryWord.line !== undefined && (
+                                      <span className="rps-readout-meta">
+                                        · Line {slidePrimaryWord.line}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {slidePrimaryWord.letterGuide && (
+                                    <p className="rps-readout-guide">{slidePrimaryWord.letterGuide}</p>
                                   )}
                                 </div>
-                                {slidePrimaryWord.letterGuide && (
-                                  <p className="rps-readout-guide">{slidePrimaryWord.letterGuide}</p>
-                                )}
-                              </div>
-                            ) : (
+                              );
+                            })() : (
                               <p className="rps-muted-note">
                                 {w.words.length > 0
                                   ? 'Tap a highlighted word on this folio or swipe to compare sources.'
@@ -3569,6 +3645,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                       if (slide.kind === 'curated-folio') {
                         const h = slide.highlight;
                         const hImgUrl = resolveAssetUrl(h.imagePath);
+                        const curatedMsLanguage =
+                          manuscriptsById.get(h.manuscriptId)?.language ??
+                          (isHebrewOrAramaic ? 'Hebrew' : 'Greek');
+                        const isCuratedHebrew =
+                          isHebrewOrAramaic && !/greek/i.test(curatedMsLanguage);
                         const region =
                           h.regions.find((r) => r.id === selectedRegionId) ?? h.regions[0] ?? null;
                         const loupe = region
@@ -3580,6 +3661,27 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                           : null;
                         const isFull = slideViewMode === 'full';
                         const cleanCredit = stripDatesFromText(h.imageCredit);
+                        const curatedAncientScript = region
+                          ? formatManuscriptWordScript(
+                              region.ancientLetters,
+                              h.manuscriptId,
+                              curatedMsLanguage,
+                            )
+                          : '';
+                        const curatedOrigScript = region
+                          ? formatManuscriptWordScript(
+                              region.originalWord,
+                              h.manuscriptId,
+                              curatedMsLanguage,
+                            )
+                          : '';
+                        const curatedPrimaryScript = curatedAncientScript || curatedOrigScript;
+                        const curatedSecondaryOrig =
+                          curatedAncientScript &&
+                          curatedOrigScript &&
+                          curatedOrigScript !== curatedAncientScript
+                            ? curatedOrigScript
+                            : null;
 
                         return (
                           <article
@@ -3611,6 +3713,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                 <div className="rps-folio-overlay">
                                   {h.regions.map((reg, rIdx) => {
                                     const isRegActive = region ? reg.id === region.id : false;
+                                    const regLabelScript = formatManuscriptWordScript(
+                                      reg.ancientLetters,
+                                      h.manuscriptId,
+                                      curatedMsLanguage,
+                                    );
                                     return (
                                       <button
                                         key={reg.id}
@@ -3630,7 +3737,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                           setSelectedEnglishWord(null);
                                           setSelectedTokenIndex(null);
                                         }}
-                                        aria-label={`${reg.label}: ${reg.ancientLetters}`}
+                                        aria-label={`${reg.label}: ${regLabelScript}`}
                                       >
                                         <span className="rps-region-tag">{rIdx + 1}</span>
                                       </button>
@@ -3686,19 +3793,23 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                 <div className="rps-readout-line">
                                   <span
                                     className={`rps-readout-ancient ${
-                                      isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
+                                      isCuratedHebrew ? 'is-hebrew' : 'is-greek'
                                     }`}
                                   >
-                                    {region.ancientLetters}
+                                    {curatedPrimaryScript}
                                   </span>
-                                  <span className="rps-meta-dot">·</span>
-                                  <span
-                                    className={`rps-readout-orig ${
-                                      isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
-                                    }`}
-                                  >
-                                    {region.originalWord}
-                                  </span>
+                                  {curatedSecondaryOrig && (
+                                    <>
+                                      <span className="rps-meta-dot">·</span>
+                                      <span
+                                        className={`rps-readout-orig ${
+                                          isCuratedHebrew ? 'is-hebrew' : 'is-greek'
+                                        }`}
+                                      >
+                                        {curatedSecondaryOrig}
+                                      </span>
+                                    </>
+                                  )}
                                   <span className="rps-meta-dot">·</span>
                                   <span>&ldquo;{region.englishGloss}&rdquo;</span>
                                   {h.regions.length > 1 && (
@@ -4134,6 +4245,17 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                   <div className="rps-keyword-chips" role="group" aria-label="Original key words">
                     {keyWordItems.map((item, idx) => {
                       const isActive = activeWord?.id === item.id;
+                      const activeSlideLanguage =
+                        activeSlide?.kind === 'pixel'
+                          ? activeSlide.witness.language
+                          : activeSlide
+                            ? manuscriptsById.get(activeSlide.manuscriptId)?.language ?? scriptLanguage
+                            : scriptLanguage;
+                      const chipWordDisplay = formatManuscriptWordScript(
+                        item.orig,
+                        activeSlide?.manuscriptId,
+                        activeSlideLanguage,
+                      );
                       return (
                         <button
                           key={item.id}
@@ -4147,7 +4269,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                               isHebrewOrAramaic ? 'is-hebrew' : 'is-greek'
                             }`}
                           >
-                            {item.orig}
+                            {chipWordDisplay}
                           </span>
                           <span className="rps-chip-gloss-inline">&ldquo;{item.gloss}&rdquo;</span>
                         </button>

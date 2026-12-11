@@ -230,7 +230,7 @@ export function ScrollSeekExpedition({
         src={iframeSrc}
         title="Scroll Seek — The Alexandria Expedition"
         className="expedition-iframe"
-        allow="geolocation; clipboard-write; web-share"
+        allow="clipboard-write; web-share"
         style={{
           border: 0,
           width: '100%',
