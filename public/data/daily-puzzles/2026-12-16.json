@@ -1,12 +1,12 @@
 {
   "schemaVersion": "3.0",
   "date": "2026-12-16",
-  "generatedAt": "2026-12-11T04:42:41.228Z",
+  "generatedAt": "2026-12-12T20:21:47.444Z",
   "validation": {
     "geminiChecked": false,
     "method": "deterministic-fallback",
     "checksPassed": true,
-    "notes": "Gemini validation skipped via --skip-gemini; deterministic schema & asset checks passed."
+    "notes": "GEMINI_API_KEY not set; deterministic schema, corpus mix, anti-synonym, and asset checks passed."
   },
   "scrollSeek": {
     "id": "scroll-seek-2026-12-16",
