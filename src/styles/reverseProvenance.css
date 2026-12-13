@@ -971,10 +971,11 @@
 }
 
 .rps-qumran-lightbox-stage {
+  position: relative;
   flex: 1;
-  min-height: 200px;
+  min-height: 220px;
   max-height: 62dvh;
-  overflow: auto;
+  overflow: hidden;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: #040509;
@@ -982,26 +983,37 @@
   align-items: center;
   justify-content: center;
   cursor: zoom-in;
-  -webkit-overflow-scrolling: touch;
+  touch-action: none;
+  user-select: none;
 }
 
 .rps-qumran-lightbox-stage.is-zoomed {
-  display: block;
-  cursor: zoom-out;
+  cursor: grab;
+}
+
+.rps-qumran-lightbox-stage.is-zoomed:active {
+  cursor: grabbing;
+}
+
+.rps-qumran-lightbox-zoom-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: 0 0;
+  will-change: transform;
 }
 
 .rps-qumran-lightbox-img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   max-height: 60dvh;
   object-fit: contain;
-}
-
-.rps-qumran-lightbox-stage.is-zoomed .rps-qumran-lightbox-img {
-  width: 215%;
-  max-width: none;
-  max-height: none;
+  user-select: none;
+  pointer-events: none;
 }
 
 .rps-qumran-lightbox-foot {
@@ -1058,6 +1070,14 @@
     0 0 12px rgba(168, 85, 247, 0.34);
 }
 
+.rps-pixel-word-box.is-matched.is-box-proposed {
+  border: 2px dashed #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+  box-shadow:
+    0 0 0 1px rgba(246, 200, 95, 0.5),
+    0 0 14px rgba(56, 189, 248, 0.38);
+}
+
 .rps-pixel-word-box.is-matched.is-box-flagged {
   border: 2.5px dotted #f5c84c;
   background: rgba(245, 200, 76, 0.10);
@@ -1099,6 +1119,15 @@
   background: rgba(32, 18, 48, 0.46);
 }
 
+.rps-validation-wrap.is-state-proposed {
+  border-color: rgba(56, 189, 248, 0.44);
+  background: linear-gradient(
+    90deg,
+    rgba(14, 34, 48, 0.62) 0%,
+    rgba(38, 30, 14, 0.52) 100%
+  );
+}
+
 .rps-validation-wrap.is-state-flagged {
   border: 1px dashed rgba(245, 200, 76, 0.42);
   background: rgba(42, 32, 12, 0.38);
@@ -1124,18 +1153,29 @@
   line-height: 1.2;
   white-space: nowrap;
   flex-shrink: 0;
+  max-width: 100%;
 }
 
 .rps-val-status-pill.is-state-confirmed {
   border: 1px solid rgba(34, 197, 94, 0.45);
   background: rgba(34, 197, 94, 0.14);
   color: #86efac;
+  white-space: normal;
 }
 
 .rps-val-status-pill.is-state-user-validated {
   border: 1px solid rgba(168, 85, 247, 0.5);
   background: rgba(168, 85, 247, 0.16);
   color: #e9d5ff;
+  white-space: normal;
+}
+
+.rps-val-status-pill.is-state-proposed {
+  border: 1px solid rgba(56, 189, 248, 0.52);
+  background: rgba(56, 189, 248, 0.14);
+  color: #e0f2fe;
+  white-space: normal;
+  flex-shrink: 1;
 }
 
 .rps-val-status-pill.is-state-flagged {
@@ -1164,6 +1204,11 @@
 
 .rps-val-dot.is-user-validated {
   background: #a855f7;
+}
+
+.rps-val-dot.is-proposed {
+  background: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(246, 200, 95, 0.65);
 }
 
 .rps-val-dot.is-flagged {
@@ -1264,6 +1309,19 @@
   transition: border-color 140ms ease, background-color 140ms ease, transform 90ms ease, color 140ms ease;
 }
 
+.rps-val-pill.is-confirm-witness {
+  border-color: rgba(34, 197, 94, 0.62);
+  background: rgba(34, 197, 94, 0.2);
+  color: #bbf7d0;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.2);
+}
+
+.rps-val-pill.is-confirm-witness:hover:not(:disabled) {
+  border-color: #4ade80;
+  background: rgba(34, 197, 94, 0.3);
+  color: #dcfce7;
+}
+
 .rps-val-pill.is-suggest-fix {
   border-color: rgba(245, 200, 76, 0.34);
   background: rgba(245, 200, 76, 0.08);
@@ -1326,15 +1384,12 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  flex-wrap: nowrap;
-  gap: 5px;
+  flex-wrap: wrap;
+  gap: 3px 5px;
   padding-top: 1px;
   font-size: 9.5px;
-  line-height: 1.2;
+  line-height: 1.25;
   color: rgba(244, 236, 224, 0.56);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .rps-val-legend-item {
@@ -1401,4 +1456,298 @@
 .rps-verify-corner.is-ne { top: -6px; right: -6px; cursor: nesw-resize; }
 .rps-verify-corner.is-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
 .rps-verify-corner.is-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+
+/* ==========================================================================
+   Two-Touch Pinch-to-Zoom, Pan & Compact Floating Zoom Pill
+   ========================================================================== */
+
+.rps-carousel-track.is-zoom-locked {
+  touch-action: none;
+  scroll-snap-type: none;
+}
+
+.rps-pixel-viewport,
+.rps-folio-canvas,
+.rps-loupe-viewport {
+  touch-action: pan-x pan-y;
+  user-select: none;
+}
+
+.rps-pixel-viewport.is-zoomed,
+.rps-pixel-viewport.is-editing-box,
+.rps-folio-canvas.is-zoomed,
+.rps-loupe-viewport.is-zoomed {
+  touch-action: none;
+}
+
+.rps-pixel-viewport.is-zoomed,
+.rps-folio-canvas.is-zoomed,
+.rps-loupe-viewport.is-zoomed {
+  cursor: grab;
+}
+
+.rps-pixel-viewport.is-zoomed:active,
+.rps-folio-canvas.is-zoomed:active,
+.rps-loupe-viewport.is-zoomed:active {
+  cursor: grabbing;
+}
+
+.rps-zoom-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.rps-zoom-layer--flow {
+  position: relative;
+  inset: auto;
+  width: 100%;
+}
+
+.rps-zoom-hud {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  max-width: calc(100% - 104px);
+  pointer-events: none;
+}
+
+.rps-zoom-hud.is-lightbox {
+  max-width: calc(100% - 16px);
+}
+
+.rps-zoom-controls {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(8, 10, 18, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.rps-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(244, 236, 224, 0.92);
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.rps-zoom-btn:hover:not(:disabled) {
+  background: rgba(246, 200, 95, 0.18);
+  color: #ffe394;
+}
+
+.rps-zoom-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.rps-zoom-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #f6c85f;
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.rps-zoom-readout.is-resettable {
+  cursor: pointer;
+}
+
+.rps-zoom-readout.is-resettable:hover {
+  color: #ffe8a3;
+}
+
+.rps-zoom-reset-label {
+  color: rgba(244, 236, 224, 0.78);
+  font-weight: 500;
+}
+
+.rps-zoom-hint {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(8, 10, 18, 0.68);
+  color: rgba(244, 236, 224, 0.74);
+  font-family: var(--font-sans, sans-serif);
+  font-size: 9.5px;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ==========================================================================
+   Word & Scribal Insights Card + Related-Word Concordance Chips
+   ========================================================================== */
+
+.rps-insights-card {
+  margin-top: 12px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    rgba(246, 200, 95, 0.075) 0%,
+    rgba(196, 152, 76, 0.03) 100%
+  );
+  border: 1px solid rgba(246, 200, 95, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rps-insight-note,
+.rps-insight-family {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rps-insight-note + .rps-insight-note,
+.rps-insight-note + .rps-insight-family {
+  padding-top: 10px;
+  border-top: 1px solid rgba(246, 200, 95, 0.14);
+}
+
+.rps-insight-badge {
+  font-family: var(--font-mono, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(246, 200, 95, 0.92);
+}
+
+.rps-insight-title {
+  margin: 0;
+  font-family: var(--font-serif, 'Cormorant Garamond', Georgia, serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #f8f1e4;
+}
+
+.rps-insight-body {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(244, 236, 224, 0.84);
+}
+
+.rps-insight-forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.rps-insight-form-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(246, 200, 95, 0.28);
+  background: rgba(246, 200, 95, 0.09);
+  font-family: 'Gentium Plus', 'SBL Greek', 'SBL Hebrew', var(--font-mono, monospace);
+  font-size: 11px;
+  color: #ffe394;
+}
+
+.rps-related-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.rps-related-chip {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.34);
+  background: rgba(16, 20, 32, 0.72);
+  color: #f4ece0;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    transform 100ms ease;
+}
+
+.rps-related-chip:hover {
+  border-color: rgba(246, 200, 95, 0.72);
+  background: rgba(246, 200, 95, 0.14);
+}
+
+.rps-related-chip:active {
+  transform: scale(0.97);
+}
+
+.rps-related-chip-lemma {
+  font-weight: 600;
+  color: #ffe394;
+}
+
+.rps-related-chip-lemma.is-hebrew {
+  font-family: 'SBL Hebrew', 'Ezra SIL', 'Times New Roman', serif;
+  font-size: 13.5px;
+}
+
+.rps-related-chip-lemma.is-greek {
+  font-family: 'Gentium Plus', 'SBL Greek', 'Cormorant Garamond', Georgia, serif;
+  font-size: 12.5px;
+}
+
+.rps-related-chip-text {
+  color: rgba(244, 236, 224, 0.88);
+}
+
+.rps-related-chip-search {
+  font-size: 12px;
+  line-height: 1;
+  color: #f6c85f;
+  margin-left: 1px;
+}
 

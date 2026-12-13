@@ -30,6 +30,7 @@ import { TopNavBar } from './components/TopNavBar';
 import { WordSearchSheet } from './components/WordSearchSheet';
 import { RootBranchGame, type RootBranchStreakInfo } from './components/RootBranchGame';
 import { DailyPlaytestHub } from './components/DailyPlaytestHub';
+import { CampaignHub } from './components/CampaignHub';
 import {
   ScrollSeekExpedition,
   type ExpeditionCompletePayload,
@@ -44,6 +45,11 @@ import { hapticLight, hapticSelection } from './utils/haptics';
 import { normalizeScreenRotation } from './utils/screenRotation';
 import type { ScreenRotationDeg } from './utils/screenRotation';
 import { telemetry } from './utils/telemetry';
+import {
+  DEFAULT_FEATURED_CAMPAIGN,
+  fetchCampaignsSummary,
+  type CampaignSummary,
+} from './utils/campaignApi';
 import {
   buildChallengeShareUrl,
   fetchDailyPuzzle,
@@ -69,6 +75,15 @@ interface IntermediaryReturnContext {
 const DEVICE_MODE_KEY = 'codexScroll.deviceMode';
 const ROTATION_KEY = 'codexScroll.rotationDeg';
 const JOURNEY_STEP_KEY = 'sources_bible_journey_step';
+const TRANSLATION_PREF_KEY = 'sources_bible_mobile_translation_v2';
+
+function normalizeTranslationPref(raw: string | null | undefined): 'esv' | 'bsb' | 'web' | null {
+  const clean = (raw || '').trim().toLowerCase();
+  if (clean === 'esv' || clean === 'bsb' || clean === 'web') {
+    return clean;
+  }
+  return null;
+}
 
 function isNativePlatformSafe(): boolean {
   try {
@@ -217,9 +232,17 @@ export function App() {
   const [activeVerse, setActiveVerse] = useState<number>(() =>
     Math.max(1, initialDeepLink.v ?? 1),
   );
-  const [translationId, setTranslationId] = useState<string>(() =>
-    initialDeepLink.t === 'web' ? 'web' : 'bsb',
-  );
+  const [translationId, setTranslationId] = useState<string>(() => {
+    const fromUrl = normalizeTranslationPref(initialDeepLink.t);
+    if (fromUrl) return fromUrl;
+    try {
+      const stored = normalizeTranslationPref(window.localStorage.getItem(TRANSLATION_PREF_KEY));
+      if (stored) return stored;
+    } catch {
+      // Ignore storage read errors
+    }
+    return 'esv';
+  });
   const [scrollZoomMode, setScrollZoomMode] = useState<'framed' | 'expanded'>('framed');
   const [provenanceOpen, setProvenanceOpen] = useState<boolean>(() =>
     Boolean(initialBook && initialDeepLink.v !== undefined),
@@ -265,6 +288,23 @@ export function App() {
   const [dailySummaryRevision, setDailySummaryRevision] = useState<number>(0);
   const [dailyFlight, setDailyFlight] = useState<DailyFlightSpec | null>(null);
   const [feedbackOpenNonce, setFeedbackOpenNonce] = useState<number>(0);
+  const [featuredCampaign, setFeaturedCampaign] = useState<CampaignSummary>(
+    DEFAULT_FEATURED_CAMPAIGN,
+  );
+
+  const refreshFeaturedCampaign = useCallback(() => {
+    void fetchCampaignsSummary()
+      .then((summary) => {
+        setFeaturedCampaign(summary);
+      })
+      .catch(() => {
+        // Keep graceful fallback metadata
+      });
+  }, []);
+
+  useEffect(() => {
+    refreshFeaturedCampaign();
+  }, [refreshFeaturedCampaign]);
 
   // Fetch daily puzzle bundle for active day (eagerly on mount & when day changes)
   useEffect(() => {
@@ -653,7 +693,13 @@ export function App() {
   );
 
   const handleChangeTranslation = useCallback((nextTranslationId: string) => {
-    setTranslationId(nextTranslationId);
+    const normalized = normalizeTranslationPref(nextTranslationId) ?? 'esv';
+    setTranslationId(normalized);
+    try {
+      window.localStorage.setItem(TRANSLATION_PREF_KEY, normalized);
+    } catch {
+      // Ignore storage write errors
+    }
   }, []);
 
   const handleSelectVerse = useCallback(
@@ -1083,17 +1129,20 @@ export function App() {
     setActiveDailyChallenge(null);
     setStage('bible');
     setDailySummaryRevision((v) => v + 1);
+    refreshFeaturedCampaign();
     if (typeof window !== 'undefined' && window.location.search) {
       try {
         const params = new URLSearchParams(window.location.search);
         if (
           params.has('game') ||
+          params.has('campaign') ||
           params.has('expedition') ||
           params.has('run') ||
           params.has('challengeScore') ||
           params.has('challengeStreak')
         ) {
           params.delete('game');
+          params.delete('campaign');
           params.delete('expedition');
           params.delete('run');
           params.delete('challengeScore');
@@ -1106,7 +1155,7 @@ export function App() {
         // Ignore history errors
       }
     }
-  }, []);
+  }, [refreshFeaturedCampaign]);
 
   const handleExpeditionComplete = useCallback((payload: ExpeditionCompletePayload) => {
     saveExpeditionResult(payload.score, payload.rank, payload.pioneerXp);
@@ -1229,10 +1278,22 @@ export function App() {
         onOpenSourcesList={handleOpenSourcesList}
         onOpenDailyGame={handleOpenDailyGame}
         dailyGamesSummary={dailyGamesSummary}
+        featuredCampaign={featuredCampaign}
         paused={Boolean((activeDailyGame && !dailyFlight?.active) || searchOpen || wordSearchQuery)}
         dailyFlight={dailyFlight}
         onDailyFlightComplete={handleCompleteDailyFlight}
       />
+
+      {/* Civic Manuscript-Validation Campaign Hub */}
+      {activeDailyGame === 'campaign' && (
+        <CampaignHub
+          initialCampaignSlug={activeDailyChallenge?.campaignSlug || 'advent-nativity'}
+          onClose={handleCloseDailyGame}
+          onOpenClassicExpedition={() => handleOpenDailyGame('expedition')}
+          onExploreConcordance={handleExploreConcordanceFromGame}
+          onCampaignUpdated={refreshFeaturedCampaign}
+        />
+      )}
 
       {/* Daily Scroll Lab 3-Mode Playtest Hub (Full-height inside .mobile-app-shell, respecting Phone|Tablet|Full) */}
       {(activeDailyGame === 'daily-run' ||

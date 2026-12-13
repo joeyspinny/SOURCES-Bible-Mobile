@@ -338,6 +338,7 @@ export interface DailyPuzzleManifest {
 export type PlaytestModeId = 'scroll-seek' | 'daily-run' | 'witness';
 
 export type DailyGameId =
+  | 'campaign'
   | 'expedition'
   | 'daily-run'
   | 'scroll-seek'
@@ -350,6 +351,7 @@ export type GameVoteChoice = 'scroll-seek' | 'hybrid-journey' | 'community-witne
 export interface ChallengeContext {
   game: DailyGameId;
   day: string;
+  campaignSlug?: string;
   runNumber?: number;
   challengeScore?: number;
   challengeStreak?: number;

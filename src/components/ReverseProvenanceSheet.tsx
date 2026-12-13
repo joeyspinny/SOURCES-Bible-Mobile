@@ -31,6 +31,7 @@ import {
   type IntermediarySourceBook,
 } from '../data/intermediarySources';
 import { getTextualCriticismInsight } from '../data/textualCriticismInsights';
+import { getWordInsights } from '../data/wordInsights';
 import { useBibleManifest, useBookText, useOriginalBookText } from '../hooks/useBibleText';
 import { assetUrl } from '../utils/assetUrl';
 import { getModalPortalRoot } from '../utils/portalRoot';
@@ -52,6 +53,7 @@ import { useLexiconEntry, normalizeStrongs } from '../hooks/useLexicon';
 import { useHistoricalVerseExamples } from '../hooks/useHistoricalTranslations';
 import { hapticLight, hapticSelection } from '../utils/haptics';
 import { getPlaytestVoterUid, OPS_WORKER_URL } from '../utils/dailyGamesApi';
+import { getContributorName } from '../utils/campaignApi';
 import {
   extractQumranCaveLabel,
   formatManuscriptCoverageForBook,
@@ -71,13 +73,14 @@ import '../styles/reverseStack.css';
 import '../styles/reverseProvenance.css';
 
 type UserWordVerdict = 'yes' | 'down' | 'fix';
-type WordBoxVisualState = 'confirmed' | 'user-validated' | 'flagged' | 'ai';
+type WordBoxVisualState = 'confirmed' | 'user-validated' | 'proposed' | 'flagged' | 'ai';
 
 interface WordValidationRecord {
   wordKey: string;
   manuscriptId: string;
   wordIdx: number;
   status: string;
+  displayState?: string;
   validatedBy?: string | null;
   yesVotes?: number;
   noVotes?: number;
@@ -86,7 +89,13 @@ interface WordValidationRecord {
   userProposedBoxPct?: PixelBox | null;
   aiBoxPct: PixelBox | null;
   validatedBoxPct: PixelBox | null;
+  latestProposalBoxPct?: PixelBox | null;
+  displayBoxPct?: PixelBox | null;
   effectiveBoxPct: PixelBox | null;
+  proposedByName?: string | null;
+  proposedByUid?: string | null;
+  confirmedByNames?: string[];
+  needsSecondWitness?: boolean;
 }
 
 interface LocalViewerVote {
@@ -153,6 +162,7 @@ function readStoredViewerVotes(): Record<string, LocalViewerVote> {
 function resolveWordBoxVisualState(
   record: WordValidationRecord | null,
   localVote: LocalViewerVote | null,
+  myVoterUid: string,
 ): {
   state: WordBoxVisualState;
   stateClass: string;
@@ -160,41 +170,113 @@ function resolveWordBoxVisualState(
   userVerdict: UserWordVerdict | null;
   isConfirmed: boolean;
   isFlagged: boolean;
+  isForeignProposal: boolean;
+  proposedByName: string | null;
 } {
-  const isConfirmed = Boolean(
-    record?.status === 'validated' &&
+  const isServerConfirmed = Boolean(
+    (record?.status === 'validated' || record?.displayState === 'validated') &&
       (!record.validatedBy ||
         record.validatedBy === 'super_user' ||
         record.validatedBy === 'community_consensus'),
   );
+  const isServerProposed = Boolean(
+    record && (record.status === 'proposed' || record.displayState === 'proposed'),
+  );
+  const isOwnProposal = Boolean(
+    isServerProposed && record?.proposedByUid && record.proposedByUid === myVoterUid,
+  );
+  const isForeignProposal = Boolean(isServerProposed && !isOwnProposal);
+
   const userVerdict: UserWordVerdict | null =
     localVote?.verdict ??
     (record?.userVerdict === 'yes' || record?.userVerdict === 'down' || record?.userVerdict === 'fix'
       ? record.userVerdict
       : null);
 
-  if (isConfirmed) {
+  const proposerName = record?.proposedByName?.trim() || null;
+
+  if (isServerConfirmed || (isForeignProposal && userVerdict === 'yes')) {
+    const names = Array.isArray(record?.confirmedByNames)
+      ? record.confirmedByNames.filter(Boolean)
+      : [];
+    const badgeLabel =
+      names.length > 0
+        ? `✓ Confirmed by ${names.join(' & ')}`
+        : isForeignProposal && userVerdict === 'yes' && proposerName
+          ? `✓ Confirmed (${proposerName} & ${getContributorName()})`
+          : '✓ Confirmed';
     return {
       state: 'confirmed',
       stateClass: 'is-box-confirmed',
-      badgeLabel: 'Confirmed',
+      badgeLabel,
       userVerdict,
       isConfirmed: true,
       isFlagged: false,
+      isForeignProposal: false,
+      proposedByName: proposerName,
     };
   }
-  if (userVerdict === 'yes' || userVerdict === 'fix') {
+
+  if (userVerdict === 'fix' || isOwnProposal) {
     return {
       state: 'user-validated',
       stateClass: 'is-box-user-validated',
-      badgeLabel: 'Validated by you',
+      badgeLabel: 'Validated by you · Awaiting 2nd witness',
       userVerdict,
       isConfirmed: false,
       isFlagged: false,
+      isForeignProposal: false,
+      proposedByName: proposerName,
     };
   }
+
+  if (userVerdict === 'down') {
+    return {
+      state: 'flagged',
+      stateClass: 'is-box-flagged',
+      badgeLabel: 'Flagged',
+      userVerdict,
+      isConfirmed: false,
+      isFlagged: true,
+      isForeignProposal: false,
+      proposedByName: proposerName,
+    };
+  }
+
+  if (isForeignProposal) {
+    const labelName = proposerName || 'a fellow steward';
+    return {
+      state: 'proposed',
+      stateClass: 'is-box-proposed',
+      badgeLabel: `Proposed by ${labelName} · Confirm as 2nd witness?`,
+      userVerdict,
+      isConfirmed: false,
+      isFlagged: false,
+      isForeignProposal: true,
+      proposedByName: labelName,
+    };
+  }
+
+  if (userVerdict === 'yes') {
+    const awaiting = Boolean(
+      record?.needsSecondWitness ||
+        record?.status === 'pending_consensus' ||
+        Number(record?.yesVotes || 0) === 1,
+    );
+    return {
+      state: 'user-validated',
+      stateClass: 'is-box-user-validated',
+      badgeLabel: awaiting ? 'Validated by you · Awaiting 2nd witness' : 'Validated by you',
+      userVerdict,
+      isConfirmed: false,
+      isFlagged: false,
+      isForeignProposal: false,
+      proposedByName: proposerName,
+    };
+  }
+
   const isFlagged = Boolean(
-    userVerdict === 'down' || record?.flagged || Number(record?.noVotes || 0) > 0,
+    record?.flagged || record?.displayState === 'flagged' || Number(record?.noVotes || 0) > 0,
   );
   if (isFlagged) {
     return {
@@ -204,15 +286,21 @@ function resolveWordBoxVisualState(
       userVerdict,
       isConfirmed: false,
       isFlagged: true,
+      isForeignProposal: false,
+      proposedByName: proposerName,
     };
   }
+
   return {
     state: 'ai',
     stateClass: 'is-box-ai',
-    badgeLabel: 'Gemini labeled',
+    badgeLabel:
+      Number(record?.yesVotes || 0) === 1 ? '1 witness · Needs 2nd' : 'Gemini labeled',
     userVerdict,
     isConfirmed: false,
     isFlagged: false,
+    isForeignProposal: false,
+    proposedByName: proposerName,
   };
 }
 
@@ -1240,7 +1328,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const {
     chapters: bookChapters,
     loading: loadingEnglish,
-  } = useBookText(isOpen ? book.id : null, translationId);
+    activeTranslation,
+    copyright: bookCopyright,
+    fallbackNotice: bookFallbackNotice,
+    partialNotice: bookPartialNotice,
+  } = useBookText(isOpen ? book.id : null, translationId, chapter, book.name);
   const { chapters: originalChapters, loading: loadingOriginal } = useOriginalBookText(
     isOpen ? book.id : null,
     chapter,
@@ -1310,7 +1402,33 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     coverageLabel: string | null;
     olderThanName: string | null;
   } | null>(null);
-  const [qumranLightboxZoomed, setQumranLightboxZoomed] = useState(false);
+
+  const [viewportZoomMap, setViewportZoomMap] = useState<
+    Record<string, { zoom: number; panX: number; panY: number }>
+  >({});
+  const viewportZoomRef = useRef<Record<string, { zoom: number; panX: number; panY: number }>>({});
+  const activePointersRef = useRef<Map<string, Map<number, { x: number; y: number }>>>(new Map());
+  const gestureSessionRef = useRef<{
+    key: string;
+    mode: 'pan' | 'pinch';
+    panStartX: number;
+    panStartY: number;
+    startPanX: number;
+    startPanY: number;
+    pinchStartDist: number;
+    pinchStartZoom: number;
+    pinchStartPanX: number;
+    pinchStartPanY: number;
+    pinchStartMidX: number;
+    pinchStartMidY: number;
+    movedDist: number;
+  } | null>(null);
+  const suppressNextClickUntilRef = useRef<Record<string, number>>({});
+  const zoomableViewportElsRef = useRef<
+    Record<string, { el: HTMLElement | null; isFullFolio: boolean; isEditing: boolean }>
+  >({});
+  const qumranStageRef = useRef<HTMLDivElement | null>(null);
+  const pixelStageRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const [validationByKey, setValidationByKey] = useState<Record<string, WordValidationRecord>>({});
   const [localVotedByKey, setLocalVotedByKey] = useState<Record<string, LocalViewerVote>>(() =>
@@ -1326,24 +1444,88 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const voteSeqByWordRef = useRef<Record<string, number>>({});
   const pixelViewportRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const boxDragRef = useRef<{
+    pointerId: number;
+    slideKey: string;
     mode: 'move' | 'nw' | 'ne' | 'sw' | 'se';
     startX: number;
     startY: number;
     startBox: PixelBox;
-    viewportW: number;
-    viewportH: number;
-    cropW: number;
-    cropH: number;
+    preDragSnapshot: PixelBox;
+    stageW: number;
+    stageH: number;
+    moved: boolean;
   } | null>(null);
 
   const qumranLightboxOpenRef = useRef(false);
   qumranLightboxOpenRef.current = Boolean(qumranLightbox);
+
+  const editingBoxActiveRef = useRef(false);
+  editingBoxActiveRef.current = Boolean(editingBoxState);
 
   const zoomOutCallbackRef = useRef<() => void>(() => {
     (onZoomOutToScroll ?? onClose)();
   });
   zoomOutCallbackRef.current = () => {
     (onZoomOutToScroll ?? onClose)();
+  };
+
+  const DEFAULT_VIEWPORT_ZOOM = { zoom: 1, panX: 0, panY: 0 };
+
+  const clampZoomPan = (
+    rawZoom: number,
+    rawPanX: number,
+    rawPanY: number,
+    vpW: number,
+    vpH: number,
+  ) => {
+    const zoom = Math.max(1, Math.min(5, rawZoom));
+    if (zoom <= 1.01) {
+      return { zoom: 1, panX: 0, panY: 0 };
+    }
+    const minX = Math.min(0, vpW * (1 - zoom));
+    const minY = Math.min(0, vpH * (1 - zoom));
+    return {
+      zoom: Math.round(zoom * 1000) / 1000,
+      panX: Math.max(minX, Math.min(0, rawPanX)),
+      panY: Math.max(minY, Math.min(0, rawPanY)),
+    };
+  };
+
+  const setZoomStateForKey = (
+    key: string,
+    next: { zoom: number; panX: number; panY: number },
+  ) => {
+    viewportZoomRef.current = { ...viewportZoomRef.current, [key]: next };
+    setViewportZoomMap((prev) => ({ ...prev, [key]: next }));
+  };
+
+  const resetZoomStateForKey = (key: string) => {
+    setZoomStateForKey(key, { zoom: 1, panX: 0, panY: 0 });
+  };
+
+  const applyZoomAroundClientPoint = (
+    key: string,
+    vpEl: HTMLElement | null,
+    targetZoom: number,
+    focalClientX?: number,
+    focalClientY?: number,
+  ) => {
+    const rect = vpEl?.getBoundingClientRect();
+    const vpW = rect?.width || 300;
+    const vpH = rect?.height || 220;
+    const cur = viewportZoomRef.current[key] ?? DEFAULT_VIEWPORT_ZOOM;
+    const clampedTarget = Math.max(1, Math.min(5, targetZoom));
+    if (clampedTarget <= 1.01) {
+      resetZoomStateForKey(key);
+      return;
+    }
+    const mx = focalClientX !== undefined && rect ? focalClientX - rect.left : vpW / 2;
+    const my = focalClientY !== undefined && rect ? focalClientY - rect.top : vpH / 2;
+    const lx = (mx - cur.panX) / cur.zoom;
+    const ly = (my - cur.panY) / cur.zoom;
+    const nextPanX = mx - lx * clampedTarget;
+    const nextPanY = my - ly * clampedTarget;
+    setZoomStateForKey(key, clampZoomPan(clampedTarget, nextPanX, nextPanY, vpW, vpH));
   };
 
   // Language-strict + strictly oldest-first partition (DSS & pre-310 CE papyri ALWAYS first!)
@@ -1392,6 +1574,10 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       setPinchScale(1);
       setPinchOpacity(1);
       setEditingBoxState(null);
+      viewportZoomRef.current = {};
+      setViewportZoomMap({});
+      activePointersRef.current.clear();
+      gestureSessionRef.current = null;
       return;
     }
     setDragY(0);
@@ -1410,12 +1596,16 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     }
     setActiveSlideIndex(0);
     setSlideViewModes({});
+    viewportZoomRef.current = {};
+    setViewportZoomMap({});
+    activePointersRef.current.clear();
+    gestureSessionRef.current = null;
+    suppressNextClickUntilRef.current = {};
     setNotesExpanded(false);
     setClickedCropWord(null);
     setSelectedTokenIndex(null);
     setExpandedLexiconDef(false);
     setQumranLightbox(null);
-    setQumranLightboxZoomed(false);
     setEditingBoxState(null);
     setSubmittingVoteKey(null);
     programmaticScrollTargetRef.current = null;
@@ -1450,6 +1640,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     const sheetEl = sheetRef.current;
     if (!sheetEl) return;
 
+    const isInsideManuscriptViewport = (target: EventTarget | null) =>
+      Boolean(
+        target instanceof HTMLElement &&
+          target.closest(
+            '.rps-pixel-viewport, .rps-folio-canvas, .rps-loupe-viewport, .rps-qumran-lightbox-stage',
+          ),
+      );
+
     const getTouchDist = (t1: Touch, t2: Touch) =>
       Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
 
@@ -1470,7 +1668,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     };
 
     const handleTouchStart = (e: TouchEvent) => {
-      if (qumranLightboxOpenRef.current) return;
+      if (qumranLightboxOpenRef.current || editingBoxActiveRef.current) return;
+      if (isInsideManuscriptViewport(e.target)) return;
       if (e.touches.length < 2) return;
 
       // Cancel any active 1-finger header drag if a 2-finger pinch begins
@@ -1489,7 +1688,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     };
 
     const handleTouchMove = (e: TouchEvent) => {
-      if (qumranLightboxOpenRef.current) return;
+      if (qumranLightboxOpenRef.current || editingBoxActiveRef.current) return;
+      if (isInsideManuscriptViewport(e.target)) return;
       if (e.touches.length < 2) return;
 
       const p = pinchRef.current;
@@ -1532,7 +1732,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
     const handleWheel = (e: globalThis.WheelEvent) => {
       if (!e.ctrlKey) return;
-      if (qumranLightboxOpenRef.current) return;
+      if (qumranLightboxOpenRef.current || editingBoxActiveRef.current) return;
+      if (isInsideManuscriptViewport(e.target)) return;
       if (e.cancelable) e.preventDefault();
 
       const p = pinchRef.current;
@@ -1611,7 +1812,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
           setEditingBoxState(null);
         } else if (qumranLightbox) {
           setQumranLightbox(null);
-          setQumranLightboxZoomed(false);
+          resetZoomStateForKey('qumran-lightbox');
         } else {
           onClose();
         }
@@ -1621,7 +1822,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [isOpen, onClose, qumranLightbox, editingBoxState]);
 
-  // Global pointer drag/resize handling for inline box editor
+  // Global pointer drag/resize handling for inline box editor (zoom-compensated via live stage getBoundingClientRect)
   useEffect(() => {
     if (!editingBoxState) {
       boxDragRef.current = null;
@@ -1630,9 +1831,22 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
     const onPointerMove = (e: PointerEvent) => {
       const drag = boxDragRef.current;
-      if (!drag) return;
-      const dxPct = ((e.clientX - drag.startX) / Math.max(1, drag.viewportW)) * drag.cropW;
-      const dyPct = ((e.clientY - drag.startY) / Math.max(1, drag.viewportH)) * drag.cropH;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      const slidePointers = activePointersRef.current.get(drag.slideKey);
+      if (slidePointers && slidePointers.size >= 2) return;
+
+      const moved = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+      if (moved > 3) {
+        drag.moved = true;
+        suppressNextClickUntilRef.current[drag.slideKey] = performance.now() + 450;
+      }
+
+      const stageRect = pixelStageRefs.current[drag.slideKey]?.getBoundingClientRect();
+      const stageW = stageRect && stageRect.width > 0 ? stageRect.width : drag.stageW;
+      const stageH = stageRect && stageRect.height > 0 ? stageRect.height : drag.stageH;
+
+      const dxPct = ((e.clientX - drag.startX) / Math.max(1, stageW)) * 100;
+      const dyPct = ((e.clientY - drag.startY) / Math.max(1, stageH)) * 100;
       const b = drag.startBox;
       let next: PixelBox = { ...b };
 
@@ -1656,8 +1870,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       setEditingBoxState((prev) => (prev ? { ...prev, boxPct: clamped } : null));
     };
 
-    const onPointerUp = () => {
-      boxDragRef.current = null;
+    const onPointerUp = (e: PointerEvent) => {
+      if (boxDragRef.current && boxDragRef.current.pointerId === e.pointerId) {
+        if (boxDragRef.current.moved) {
+          suppressNextClickUntilRef.current[boxDragRef.current.slideKey] =
+            performance.now() + 450;
+        }
+        boxDragRef.current = null;
+      }
     };
 
     window.addEventListener('pointermove', onPointerMove);
@@ -1686,9 +1906,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const originalVerse = originalChapters?.[String(chapter)]?.[String(verse)] ?? null;
 
   const normalizedTranslationId = useMemo(() => {
-    const raw = (translationId || 'bsb').toLowerCase();
-    return raw === 'esv' ? 'bsb' : raw;
-  }, [translationId]);
+    const raw = (activeTranslation || translationId || 'esv').toLowerCase();
+    if (raw === 'web') return 'web';
+    if (raw === 'bsb') return 'bsb';
+    return 'esv';
+  }, [activeTranslation, translationId]);
 
   const translationMeta = useMemo(() => {
     return manifest?.translations.find((t) => t.id.toLowerCase() === normalizedTranslationId) ?? null;
@@ -2394,6 +2616,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   };
 
   const handleCarouselScroll = () => {
+    const activeSlideZoom = activeSlide ? (viewportZoomRef.current[activeSlide.key]?.zoom ?? 1) : 1;
+    if (activeSlideZoom > 1.02 || editingBoxState) return;
     const track = carouselRef.current;
     if (!track || carouselSlides.length <= 1) return;
 
@@ -2736,6 +2960,39 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     [book.id, chapter, verse],
   );
 
+  const activeSlideLanguageForInsights =
+    activeSlide?.kind === 'pixel'
+      ? activeSlide.witness.language
+      : activeSlide
+        ? manuscriptsById.get(activeSlide.manuscriptId)?.language ?? scriptLanguage
+        : scriptLanguage;
+
+  const wordInsights = useMemo(
+    () =>
+      getWordInsights({
+        strongs: activeStrongsCode,
+        originalWord:
+          activePixelPrimaryWord?.orig || activeWord?.orig || pinnedFocusWord?.originalWord || null,
+        ancientWord:
+          activePixelPrimaryWord?.fullAncient ||
+          activePixelPrimaryWord?.ancient ||
+          activeWord?.ancient ||
+          null,
+        gloss: activePixelPrimaryWord?.gloss || activeWord?.gloss || pinnedFocusWord?.gloss || null,
+        manuscriptId: activeSlide?.manuscriptId ?? activePixelWitness?.manuscriptId ?? null,
+        language: activeSlideLanguageForInsights,
+      }),
+    [
+      activeStrongsCode,
+      activePixelPrimaryWord,
+      activeWord,
+      pinnedFocusWord,
+      activeSlide,
+      activePixelWitness,
+      activeSlideLanguageForInsights,
+    ],
+  );
+
   const getEffectiveWordBox = (
     manuscriptId: string,
     wordIdx: number,
@@ -2750,17 +3007,24 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     badgeLabel: string;
     userVerdict: UserWordVerdict | null;
     isHumanVerified: boolean;
+    isForeignProposal: boolean;
+    proposedByName: string | null;
   } => {
     const wordKey = `${manuscriptId}:${book.id}:${chapter}:${verse}:${wordIdx}`;
     const record = validationByKey[wordKey] ?? null;
     const localVote = localVotedByKey[wordKey] ?? null;
-    const resolved = resolveWordBoxVisualState(record, localVote);
+    const voterUid = getScrollSeekVoterUid();
+    const resolved = resolveWordBoxVisualState(record, localVote, voterUid);
     const userProposedBox =
       resolved.userVerdict === 'fix'
         ? (localVote?.proposedBoxPct ??
             localVote?.boxPct ??
             record?.userProposedBoxPct ??
             null)
+        : null;
+    const proposalBox =
+      record?.status === 'proposed' || record?.displayState === 'proposed'
+        ? (record.displayBoxPct ?? record.latestProposalBoxPct ?? null)
         : null;
 
     let box = fallbackPct;
@@ -2770,12 +3034,20 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       (!slideKey || editingBoxState.slideKey === slideKey)
     ) {
       box = editingBoxState.boxPct;
-    } else if (resolved.isConfirmed && record?.validatedBoxPct) {
-      box = record.validatedBoxPct;
+    } else if (resolved.isConfirmed) {
+      box =
+        record?.validatedBoxPct ??
+        record?.displayBoxPct ??
+        record?.latestProposalBoxPct ??
+        fallbackPct;
     } else if (userProposedBox) {
       box = userProposedBox;
+    } else if (proposalBox) {
+      box = proposalBox;
     } else if (record?.status === 'validated' && record.validatedBoxPct) {
       box = record.validatedBoxPct;
+    } else if (record?.displayBoxPct) {
+      box = record.displayBoxPct;
     }
 
     return {
@@ -2787,6 +3059,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       badgeLabel: resolved.badgeLabel,
       userVerdict: resolved.userVerdict,
       isHumanVerified: resolved.isConfirmed,
+      isForeignProposal: resolved.isForeignProposal,
+      proposedByName: resolved.proposedByName,
     };
   };
 
@@ -2851,6 +3125,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
     try {
       const voterUid = getScrollSeekVoterUid();
+      const contributorName = getContributorName();
       const res = await fetch(`${OPS_WORKER_URL}/api/validations/vote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2859,6 +3134,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
           verdict,
           ...(verdict === 'fix' && proposed ? { proposedBoxPct: proposed } : {}),
           voterUid,
+          contributorName,
           source: 'mobile_viewer',
           wordMeta: {
             wordKey,
@@ -2891,6 +3167,14 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         const data = (await res.json()) as {
           ok?: boolean;
           status?: string;
+          displayState?: string;
+          displayBoxPct?: PixelBox | null;
+          effectiveBoxPct?: PixelBox | null;
+          latestProposalBoxPct?: PixelBox | null;
+          proposedByName?: string | null;
+          proposedByUid?: string | null;
+          confirmedByNames?: string[];
+          needsSecondWitness?: boolean;
           validatedBy?: string | null;
           yesVotes?: number;
           noVotes?: number;
@@ -2903,28 +3187,59 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         if (data?.ok && voteSeqByWordRef.current[wordKey] === seq) {
           const resolvedXp =
             typeof data.xpEarned === 'number' && data.xpEarned > 0 ? data.xpEarned : defaultXp;
-          setValidationByKey((prev) => ({
-            ...prev,
-            [wordKey]: {
-              wordKey,
-              manuscriptId: witness.manuscriptId,
-              wordIdx,
-              status: data.status || prev[wordKey]?.status || 'pending_consensus',
-              validatedBy: data.validatedBy ?? prev[wordKey]?.validatedBy ?? null,
-              yesVotes:
-                typeof data.yesVotes === 'number' ? data.yesVotes : prev[wordKey]?.yesVotes,
-              noVotes: typeof data.noVotes === 'number' ? data.noVotes : prev[wordKey]?.noVotes,
-              flagged:
-                typeof data.flagged === 'boolean' ? data.flagged : prev[wordKey]?.flagged,
-              userVerdict: data.userVerdict ?? verdict,
-              userProposedBoxPct:
-                data.userProposedBoxPct ?? proposed ?? prev[wordKey]?.userProposedBoxPct ?? null,
-              aiBoxPct: prev[wordKey]?.aiBoxPct || baseBoxPct,
-              validatedBoxPct: data.validatedBoxPct ?? prev[wordKey]?.validatedBoxPct ?? null,
-              effectiveBoxPct:
-                data.validatedBoxPct ?? proposed ?? prev[wordKey]?.effectiveBoxPct ?? baseBoxPct,
-            },
-          }));
+          setValidationByKey((prev) => {
+            const prevRec = prev[wordKey];
+            const nextValidatedBox = data.validatedBoxPct ?? prevRec?.validatedBoxPct ?? null;
+            const nextDisplayBox =
+              data.displayBoxPct ??
+              nextValidatedBox ??
+              data.latestProposalBoxPct ??
+              proposed ??
+              prevRec?.displayBoxPct ??
+              baseBoxPct;
+            return {
+              ...prev,
+              [wordKey]: {
+                wordKey,
+                manuscriptId: witness.manuscriptId,
+                wordIdx,
+                status: data.status || prevRec?.status || 'pending_consensus',
+                displayState: data.displayState ?? prevRec?.displayState,
+                validatedBy: data.validatedBy ?? prevRec?.validatedBy ?? null,
+                yesVotes: typeof data.yesVotes === 'number' ? data.yesVotes : prevRec?.yesVotes,
+                noVotes: typeof data.noVotes === 'number' ? data.noVotes : prevRec?.noVotes,
+                flagged: typeof data.flagged === 'boolean' ? data.flagged : prevRec?.flagged,
+                userVerdict: data.userVerdict ?? verdict,
+                userProposedBoxPct:
+                  data.userProposedBoxPct ?? proposed ?? prevRec?.userProposedBoxPct ?? null,
+                aiBoxPct: prevRec?.aiBoxPct || baseBoxPct,
+                validatedBoxPct: nextValidatedBox,
+                latestProposalBoxPct:
+                  data.latestProposalBoxPct ?? proposed ?? prevRec?.latestProposalBoxPct ?? null,
+                displayBoxPct: nextDisplayBox,
+                effectiveBoxPct: data.effectiveBoxPct ?? nextDisplayBox,
+                proposedByName:
+                  data.proposedByName !== undefined
+                    ? data.proposedByName
+                    : verdict === 'fix'
+                      ? contributorName
+                      : prevRec?.proposedByName ?? null,
+                proposedByUid:
+                  data.proposedByUid !== undefined
+                    ? data.proposedByUid
+                    : verdict === 'fix'
+                      ? voterUid
+                      : prevRec?.proposedByUid ?? null,
+                confirmedByNames: Array.isArray(data.confirmedByNames)
+                  ? data.confirmedByNames
+                  : prevRec?.confirmedByNames,
+                needsSecondWitness:
+                  typeof data.needsSecondWitness === 'boolean'
+                    ? data.needsSecondWitness
+                    : prevRec?.needsSecondWitness,
+              },
+            };
+          });
           if (resolvedXp !== defaultXp) {
             setLocalVotedByKey((prev) => {
               const cur = prev[wordKey];
@@ -2950,6 +3265,314 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         setSubmittingVoteKey((cur) => (cur === wordKey ? null : cur));
       }
     }
+  };
+
+  const handleViewportPointerDown = (
+    key: string,
+    vpEl: HTMLElement | null,
+    e: React.PointerEvent<HTMLElement>,
+  ) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement | null)?.closest('.rps-zoom-controls, .rps-corner-toggle')) {
+      return;
+    }
+
+    let ptrMap = activePointersRef.current.get(key);
+    if (!ptrMap) {
+      ptrMap = new Map();
+      activePointersRef.current.set(key, ptrMap);
+    }
+    ptrMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (ptrMap.size === 2) {
+      // Cancel any accidental 1-finger box drag/resize immediately and restore pre-drag snapshot
+      if (boxDragRef.current) {
+        const snapshot = boxDragRef.current.preDragSnapshot;
+        boxDragRef.current = null;
+        setEditingBoxState((prev) => (prev ? { ...prev, boxPct: snapshot } : null));
+      }
+      suppressNextClickUntilRef.current[key] = performance.now() + 500;
+      const pts = Array.from(ptrMap.values());
+      const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const rect = vpEl?.getBoundingClientRect();
+      const cur = viewportZoomRef.current[key] ?? DEFAULT_VIEWPORT_ZOOM;
+      gestureSessionRef.current = {
+        key,
+        mode: 'pinch',
+        panStartX: 0,
+        panStartY: 0,
+        startPanX: cur.panX,
+        startPanY: cur.panY,
+        pinchStartDist: dist,
+        pinchStartZoom: cur.zoom,
+        pinchStartPanX: cur.panX,
+        pinchStartPanY: cur.panY,
+        pinchStartMidX: (pts[0].x + pts[1].x) / 2 - (rect?.left ?? 0),
+        pinchStartMidY: (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0),
+        movedDist: 10,
+      };
+      return;
+    }
+
+    if (ptrMap.size === 1) {
+      if (boxDragRef.current && boxDragRef.current.slideKey === key) return;
+      const cur = viewportZoomRef.current[key] ?? DEFAULT_VIEWPORT_ZOOM;
+      if (cur.zoom > 1.02) {
+        gestureSessionRef.current = {
+          key,
+          mode: 'pan',
+          panStartX: e.clientX,
+          panStartY: e.clientY,
+          startPanX: cur.panX,
+          startPanY: cur.panY,
+          pinchStartDist: 0,
+          pinchStartZoom: cur.zoom,
+          pinchStartPanX: cur.panX,
+          pinchStartPanY: cur.panY,
+          pinchStartMidX: 0,
+          pinchStartMidY: 0,
+          movedDist: 0,
+        };
+      }
+    }
+  };
+
+  const handleViewportPointerMove = (
+    key: string,
+    vpEl: HTMLElement | null,
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+  ) => {
+    const ptrMap = activePointersRef.current.get(key);
+    if (!ptrMap || !ptrMap.has(pointerId)) return;
+    ptrMap.set(pointerId, { x: clientX, y: clientY });
+
+    if (
+      boxDragRef.current &&
+      boxDragRef.current.slideKey === key &&
+      boxDragRef.current.pointerId === pointerId &&
+      ptrMap.size < 2
+    ) {
+      return;
+    }
+
+    const session = gestureSessionRef.current;
+    if (!session || session.key !== key) return;
+    const rect = vpEl?.getBoundingClientRect();
+    if (!rect || !rect.width || !rect.height) return;
+
+    if (session.mode === 'pinch' && ptrMap.size >= 2) {
+      const pts = Array.from(ptrMap.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+      const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+      const nextZoom = Math.max(
+        1,
+        Math.min(5, session.pinchStartZoom * (dist / Math.max(10, session.pinchStartDist))),
+      );
+      const lx = (session.pinchStartMidX - session.pinchStartPanX) / session.pinchStartZoom;
+      const ly = (session.pinchStartMidY - session.pinchStartPanY) / session.pinchStartZoom;
+      const nextPanX = midX - lx * nextZoom;
+      const nextPanY = midY - ly * nextZoom;
+      suppressNextClickUntilRef.current[key] = performance.now() + 500;
+      setZoomStateForKey(key, clampZoomPan(nextZoom, nextPanX, nextPanY, rect.width, rect.height));
+    } else if (session.mode === 'pan' && ptrMap.size === 1) {
+      const dx = clientX - session.panStartX;
+      const dy = clientY - session.panStartY;
+      const dist = Math.hypot(dx, dy);
+      session.movedDist = Math.max(session.movedDist, dist);
+      if (dist > 4) {
+        suppressNextClickUntilRef.current[key] = performance.now() + 450;
+      }
+      const cur = viewportZoomRef.current[key] ?? DEFAULT_VIEWPORT_ZOOM;
+      setZoomStateForKey(
+        key,
+        clampZoomPan(cur.zoom, session.startPanX + dx, session.startPanY + dy, rect.width, rect.height),
+      );
+    }
+  };
+
+  const handleViewportPointerUp = (key: string, pointerId: number) => {
+    const ptrMap = activePointersRef.current.get(key);
+    if (!ptrMap || !ptrMap.has(pointerId)) return;
+    ptrMap.delete(pointerId);
+
+    if (ptrMap.size === 0) {
+      activePointersRef.current.delete(key);
+      if (gestureSessionRef.current?.key === key) {
+        gestureSessionRef.current = null;
+      }
+      return;
+    }
+
+    if (
+      ptrMap.size === 1 &&
+      gestureSessionRef.current?.key === key &&
+      gestureSessionRef.current.mode === 'pinch'
+    ) {
+      const [rem] = Array.from(ptrMap.values());
+      const cur = viewportZoomRef.current[key] ?? DEFAULT_VIEWPORT_ZOOM;
+      if (cur.zoom > 1.02) {
+        gestureSessionRef.current = {
+          ...gestureSessionRef.current,
+          mode: 'pan',
+          panStartX: rem.x,
+          panStartY: rem.y,
+          startPanX: cur.panX,
+          startPanY: cur.panY,
+          movedDist: 10,
+        };
+      } else {
+        gestureSessionRef.current = null;
+      }
+    }
+  };
+
+  // Window pointer fallback + non-passive wheel/touchmove listeners for zoomable viewports
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const onWindowPointerMove = (e: PointerEvent) => {
+      const session = gestureSessionRef.current;
+      if (!session) return;
+      const entry = zoomableViewportElsRef.current[session.key];
+      const vpEl = entry?.el ?? null;
+      if (vpEl && e.target instanceof Node && vpEl.contains(e.target)) return;
+      handleViewportPointerMove(session.key, vpEl, e.clientX, e.clientY, e.pointerId);
+    };
+
+    const onWindowPointerUp = (e: PointerEvent) => {
+      for (const [key, ptrMap] of activePointersRef.current.entries()) {
+        if (!ptrMap.has(e.pointerId)) continue;
+        const entry = zoomableViewportElsRef.current[key];
+        const vpEl = entry?.el ?? null;
+        if (vpEl && e.target instanceof Node && vpEl.contains(e.target)) continue;
+        handleViewportPointerUp(key, e.pointerId);
+      }
+    };
+
+    window.addEventListener('pointermove', onWindowPointerMove);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerUp);
+
+    const cleanups: Array<() => void> = [];
+    for (const [key, meta] of Object.entries(zoomableViewportElsRef.current)) {
+      const el = meta?.el;
+      if (!el) continue;
+
+      const onWheel = (e: globalThis.WheelEvent) => {
+        const cur = viewportZoomRef.current[key] ?? DEFAULT_VIEWPORT_ZOOM;
+        const shouldZoom =
+          e.ctrlKey ||
+          meta.isEditing ||
+          (meta.isFullFolio && (e.deltaY < 0 || cur.zoom > 1.02));
+        if (!shouldZoom) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const factor = Math.exp(-e.deltaY * 0.006);
+        const nextZoom = Math.max(1, Math.min(5, cur.zoom * factor));
+        applyZoomAroundClientPoint(key, el, nextZoom, e.clientX, e.clientY);
+      };
+
+      const onTouchMove = (e: TouchEvent) => {
+        const cur = viewportZoomRef.current[key] ?? DEFAULT_VIEWPORT_ZOOM;
+        const ptrCount = activePointersRef.current.get(key)?.size ?? 0;
+        if (e.touches.length >= 2 || ptrCount >= 2 || cur.zoom > 1.02 || meta.isEditing) {
+          if (e.cancelable) e.preventDefault();
+        }
+      };
+
+      el.addEventListener('wheel', onWheel, { passive: false });
+      el.addEventListener('touchmove', onTouchMove, { passive: false });
+      cleanups.push(() => {
+        el.removeEventListener('wheel', onWheel);
+        el.removeEventListener('touchmove', onTouchMove);
+      });
+    }
+
+    return () => {
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerUp);
+      for (const fn of cleanups) fn();
+    };
+  });
+
+  const renderZoomControls = (
+    key: string,
+    vpEl: HTMLElement | null,
+    opts: { isActive: boolean; isFullFolio: boolean; isEditing: boolean; inLightbox?: boolean },
+  ) => {
+    const zState = viewportZoomMap[key] ?? DEFAULT_VIEWPORT_ZOOM;
+    const isZoomed = zState.zoom > 1.02;
+    if (!isZoomed && !opts.isEditing && !opts.isFullFolio) {
+      return null;
+    }
+    const testId = opts.inLightbox
+      ? 'rps-zoom-controls'
+      : opts.isActive && !qumranLightbox
+        ? 'rps-zoom-controls'
+        : undefined;
+    return (
+      <div
+        className={`rps-zoom-hud${opts.inLightbox ? ' is-lightbox' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div
+          className="rps-zoom-controls"
+          data-testid={testId}
+          role="group"
+          aria-label="Manuscript zoom controls"
+        >
+          <button
+            type="button"
+            className="rps-zoom-btn"
+            aria-label="Zoom out"
+            disabled={zState.zoom <= 1.02}
+            onClick={(e) => {
+              e.stopPropagation();
+              void hapticSelection();
+              const next = zState.zoom / 1.35;
+              applyZoomAroundClientPoint(key, vpEl, next <= 1.08 ? 1 : next);
+            }}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className={`rps-zoom-readout${isZoomed ? ' is-resettable' : ''}`}
+            aria-label={
+              isZoomed ? `Reset zoom from ${zState.zoom.toFixed(1)}×` : 'Zoom level 1.0×'
+            }
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!isZoomed) return;
+              void hapticSelection();
+              resetZoomStateForKey(key);
+            }}
+          >
+            <span>{zState.zoom.toFixed(1)}×</span>
+            {isZoomed && <span className="rps-zoom-reset-label">Reset</span>}
+          </button>
+          <button
+            type="button"
+            className="rps-zoom-btn"
+            aria-label="Zoom in"
+            disabled={zState.zoom >= 4.98}
+            onClick={(e) => {
+              e.stopPropagation();
+              void hapticSelection();
+              applyZoomAroundClientPoint(key, vpEl, Math.max(1.5, zState.zoom * 1.35));
+            }}
+          >
+            +
+          </button>
+        </div>
+        <span className="rps-zoom-hint">Pinch to zoom · Drag to pan</span>
+      </div>
+    );
   };
 
   if (!isOpen) return null;
@@ -3101,6 +3724,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                   <p className="rps-word-hint">
                     Tap any word to zoom right onto it in the ancient manuscripts below.
                   </p>
+                  {(bookFallbackNotice || bookPartialNotice) && (
+                    <p className="rps-muted-note" role="status" data-testid="rps-translation-notice">
+                      {bookFallbackNotice || bookPartialNotice}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="rps-muted-note">
@@ -3173,6 +3801,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                     ref={carouselRef}
                     className={`rps-carousel-track no-scrollbar ${
                       carouselSlides.length === 1 ? 'is-single' : ''
+                    } ${
+                      (activeSlide ? (viewportZoomMap[activeSlide.key]?.zoom ?? 1) > 1.02 : false) ||
+                      Boolean(editingBoxState)
+                        ? 'is-zoom-locked'
+                        : ''
                     }`}
                     data-testid="rps-manuscript-carousel"
                     role="region"
@@ -3185,6 +3818,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                       const slideViewMode = slideViewModes[slide.key] ?? 'zoomed';
                       const toggleSlideViewMode = () => {
                         void hapticSelection();
+                        resetZoomStateForKey(slide.key);
                         setSlideViewModes((prev) => ({
                           ...prev,
                           [slide.key]: (prev[slide.key] ?? 'zoomed') === 'zoomed' ? 'full' : 'zoomed',
@@ -3217,7 +3851,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                               data-testid="rps-qumran-photo-preview"
                               onClick={() => {
                                 void hapticSelection();
-                                setQumranLightboxZoomed(false);
+                                resetZoomStateForKey('qumran-lightbox');
                                 setQumranLightbox({
                                   manuscript: slide.manuscript,
                                   caveLabel: slide.caveLabel || 'Qumran · Judean Desert',
@@ -3282,21 +3916,30 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                           useCuratedRegionsForKeyWords,
                           clickedCropWord,
                         );
-                        // Use persisted/validated boxes (not in-flight drag box) so viewport stays steady while dragging
+                        // Use persisted/validated/proposed boxes (not in-flight drag box) so viewport stays steady while dragging
+                        const voterUidForCrop = getScrollSeekVoterUid();
                         const cropWitness: PixelWitnessEntry = {
                           ...w,
                           words: w.words.map((wd) => {
                             const wKey = `${w.manuscriptId}:${book.id}:${chapter}:${verse}:${wd.idx}`;
                             const rec = validationByKey[wKey] ?? null;
                             const lv = localVotedByKey[wKey] ?? null;
-                            const resState = resolveWordBoxVisualState(rec, lv);
+                            const resState = resolveWordBoxVisualState(rec, lv, voterUidForCrop);
                             const userFixed =
                               resState.userVerdict === 'fix'
                                 ? (lv?.proposedBoxPct ?? lv?.boxPct ?? rec?.userProposedBoxPct ?? null)
                                 : null;
+                            const proposalBox =
+                              rec?.status === 'proposed' || rec?.displayState === 'proposed'
+                                ? (rec.displayBoxPct ?? rec.latestProposalBoxPct ?? null)
+                                : null;
                             const steadyPct =
-                              (resState.isConfirmed && rec?.validatedBoxPct ? rec.validatedBoxPct : null) ??
+                              (resState.isConfirmed
+                                ? (rec?.validatedBoxPct ?? rec?.displayBoxPct ?? rec?.latestProposalBoxPct)
+                                : null) ??
                               userFixed ??
+                              proposalBox ??
+                              rec?.displayBoxPct ??
                               wd.pct;
                             return steadyPct === wd.pct ? wd : { ...wd, pct: steadyPct };
                           }),
@@ -3368,31 +4011,44 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                           verifyWordKey && submittingVoteKey === verifyWordKey,
                         );
 
+                        const slideZoomState = viewportZoomMap[slide.key] ?? DEFAULT_VIEWPORT_ZOOM;
+                        const isSlideZoomed = slideZoomState.zoom > 1.02;
+
                         const startEditDrag = (
                           e: React.PointerEvent<HTMLElement>,
                           mode: 'move' | 'nw' | 'ne' | 'sw' | 'se',
                         ) => {
                           if (!editingBoxState) return;
+                          const slidePtrs = activePointersRef.current.get(slide.key);
+                          if (slidePtrs && slidePtrs.size >= 1) {
+                            // A finger is already down on the viewport -> let viewport handle 2-finger pinch!
+                            return;
+                          }
                           e.preventDefault();
-                          e.stopPropagation();
                           const vpEl = pixelViewportRefs.current[slide.key];
-                          const rect = vpEl?.getBoundingClientRect();
-                          if (!rect || !rect.width || !rect.height) return;
+                          const vpRect = vpEl?.getBoundingClientRect();
+                          const stageRect = pixelStageRefs.current[slide.key]?.getBoundingClientRect();
+                          if ((!stageRect || !stageRect.width) && (!vpRect || !vpRect.width)) return;
+                          const stageW =
+                            stageRect && stageRect.width > 0
+                              ? stageRect.width
+                              : ((vpRect?.width || 300) * 100 * slideZoomState.zoom) / slideCrop.cropW;
+                          const stageH =
+                            stageRect && stageRect.height > 0
+                              ? stageRect.height
+                              : ((vpRect?.height || 220) * 100 * slideZoomState.zoom) / slideCrop.cropH;
                           boxDragRef.current = {
+                            pointerId: e.pointerId,
+                            slideKey: slide.key,
                             mode,
                             startX: e.clientX,
                             startY: e.clientY,
                             startBox: { ...editingBoxState.boxPct },
-                            viewportW: rect.width,
-                            viewportH: rect.height,
-                            cropW: slideCrop.cropW,
-                            cropH: slideCrop.cropH,
+                            preDragSnapshot: { ...editingBoxState.boxPct },
+                            stageW,
+                            stageH,
+                            moved: false,
                           };
-                          try {
-                            e.currentTarget.setPointerCapture(e.pointerId);
-                          } catch {
-                            // ignore
-                          }
                         };
 
                         return (
@@ -3417,189 +4073,248 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                             <div
                               ref={(el) => {
                                 pixelViewportRefs.current[slide.key] = el;
+                                zoomableViewportElsRef.current[slide.key] = {
+                                  el,
+                                  isFullFolio: slideViewMode === 'full',
+                                  isEditing: isEditingThisSlide,
+                                };
                               }}
-                              className="rps-pixel-viewport"
+                              className={`rps-pixel-viewport${isSlideZoomed ? ' is-zoomed' : ''}${
+                                isEditingThisSlide ? ' is-editing-box' : ''
+                              }`}
                               data-testid={
                                 isActiveSlide ? 'rps-pixel-viewport' : `rps-pixel-viewport-${sIdx}`
                               }
                               data-view-mode={slideViewMode}
+                              data-zoom-level={slideZoomState.zoom.toFixed(2)}
                               data-manuscript-id={w.manuscriptId}
                               style={{ aspectRatio: String(slideCrop.viewportAspect) }}
+                              onPointerDown={(e) =>
+                                handleViewportPointerDown(
+                                  slide.key,
+                                  pixelViewportRefs.current[slide.key],
+                                  e,
+                                )
+                              }
+                              onPointerMove={(e) =>
+                                handleViewportPointerMove(
+                                  slide.key,
+                                  pixelViewportRefs.current[slide.key],
+                                  e.clientX,
+                                  e.clientY,
+                                  e.pointerId,
+                                )
+                              }
+                              onPointerUp={(e) => handleViewportPointerUp(slide.key, e.pointerId)}
+                              onPointerCancel={(e) => handleViewportPointerUp(slide.key, e.pointerId)}
                               onClick={() => {
+                                if (
+                                  (suppressNextClickUntilRef.current[slide.key] ?? 0) >
+                                  performance.now()
+                                ) {
+                                  return;
+                                }
                                 if (!isEditingThisSlide) toggleSlideViewMode();
                               }}
                             >
                               <div
-                                className="rps-pixel-stage"
+                                className="rps-zoom-layer"
                                 style={{
-                                  width: `${(100 / slideCrop.cropW) * 100}%`,
-                                  height: `${(100 / slideCrop.cropH) * 100}%`,
-                                  left: `${(-slideCrop.cropX / slideCrop.cropW) * 100}%`,
-                                  top: `${(-slideCrop.cropY / slideCrop.cropH) * 100}%`,
+                                  transform: `translate3d(${slideZoomState.panX}px, ${slideZoomState.panY}px, 0) scale(${slideZoomState.zoom})`,
                                 }}
                               >
-                                <img
-                                  src={resolveAssetUrl(w.imagePath)}
-                                  alt={`${slide.title} (${verseRef})`}
-                                  className="rps-pixel-img"
-                                  onLoad={(e) => handleImageLoad(w.imagePath, e)}
-                                />
+                                <div
+                                  ref={(el) => {
+                                    pixelStageRefs.current[slide.key] = el;
+                                  }}
+                                  className="rps-pixel-stage"
+                                  style={{
+                                    width: `${(100 / slideCrop.cropW) * 100}%`,
+                                    height: `${(100 / slideCrop.cropH) * 100}%`,
+                                    left: `${(-slideCrop.cropX / slideCrop.cropW) * 100}%`,
+                                    top: `${(-slideCrop.cropY / slideCrop.cropH) * 100}%`,
+                                  }}
+                                >
+                                  <img
+                                    src={resolveAssetUrl(w.imagePath)}
+                                    alt={`${slide.title} (${verseRef})`}
+                                    className="rps-pixel-img"
+                                    draggable={false}
+                                    onLoad={(e) => handleImageLoad(w.imagePath, e)}
+                                  />
 
-                                {(slideViewMode === 'full' || slideMatchedIndices.length === 0) &&
-                                  w.verseBoxPct &&
-                                  w.words.length > 0 && (
-                                    <div
-                                      className="rps-pixel-verse-frame"
-                                      style={{
-                                        left: `${w.verseBoxPct.x}%`,
-                                        top: `${w.verseBoxPct.y}%`,
-                                        width: `${w.verseBoxPct.w}%`,
-                                        height: `${w.verseBoxPct.h}%`,
-                                      }}
-                                      aria-hidden="true"
-                                    />
-                                  )}
-
-                                <div className="rps-pixel-overlay">
-                                  {w.words.length === 0 && w.verseBoxPct && verifyEffective && (
-                                    <div
-                                      className={`rps-pixel-word-box is-matched ${verifyEffective.stateClass} ${
-                                        verifyEffective.isHumanVerified ? 'is-human-verified' : ''
-                                      } ${isEditingThisSlide ? 'is-editing-hidden' : ''}`}
-                                      style={{
-                                        left: `${verifyEffective.box.x}%`,
-                                        top: `${verifyEffective.box.y}%`,
-                                        width: `${verifyEffective.box.w}%`,
-                                        height: `${verifyEffective.box.h}%`,
-                                      }}
-                                      data-matched="true"
-                                      data-validation-state={verifyEffective.visualState}
-                                      data-human-verified={verifyEffective.isHumanVerified ? 'true' : 'false'}
-                                    />
-                                  )}
-                                  {w.words.map((wd, wIdx) => {
-                                    const isMatched = slideMatchedIndices.includes(wIdx);
-                                    const isPrimaryFallback =
-                                      slideMatchedIndices.length === 0 && wIdx === 0;
-                                    const isActiveWordBox = isMatched || isPrimaryFallback;
-                                    const eff = getEffectiveWordBox(
-                                      w.manuscriptId,
-                                      wd.idx,
-                                      wd.pct,
-                                      slide.key,
-                                    );
-                                    const boxStyle: React.CSSProperties = {
-                                      left: `${eff.box.x}%`,
-                                      top: `${eff.box.y}%`,
-                                      width: `${eff.box.w}%`,
-                                      height: `${eff.box.h}%`,
-                                    };
-                                    const wordBoxScript = formatManuscriptWordScript(
-                                      wd.ancient || wd.orig,
-                                      w.manuscriptId,
-                                      w.language,
-                                    );
-                                    const isBeingEditedWord =
-                                      isEditingThisSlide &&
-                                      verifyTarget &&
-                                      wd.idx === verifyTarget.wordIdx;
-                                    return (
-                                      <button
-                                        key={`${wd.idx}-${wIdx}-${wd.line ?? 0}`}
-                                        type="button"
-                                        className={`rps-pixel-word-box ${
-                                          isActiveWordBox ? `is-matched ${eff.stateClass}` : ''
-                                        } ${eff.isHumanVerified ? 'is-human-verified' : ''} ${
-                                          isBeingEditedWord ? 'is-editing-hidden' : ''
-                                        }`}
-                                        style={boxStyle}
-                                        data-word-idx={wIdx}
-                                        data-matched={isActiveWordBox ? 'true' : 'false'}
-                                        data-validation-state={isActiveWordBox ? eff.visualState : undefined}
-                                        data-ancient={formatManuscriptWordScript(
-                                          wd.ancient,
-                                          w.manuscriptId,
-                                          w.language,
-                                        )}
-                                        data-human-verified={eff.isHumanVerified ? 'true' : 'false'}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          if (isEditingThisSlide) return;
-                                          if (!isActiveSlide) scrollToSlide(sIdx);
-                                          handleSelectCropWord(w, wIdx);
+                                  {(slideViewMode === 'full' || slideMatchedIndices.length === 0) &&
+                                    w.verseBoxPct &&
+                                    w.words.length > 0 && (
+                                      <div
+                                        className="rps-pixel-verse-frame"
+                                        style={{
+                                          left: `${w.verseBoxPct.x}%`,
+                                          top: `${w.verseBoxPct.y}%`,
+                                          width: `${w.verseBoxPct.w}%`,
+                                          height: `${w.verseBoxPct.h}%`,
                                         }}
-                                        aria-label={`${wordBoxScript} — ${wd.gloss}${
-                                          wd.strongs ? ` (${wd.strongs})` : ''
-                                        }`}
-                                        title={`${wordBoxScript} · "${wd.gloss}"`}
+                                        aria-hidden="true"
                                       />
-                                    );
-                                  })}
-                                </div>
+                                    )}
 
-                                {isEditingThisSlide && editingBoxState && (
-                                  <div
-                                    className="rps-verify-edit-overlay"
-                                    data-testid="rps-verify-edit-overlay"
-                                    onTouchStart={(e) => e.stopPropagation()}
-                                    onTouchMove={(e) => e.stopPropagation()}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (boxDragRef.current) return;
-                                      const vpEl = pixelViewportRefs.current[slide.key];
-                                      const rect = vpEl?.getBoundingClientRect();
-                                      if (!rect || !rect.width || !rect.height) return;
-                                      const rx = (e.clientX - rect.left) / rect.width;
-                                      const ry = (e.clientY - rect.top) / rect.height;
-                                      const fullX = slideCrop.cropX + rx * slideCrop.cropW;
-                                      const fullY = slideCrop.cropY + ry * slideCrop.cropH;
-                                      setEditingBoxState((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              boxPct: clampViewerBoxPct({
-                                                x: fullX - prev.boxPct.w / 2,
-                                                y: fullY - prev.boxPct.h / 2,
-                                                w: prev.boxPct.w,
-                                                h: prev.boxPct.h,
-                                              }),
-                                            }
-                                          : null,
+                                  <div className="rps-pixel-overlay">
+                                    {w.words.length === 0 && w.verseBoxPct && verifyEffective && (
+                                      <div
+                                        className={`rps-pixel-word-box is-matched ${verifyEffective.stateClass} ${
+                                          verifyEffective.isHumanVerified ? 'is-human-verified' : ''
+                                        } ${isEditingThisSlide ? 'is-editing-hidden' : ''}`}
+                                        style={{
+                                          left: `${verifyEffective.box.x}%`,
+                                          top: `${verifyEffective.box.y}%`,
+                                          width: `${verifyEffective.box.w}%`,
+                                          height: `${verifyEffective.box.h}%`,
+                                        }}
+                                        data-matched="true"
+                                        data-validation-state={verifyEffective.visualState}
+                                        data-human-verified={verifyEffective.isHumanVerified ? 'true' : 'false'}
+                                      />
+                                    )}
+                                    {w.words.map((wd, wIdx) => {
+                                      const isMatched = slideMatchedIndices.includes(wIdx);
+                                      const isPrimaryFallback =
+                                        slideMatchedIndices.length === 0 && wIdx === 0;
+                                      const isActiveWordBox = isMatched || isPrimaryFallback;
+                                      const eff = getEffectiveWordBox(
+                                        w.manuscriptId,
+                                        wd.idx,
+                                        wd.pct,
+                                        slide.key,
                                       );
-                                    }}
-                                  >
+                                      const boxStyle: React.CSSProperties = {
+                                        left: `${eff.box.x}%`,
+                                        top: `${eff.box.y}%`,
+                                        width: `${eff.box.w}%`,
+                                        height: `${eff.box.h}%`,
+                                      };
+                                      const wordBoxScript = formatManuscriptWordScript(
+                                        wd.ancient || wd.orig,
+                                        w.manuscriptId,
+                                        w.language,
+                                      );
+                                      const isBeingEditedWord =
+                                        isEditingThisSlide &&
+                                        verifyTarget &&
+                                        wd.idx === verifyTarget.wordIdx;
+                                      return (
+                                        <button
+                                          key={`${wd.idx}-${wIdx}-${wd.line ?? 0}`}
+                                          type="button"
+                                          className={`rps-pixel-word-box ${
+                                            isActiveWordBox ? `is-matched ${eff.stateClass}` : ''
+                                          } ${eff.isHumanVerified ? 'is-human-verified' : ''} ${
+                                            isBeingEditedWord ? 'is-editing-hidden' : ''
+                                          }`}
+                                          style={boxStyle}
+                                          data-word-idx={wIdx}
+                                          data-matched={isActiveWordBox ? 'true' : 'false'}
+                                          data-validation-state={isActiveWordBox ? eff.visualState : undefined}
+                                          data-ancient={formatManuscriptWordScript(
+                                            wd.ancient,
+                                            w.manuscriptId,
+                                            w.language,
+                                          )}
+                                          data-human-verified={eff.isHumanVerified ? 'true' : 'false'}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (
+                                              (suppressNextClickUntilRef.current[slide.key] ?? 0) >
+                                              performance.now()
+                                            ) {
+                                              return;
+                                            }
+                                            if (isEditingThisSlide) return;
+                                            if (!isActiveSlide) scrollToSlide(sIdx);
+                                            handleSelectCropWord(w, wIdx);
+                                          }}
+                                          aria-label={`${wordBoxScript} — ${wd.gloss}${
+                                            wd.strongs ? ` (${wd.strongs})` : ''
+                                          }`}
+                                          title={`${wordBoxScript} · "${wd.gloss}"`}
+                                        />
+                                      );
+                                    })}
+                                  </div>
+
+                                  {isEditingThisSlide && editingBoxState && (
                                     <div
-                                      className="rps-verify-edit-box"
-                                      data-testid="rps-verify-edit-box"
-                                      style={{
-                                        left: `${editingBoxState.boxPct.x}%`,
-                                        top: `${editingBoxState.boxPct.y}%`,
-                                        width: `${editingBoxState.boxPct.w}%`,
-                                        height: `${editingBoxState.boxPct.h}%`,
+                                      className="rps-verify-edit-overlay"
+                                      data-testid="rps-verify-edit-overlay"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (
+                                          boxDragRef.current ||
+                                          (suppressNextClickUntilRef.current[slide.key] ?? 0) >
+                                            performance.now()
+                                        ) {
+                                          return;
+                                        }
+                                        const stageEl = pixelStageRefs.current[slide.key];
+                                        const stageRect = stageEl?.getBoundingClientRect();
+                                        if (!stageRect || !stageRect.width || !stageRect.height) return;
+                                        const fullX =
+                                          ((e.clientX - stageRect.left) / stageRect.width) * 100;
+                                        const fullY =
+                                          ((e.clientY - stageRect.top) / stageRect.height) * 100;
+                                        setEditingBoxState((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                boxPct: clampViewerBoxPct({
+                                                  x: fullX - prev.boxPct.w / 2,
+                                                  y: fullY - prev.boxPct.h / 2,
+                                                  w: prev.boxPct.w,
+                                                  h: prev.boxPct.h,
+                                                }),
+                                              }
+                                            : null,
+                                        );
                                       }}
-                                      onClick={(e) => e.stopPropagation()}
-                                      onPointerDown={(e) => startEditDrag(e, 'move')}
                                     >
                                       <div
-                                        className="rps-verify-corner is-nw"
-                                        onPointerDown={(e) => startEditDrag(e, 'nw')}
-                                      />
-                                      <div
-                                        className="rps-verify-corner is-ne"
-                                        onPointerDown={(e) => startEditDrag(e, 'ne')}
-                                      />
-                                      <div
-                                        className="rps-verify-corner is-sw"
-                                        onPointerDown={(e) => startEditDrag(e, 'sw')}
-                                      />
-                                      <div
-                                        className="rps-verify-corner is-se"
-                                        onPointerDown={(e) => startEditDrag(e, 'se')}
-                                      />
+                                        className="rps-verify-edit-box"
+                                        data-testid="rps-verify-edit-box"
+                                        style={{
+                                          left: `${editingBoxState.boxPct.x}%`,
+                                          top: `${editingBoxState.boxPct.y}%`,
+                                          width: `${editingBoxState.boxPct.w}%`,
+                                          height: `${editingBoxState.boxPct.h}%`,
+                                        }}
+                                        onClick={(e) => e.stopPropagation()}
+                                        onPointerDown={(e) => startEditDrag(e, 'move')}
+                                      >
+                                        <div
+                                          className="rps-verify-corner is-nw"
+                                          onPointerDown={(e) => startEditDrag(e, 'nw')}
+                                        />
+                                        <div
+                                          className="rps-verify-corner is-ne"
+                                          onPointerDown={(e) => startEditDrag(e, 'ne')}
+                                        />
+                                        <div
+                                          className="rps-verify-corner is-sw"
+                                          onPointerDown={(e) => startEditDrag(e, 'sw')}
+                                        />
+                                        <div
+                                          className="rps-verify-corner is-se"
+                                          onPointerDown={(e) => startEditDrag(e, 'se')}
+                                        />
+                                      </div>
                                     </div>
-                                  </div>
-                                )}
+                                  )}
+                                </div>
                               </div>
+
+                              {renderZoomControls(slide.key, pixelViewportRefs.current[slide.key], {
+                                isActive: isActiveSlide,
+                                isFullFolio: slideViewMode === 'full',
+                                isEditing: isEditingThisSlide,
+                              })}
 
                               <button
                                 type="button"
@@ -3611,6 +4326,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                       : 'toggle-zoomed-scroll'
                                     : undefined
                                 }
+                                onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   toggleSlideViewMode();
@@ -3701,98 +4417,154 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                       </span>
 
                                       <div className="rps-val-actions">
-                                        <button
-                                          type="button"
-                                          className={`rps-val-thumb is-up ${
-                                            verifyEffective.userVerdict === 'yes' ? 'is-active' : ''
-                                          }`}
-                                          data-testid={
-                                            isActiveSlide
-                                              ? 'rps-thumbs-up-btn'
-                                              : `rps-thumbs-up-btn-${sIdx}`
-                                          }
-                                          aria-label="Confirm box is accurate (+15 XP)"
-                                          aria-pressed={verifyEffective.userVerdict === 'yes'}
-                                          disabled={isSubmittingVote}
-                                          onClick={() => {
-                                            void hapticSelection();
-                                            void submitViewerValidationVote({
-                                              witness: w,
-                                              wordIdx: verifyTarget.wordIdx,
-                                              origWord: verifyTarget.origWord,
-                                              ancientWord: verifyTarget.ancientWord,
-                                              translit: verifyTarget.translit,
-                                              gloss: verifyTarget.gloss,
-                                              englishPhrase: verifyTarget.englishPhrase,
-                                              baseBoxPct: verifyTarget.basePct,
-                                              verdict: 'yes',
-                                            });
-                                          }}
-                                        >
-                                          <span aria-hidden="true">👍</span>
-                                        </button>
+                                        {verifyEffective.visualState === 'proposed' ? (
+                                          <>
+                                            <button
+                                              type="button"
+                                              className="rps-val-pill is-confirm-witness"
+                                              data-testid={
+                                                isActiveSlide
+                                                  ? 'rps-thumbs-up-btn'
+                                                  : `rps-thumbs-up-btn-${sIdx}`
+                                              }
+                                              aria-label="Confirm proposal as 2nd witness"
+                                              disabled={isSubmittingVote}
+                                              onClick={() => {
+                                                void hapticSelection();
+                                                void submitViewerValidationVote({
+                                                  witness: w,
+                                                  wordIdx: verifyTarget.wordIdx,
+                                                  origWord: verifyTarget.origWord,
+                                                  ancientWord: verifyTarget.ancientWord,
+                                                  translit: verifyTarget.translit,
+                                                  gloss: verifyTarget.gloss,
+                                                  englishPhrase: verifyTarget.englishPhrase,
+                                                  baseBoxPct: verifyTarget.basePct,
+                                                  verdict: 'yes',
+                                                });
+                                              }}
+                                            >
+                                              <span>✓ Confirm</span>
+                                            </button>
 
-                                        <button
-                                          type="button"
-                                          className={`rps-val-thumb is-down ${
-                                            verifyEffective.userVerdict === 'down'
-                                              ? 'is-active'
-                                              : ''
-                                          }`}
-                                          data-testid={
-                                            isActiveSlide
-                                              ? 'rps-thumbs-down-btn'
-                                              : `rps-thumbs-down-btn-${sIdx}`
-                                          }
-                                          aria-label="Flag box as inaccurate"
-                                          aria-pressed={verifyEffective.userVerdict === 'down'}
-                                          disabled={isSubmittingVote}
-                                          onClick={() => {
-                                            void hapticSelection();
-                                            void submitViewerValidationVote({
-                                              witness: w,
-                                              wordIdx: verifyTarget.wordIdx,
-                                              origWord: verifyTarget.origWord,
-                                              ancientWord: verifyTarget.ancientWord,
-                                              translit: verifyTarget.translit,
-                                              gloss: verifyTarget.gloss,
-                                              englishPhrase: verifyTarget.englishPhrase,
-                                              baseBoxPct: verifyTarget.basePct,
-                                              verdict: 'down',
-                                            });
-                                          }}
-                                        >
-                                          <span aria-hidden="true">👎</span>
-                                        </button>
+                                            <button
+                                              type="button"
+                                              className="rps-val-pill is-suggest-fix"
+                                              data-testid={
+                                                isActiveSlide
+                                                  ? 'rps-suggest-fix-btn'
+                                                  : `rps-suggest-fix-btn-${sIdx}`
+                                              }
+                                              disabled={isSubmittingVote}
+                                              onClick={() => {
+                                                void hapticSelection();
+                                                setEditingBoxState({
+                                                  slideKey: slide.key,
+                                                  wordKey: verifyWordKey,
+                                                  boxPct: clampViewerBoxPct(verifyEffective.box),
+                                                  saving: false,
+                                                });
+                                              }}
+                                            >
+                                              <span>✎ Adjust</span>
+                                            </button>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <button
+                                              type="button"
+                                              className={`rps-val-thumb is-up ${
+                                                verifyEffective.userVerdict === 'yes' ? 'is-active' : ''
+                                              }`}
+                                              data-testid={
+                                                isActiveSlide
+                                                  ? 'rps-thumbs-up-btn'
+                                                  : `rps-thumbs-up-btn-${sIdx}`
+                                              }
+                                              aria-label="Confirm box is accurate (+15 XP)"
+                                              aria-pressed={verifyEffective.userVerdict === 'yes'}
+                                              disabled={isSubmittingVote}
+                                              onClick={() => {
+                                                void hapticSelection();
+                                                void submitViewerValidationVote({
+                                                  witness: w,
+                                                  wordIdx: verifyTarget.wordIdx,
+                                                  origWord: verifyTarget.origWord,
+                                                  ancientWord: verifyTarget.ancientWord,
+                                                  translit: verifyTarget.translit,
+                                                  gloss: verifyTarget.gloss,
+                                                  englishPhrase: verifyTarget.englishPhrase,
+                                                  baseBoxPct: verifyTarget.basePct,
+                                                  verdict: 'yes',
+                                                });
+                                              }}
+                                            >
+                                              <span aria-hidden="true">👍</span>
+                                            </button>
 
-                                        <button
-                                          type="button"
-                                          className={`rps-val-pill is-suggest-fix ${
-                                            verifyEffective.userVerdict === 'fix' ? 'is-active' : ''
-                                          } ${
-                                            verifyEffective.userVerdict === 'down' ||
-                                            verifyEffective.visualState === 'flagged'
-                                              ? 'is-highlighted'
-                                              : ''
-                                          }`}
-                                          data-testid={
-                                            isActiveSlide
-                                              ? 'rps-suggest-fix-btn'
-                                              : `rps-suggest-fix-btn-${sIdx}`
-                                          }
-                                          disabled={isSubmittingVote}
-                                          onClick={() => {
-                                            void hapticSelection();
-                                            setEditingBoxState({
-                                              slideKey: slide.key,
-                                              wordKey: verifyWordKey,
-                                              boxPct: clampViewerBoxPct(verifyEffective.box),
-                                              saving: false,
-                                            });
-                                          }}
-                                        >
-                                          <span>✎ Suggest Fix</span>
-                                        </button>
+                                            <button
+                                              type="button"
+                                              className={`rps-val-thumb is-down ${
+                                                verifyEffective.userVerdict === 'down'
+                                                  ? 'is-active'
+                                                  : ''
+                                              }`}
+                                              data-testid={
+                                                isActiveSlide
+                                                  ? 'rps-thumbs-down-btn'
+                                                  : `rps-thumbs-down-btn-${sIdx}`
+                                              }
+                                              aria-label="Flag box as inaccurate"
+                                              aria-pressed={verifyEffective.userVerdict === 'down'}
+                                              disabled={isSubmittingVote}
+                                              onClick={() => {
+                                                void hapticSelection();
+                                                void submitViewerValidationVote({
+                                                  witness: w,
+                                                  wordIdx: verifyTarget.wordIdx,
+                                                  origWord: verifyTarget.origWord,
+                                                  ancientWord: verifyTarget.ancientWord,
+                                                  translit: verifyTarget.translit,
+                                                  gloss: verifyTarget.gloss,
+                                                  englishPhrase: verifyTarget.englishPhrase,
+                                                  baseBoxPct: verifyTarget.basePct,
+                                                  verdict: 'down',
+                                                });
+                                              }}
+                                            >
+                                              <span aria-hidden="true">👎</span>
+                                            </button>
+
+                                            <button
+                                              type="button"
+                                              className={`rps-val-pill is-suggest-fix ${
+                                                verifyEffective.userVerdict === 'fix' ? 'is-active' : ''
+                                              } ${
+                                                verifyEffective.userVerdict === 'down' ||
+                                                verifyEffective.visualState === 'flagged'
+                                                  ? 'is-highlighted'
+                                                  : ''
+                                              }`}
+                                              data-testid={
+                                                isActiveSlide
+                                                  ? 'rps-suggest-fix-btn'
+                                                  : `rps-suggest-fix-btn-${sIdx}`
+                                              }
+                                              disabled={isSubmittingVote}
+                                              onClick={() => {
+                                                void hapticSelection();
+                                                setEditingBoxState({
+                                                  slideKey: slide.key,
+                                                  wordKey: verifyWordKey,
+                                                  boxPct: clampViewerBoxPct(verifyEffective.box),
+                                                  saving: false,
+                                                });
+                                              }}
+                                            >
+                                              <span>✎ Suggest Fix</span>
+                                            </button>
+                                          </>
+                                        )}
                                       </div>
                                     </div>
 
@@ -3825,7 +4597,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                       data-testid={
                                         isActiveSlide ? 'rps-validation-legend' : undefined
                                       }
-                                      aria-label="Box color key: Green Confirmed, Purple Yours, Yellow AI, Dotted Flagged"
+                                      aria-label="Box color key: Green Confirmed, Purple Yours, Cyan-Gold Proposed, Yellow AI, Dotted Flagged"
                                     >
                                       <span className="rps-val-legend-item">
                                         <span
@@ -3843,6 +4615,16 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                           aria-hidden="true"
                                         />
                                         <span>Yours</span>
+                                      </span>
+                                      <span className="rps-val-legend-sep" aria-hidden="true">
+                                        ·
+                                      </span>
+                                      <span className="rps-val-legend-item">
+                                        <span
+                                          className="rps-val-dot is-proposed"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Proposed</span>
                                       </span>
                                       <span className="rps-val-legend-sep" aria-hidden="true">
                                         ·
@@ -3954,7 +4736,9 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                               16 / 9,
                             )
                           : null;
-                        const isFull = slideViewMode === 'full';
+                        const isFull = slideViewMode === 'full' || !loupe || !region;
+                        const slideZoomState = viewportZoomMap[slide.key] ?? DEFAULT_VIEWPORT_ZOOM;
+                        const isSlideZoomed = slideZoomState.zoom > 1.02;
                         const cleanCredit = stripDatesFromText(h.imageCredit);
                         const curatedAncientScript = region
                           ? formatManuscriptWordScript(
@@ -3997,51 +4781,111 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                               )}
                             </div>
 
-                            {isFull || !loupe || !region ? (
-                              <div className="rps-folio-canvas" onClick={toggleSlideViewMode}>
-                                <img
-                                  src={hImgUrl}
-                                  alt={h.folioLabel}
-                                  className="rps-folio-canvas-img"
-                                  onLoad={(e) => handleImageLoad(h.imagePath, e)}
-                                />
-                                <div className="rps-folio-overlay">
-                                  {h.regions.map((reg, rIdx) => {
-                                    const isRegActive = region ? reg.id === region.id : false;
-                                    const regLabelScript = formatManuscriptWordScript(
-                                      reg.ancientLetters,
-                                      h.manuscriptId,
-                                      curatedMsLanguage,
-                                    );
-                                    return (
-                                      <button
-                                        key={reg.id}
-                                        type="button"
-                                        className={`rps-region-box ${isRegActive ? 'is-active' : ''}`}
-                                        style={{
-                                          left: `${reg.box.x}%`,
-                                          top: `${reg.box.y}%`,
-                                          width: `${reg.box.width}%`,
-                                          height: `${reg.box.height}%`,
-                                        }}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          void hapticSelection();
-                                          setSelectedRegionId(reg.id);
-                                          setSelectedWordIdx(rIdx);
-                                          setSelectedEnglishWord(null);
-                                          setSelectedTokenIndex(null);
-                                        }}
-                                        aria-label={`${reg.label}: ${regLabelScript}`}
-                                      >
-                                        <span className="rps-region-tag">{rIdx + 1}</span>
-                                      </button>
-                                    );
-                                  })}
+                            {isFull ? (
+                              <div
+                                ref={(el) => {
+                                  pixelViewportRefs.current[slide.key] = el;
+                                  zoomableViewportElsRef.current[slide.key] = {
+                                    el,
+                                    isFullFolio: true,
+                                    isEditing: false,
+                                  };
+                                }}
+                                className={`rps-folio-canvas${isSlideZoomed ? ' is-zoomed' : ''}`}
+                                data-zoom-level={slideZoomState.zoom.toFixed(2)}
+                                onPointerDown={(e) =>
+                                  handleViewportPointerDown(
+                                    slide.key,
+                                    pixelViewportRefs.current[slide.key],
+                                    e,
+                                  )
+                                }
+                                onPointerMove={(e) =>
+                                  handleViewportPointerMove(
+                                    slide.key,
+                                    pixelViewportRefs.current[slide.key],
+                                    e.clientX,
+                                    e.clientY,
+                                    e.pointerId,
+                                  )
+                                }
+                                onPointerUp={(e) => handleViewportPointerUp(slide.key, e.pointerId)}
+                                onPointerCancel={(e) =>
+                                  handleViewportPointerUp(slide.key, e.pointerId)
+                                }
+                                onClick={() => {
+                                  if (
+                                    (suppressNextClickUntilRef.current[slide.key] ?? 0) >
+                                    performance.now()
+                                  ) {
+                                    return;
+                                  }
+                                  toggleSlideViewMode();
+                                }}
+                              >
+                                <div
+                                  className="rps-zoom-layer rps-zoom-layer--flow"
+                                  style={{
+                                    transform: `translate3d(${slideZoomState.panX}px, ${slideZoomState.panY}px, 0) scale(${slideZoomState.zoom})`,
+                                  }}
+                                >
+                                  <img
+                                    src={hImgUrl}
+                                    alt={h.folioLabel}
+                                    className="rps-folio-canvas-img"
+                                    draggable={false}
+                                    onLoad={(e) => handleImageLoad(h.imagePath, e)}
+                                  />
+                                  <div className="rps-folio-overlay">
+                                    {h.regions.map((reg, rIdx) => {
+                                      const isRegActive = region ? reg.id === region.id : false;
+                                      const regLabelScript = formatManuscriptWordScript(
+                                        reg.ancientLetters,
+                                        h.manuscriptId,
+                                        curatedMsLanguage,
+                                      );
+                                      return (
+                                        <button
+                                          key={reg.id}
+                                          type="button"
+                                          className={`rps-region-box ${isRegActive ? 'is-active' : ''}`}
+                                          style={{
+                                            left: `${reg.box.x}%`,
+                                            top: `${reg.box.y}%`,
+                                            width: `${reg.box.width}%`,
+                                            height: `${reg.box.height}%`,
+                                          }}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (
+                                              (suppressNextClickUntilRef.current[slide.key] ?? 0) >
+                                              performance.now()
+                                            ) {
+                                              return;
+                                            }
+                                            void hapticSelection();
+                                            setSelectedRegionId(reg.id);
+                                            setSelectedWordIdx(rIdx);
+                                            setSelectedEnglishWord(null);
+                                            setSelectedTokenIndex(null);
+                                          }}
+                                          aria-label={`${reg.label}: ${regLabelScript}`}
+                                        >
+                                          <span className="rps-region-tag">{rIdx + 1}</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
                                 </div>
+                                {renderZoomControls(slide.key, pixelViewportRefs.current[slide.key], {
+                                  isActive: isActiveSlide,
+                                  isFullFolio: true,
+                                  isEditing: false,
+                                })}
                                 <button
                                   type="button"
                                   className="rps-corner-toggle"
+                                  onPointerDown={(e) => e.stopPropagation()}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     toggleSlideViewMode();
@@ -4052,26 +4896,80 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                 </button>
                               </div>
                             ) : (
-                              <div className="rps-loupe-viewport" onClick={toggleSlideViewMode}>
-                                <img
-                                  src={hImgUrl}
-                                  alt={`Magnified detail: ${region.label}`}
-                                  className="rps-loupe-zoom-img"
-                                  style={{
-                                    width: `${loupe.scale * 100}%`,
-                                    transform: `translate(-${loupe.cx}%, -${loupe.cy}%)`,
-                                  }}
-                                />
+                              <div
+                                ref={(el) => {
+                                  pixelViewportRefs.current[slide.key] = el;
+                                  zoomableViewportElsRef.current[slide.key] = {
+                                    el,
+                                    isFullFolio: false,
+                                    isEditing: false,
+                                  };
+                                }}
+                                className={`rps-loupe-viewport${isSlideZoomed ? ' is-zoomed' : ''}`}
+                                data-zoom-level={slideZoomState.zoom.toFixed(2)}
+                                onPointerDown={(e) =>
+                                  handleViewportPointerDown(
+                                    slide.key,
+                                    pixelViewportRefs.current[slide.key],
+                                    e,
+                                  )
+                                }
+                                onPointerMove={(e) =>
+                                  handleViewportPointerMove(
+                                    slide.key,
+                                    pixelViewportRefs.current[slide.key],
+                                    e.clientX,
+                                    e.clientY,
+                                    e.pointerId,
+                                  )
+                                }
+                                onPointerUp={(e) => handleViewportPointerUp(slide.key, e.pointerId)}
+                                onPointerCancel={(e) =>
+                                  handleViewportPointerUp(slide.key, e.pointerId)
+                                }
+                                onClick={() => {
+                                  if (
+                                    (suppressNextClickUntilRef.current[slide.key] ?? 0) >
+                                    performance.now()
+                                  ) {
+                                    return;
+                                  }
+                                  toggleSlideViewMode();
+                                }}
+                              >
                                 <div
-                                  className="rps-loupe-reticle"
+                                  className="rps-zoom-layer"
                                   style={{
-                                    width: `${loupe.reticleWidthPct}%`,
-                                    height: `${loupe.reticleHeightPct}%`,
+                                    transform: `translate3d(${slideZoomState.panX}px, ${slideZoomState.panY}px, 0) scale(${slideZoomState.zoom})`,
                                   }}
-                                />
+                                >
+                                  <img
+                                    src={hImgUrl}
+                                    alt={`Magnified detail: ${region.label}`}
+                                    className="rps-loupe-zoom-img"
+                                    draggable={false}
+                                    style={{
+                                      width: `${loupe.scale * 100}%`,
+                                      transform: `translate(-${loupe.cx}%, -${loupe.cy}%)`,
+                                    }}
+                                  />
+                                  <div
+                                    className="rps-loupe-reticle"
+                                    style={{
+                                      width: `${loupe.reticleWidthPct}%`,
+                                      height: `${loupe.reticleHeightPct}%`,
+                                    }}
+                                  />
+                                </div>
+                                {renderZoomControls(slide.key, pixelViewportRefs.current[slide.key], {
+                                  isActive: isActiveSlide,
+                                  isFullFolio: false,
+                                  isEditing: false,
+                                })}
                                 <button
                                   type="button"
                                   className="rps-corner-toggle"
+                                  onPointerDown={(e) => e.stopPropagation()}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     toggleSlideViewMode();
@@ -4146,6 +5044,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                         16 / 9,
                       );
                       const isFull = slideViewMode === 'full';
+                      const estZoomState = viewportZoomMap[slide.key] ?? DEFAULT_VIEWPORT_ZOOM;
+                      const isEstZoomed = estZoomState.zoom > 1.02;
 
                       return (
                         <article
@@ -4167,27 +5067,81 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                           </div>
 
                           {isFull ? (
-                            <div className="rps-folio-canvas" onClick={toggleSlideViewMode}>
-                              <img
-                                src={estImgUrl}
-                                alt={slide.altText}
-                                className="rps-folio-canvas-img"
-                                onLoad={(e) => handleImageLoad(slide.imagePath, e)}
-                              />
-                              <div className="rps-folio-overlay">
-                                <div
-                                  className="rps-region-box is-active"
-                                  style={{
-                                    left: `${slide.estimatedBox.x}%`,
-                                    top: `${slide.estimatedBox.y}%`,
-                                    width: `${slide.estimatedBox.width}%`,
-                                    height: `${slide.estimatedBox.height}%`,
-                                  }}
+                            <div
+                              ref={(el) => {
+                                pixelViewportRefs.current[slide.key] = el;
+                                zoomableViewportElsRef.current[slide.key] = {
+                                  el,
+                                  isFullFolio: true,
+                                  isEditing: false,
+                                };
+                              }}
+                              className={`rps-folio-canvas${isEstZoomed ? ' is-zoomed' : ''}`}
+                              data-zoom-level={estZoomState.zoom.toFixed(2)}
+                              onPointerDown={(e) =>
+                                handleViewportPointerDown(
+                                  slide.key,
+                                  pixelViewportRefs.current[slide.key],
+                                  e,
+                                )
+                              }
+                              onPointerMove={(e) =>
+                                handleViewportPointerMove(
+                                  slide.key,
+                                  pixelViewportRefs.current[slide.key],
+                                  e.clientX,
+                                  e.clientY,
+                                  e.pointerId,
+                                )
+                              }
+                              onPointerUp={(e) => handleViewportPointerUp(slide.key, e.pointerId)}
+                              onPointerCancel={(e) =>
+                                handleViewportPointerUp(slide.key, e.pointerId)
+                              }
+                              onClick={() => {
+                                if (
+                                  (suppressNextClickUntilRef.current[slide.key] ?? 0) >
+                                  performance.now()
+                                ) {
+                                  return;
+                                }
+                                toggleSlideViewMode();
+                              }}
+                            >
+                              <div
+                                className="rps-zoom-layer rps-zoom-layer--flow"
+                                style={{
+                                  transform: `translate3d(${estZoomState.panX}px, ${estZoomState.panY}px, 0) scale(${estZoomState.zoom})`,
+                                }}
+                              >
+                                <img
+                                  src={estImgUrl}
+                                  alt={slide.altText}
+                                  className="rps-folio-canvas-img"
+                                  draggable={false}
+                                  onLoad={(e) => handleImageLoad(slide.imagePath, e)}
                                 />
+                                <div className="rps-folio-overlay">
+                                  <div
+                                    className="rps-region-box is-active"
+                                    style={{
+                                      left: `${slide.estimatedBox.x}%`,
+                                      top: `${slide.estimatedBox.y}%`,
+                                      width: `${slide.estimatedBox.width}%`,
+                                      height: `${slide.estimatedBox.height}%`,
+                                    }}
+                                  />
+                                </div>
                               </div>
+                              {renderZoomControls(slide.key, pixelViewportRefs.current[slide.key], {
+                                isActive: isActiveSlide,
+                                isFullFolio: true,
+                                isEditing: false,
+                              })}
                               <button
                                 type="button"
                                 className="rps-corner-toggle"
+                                onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   toggleSlideViewMode();
@@ -4198,27 +5152,81 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                               </button>
                             </div>
                           ) : (
-                            <div className="rps-loupe-viewport" onClick={toggleSlideViewMode}>
-                              <img
-                                src={estImgUrl}
-                                alt={slide.zoomAltText}
-                                className="rps-loupe-zoom-img"
-                                onLoad={(e) => handleImageLoad(slide.imagePath, e)}
-                                style={{
-                                  width: `${estLoupe.scale * 100}%`,
-                                  transform: `translate(-${estLoupe.cx}%, -${estLoupe.cy}%)`,
-                                }}
-                              />
+                            <div
+                              ref={(el) => {
+                                pixelViewportRefs.current[slide.key] = el;
+                                zoomableViewportElsRef.current[slide.key] = {
+                                  el,
+                                  isFullFolio: false,
+                                  isEditing: false,
+                                };
+                              }}
+                              className={`rps-loupe-viewport${isEstZoomed ? ' is-zoomed' : ''}`}
+                              data-zoom-level={estZoomState.zoom.toFixed(2)}
+                              onPointerDown={(e) =>
+                                handleViewportPointerDown(
+                                  slide.key,
+                                  pixelViewportRefs.current[slide.key],
+                                  e,
+                                )
+                              }
+                              onPointerMove={(e) =>
+                                handleViewportPointerMove(
+                                  slide.key,
+                                  pixelViewportRefs.current[slide.key],
+                                  e.clientX,
+                                  e.clientY,
+                                  e.pointerId,
+                                )
+                              }
+                              onPointerUp={(e) => handleViewportPointerUp(slide.key, e.pointerId)}
+                              onPointerCancel={(e) =>
+                                handleViewportPointerUp(slide.key, e.pointerId)
+                              }
+                              onClick={() => {
+                                if (
+                                  (suppressNextClickUntilRef.current[slide.key] ?? 0) >
+                                  performance.now()
+                                ) {
+                                  return;
+                                }
+                                toggleSlideViewMode();
+                              }}
+                            >
                               <div
-                                className="rps-loupe-reticle"
+                                className="rps-zoom-layer"
                                 style={{
-                                  width: `${estLoupe.reticleWidthPct}%`,
-                                  height: `${estLoupe.reticleHeightPct}%`,
+                                  transform: `translate3d(${estZoomState.panX}px, ${estZoomState.panY}px, 0) scale(${estZoomState.zoom})`,
                                 }}
-                              />
+                              >
+                                <img
+                                  src={estImgUrl}
+                                  alt={slide.zoomAltText}
+                                  className="rps-loupe-zoom-img"
+                                  draggable={false}
+                                  onLoad={(e) => handleImageLoad(slide.imagePath, e)}
+                                  style={{
+                                    width: `${estLoupe.scale * 100}%`,
+                                    transform: `translate(-${estLoupe.cx}%, -${estLoupe.cy}%)`,
+                                  }}
+                                />
+                                <div
+                                  className="rps-loupe-reticle"
+                                  style={{
+                                    width: `${estLoupe.reticleWidthPct}%`,
+                                    height: `${estLoupe.reticleHeightPct}%`,
+                                  }}
+                                />
+                              </div>
+                              {renderZoomControls(slide.key, pixelViewportRefs.current[slide.key], {
+                                isActive: isActiveSlide,
+                                isFullFolio: false,
+                                isEditing: false,
+                              })}
                               <button
                                 type="button"
                                 className="rps-corner-toggle"
+                                onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   toggleSlideViewMode();
@@ -4460,6 +5468,96 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                       </button>
                     )}
                   </div>
+                </div>
+              )}
+
+              {/* 1E. Warm Archival Word & Scribal Insights + Related-Word Concordance Chips */}
+              {wordInsights && (
+                <div
+                  className="rps-insights-card"
+                  data-testid="rps-word-insights"
+                  aria-label="Word and Scribal Insights"
+                >
+                  {wordInsights.scribalNotes.map((note) => (
+                    <div key={note.id} className="rps-insight-note">
+                      <div className="rps-insight-badge">{note.badge}</div>
+                      <h4 className="rps-insight-title">{note.title}</h4>
+                      <p className="rps-insight-body">{note.body}</p>
+                      {note.highlightForms && note.highlightForms.length > 0 && (
+                        <div className="rps-insight-forms" aria-label="Manuscript forms">
+                          {note.highlightForms.map((form) => (
+                            <span key={form} className="rps-insight-form-pill">
+                              {form}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                  {wordInsights.wordFamily && (() => {
+                    const family = wordInsights.wordFamily;
+                    const siblings = family.relatedWords.filter(
+                      (rw) => rw.strongs !== wordInsights.matchedStrongs,
+                    );
+                    const chips = siblings.length > 0 ? siblings : family.relatedWords;
+                    return (
+                      <div className="rps-insight-family">
+                        <div className="rps-insight-badge">{family.badge}</div>
+                        <h4 className="rps-insight-title">{family.title}</h4>
+                        <p className="rps-insight-body">{family.summary}</p>
+                        <div
+                          className="rps-related-chips"
+                          role="group"
+                          aria-label={`Related words in ${family.title}`}
+                        >
+                          {chips.map((rw) => {
+                            const engFallback =
+                              rw.englishLabel
+                                .replace(/\s*\([^)]*\)\s*/g, '')
+                                .split(/\s*\/\s*/)[0]
+                                .trim()
+                                .toLowerCase() || undefined;
+                            return (
+                              <button
+                                key={rw.strongs}
+                                type="button"
+                                className="rps-related-chip"
+                                data-testid="rps-related-word-chip"
+                                data-strongs={rw.strongs}
+                                title={rw.nuance}
+                                onClick={() => {
+                                  void hapticLight();
+                                  onClickWord({
+                                    strongs: rw.strongs,
+                                    originalWord: rw.lemma,
+                                    transliteration: rw.translit,
+                                    gloss: rw.englishLabel,
+                                    englishWord: engFallback,
+                                    sourceVerseRef: verseRef,
+                                  });
+                                }}
+                              >
+                                <span
+                                  className={`rps-related-chip-lemma ${
+                                    rw.language === 'Hebrew' ? 'is-hebrew' : 'is-greek'
+                                  }`}
+                                >
+                                  {rw.lemma}
+                                </span>
+                                <span className="rps-related-chip-text">
+                                  · {rw.translit} ({rw.englishLabel})
+                                </span>
+                                <span className="rps-related-chip-search" aria-hidden="true">
+                                  ⌕
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </section>
@@ -4755,7 +5853,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                     );
                   })}
 
-                  {curatedProvenance?.esvText && (
+                  {curatedProvenance?.esvText && normalizedTranslationId !== 'esv' && (
                     <article className="rps-hist-row" data-testid="rps-hist-card-esv">
                       <div className="rps-hist-row-head">
                         <span className="rps-hist-year">2001</span>
@@ -4779,7 +5877,12 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                     <article className="rps-hist-row is-modern" data-testid="rps-hist-card-modern">
                       <div className="rps-hist-row-head">
                         <span className="rps-hist-year">
-                          {normalizedTranslationId === 'web' ? '2000' : '2023'}
+                          {translationMeta?.year ??
+                            (normalizedTranslationId === 'esv'
+                              ? '2016'
+                              : normalizedTranslationId === 'web'
+                                ? '2000'
+                                : '2023')}
                         </span>
                         <span className="rps-hist-name">
                           {translationMeta?.name || translationShortLabel} (Active)
@@ -4793,6 +5896,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                         )}
                         &rdquo;
                       </p>
+                      {normalizedTranslationId === 'esv' && bookCopyright && (
+                        <p className="rps-hist-era" data-testid="rps-esv-copyright">
+                          {bookCopyright}
+                        </p>
+                      )}
                     </article>
                   )}
                 </div>
@@ -4803,98 +5911,149 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       </div>
 
       {/* Tap-to-Zoom Fullscreen Qumran Scroll Photograph Lightbox */}
-      {qumranLightbox && qumranLightbox.manuscript.imagePath && (
-        <div
-          className="rps-qumran-lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Full photograph of ${qumranLightbox.manuscript.name}`}
-          data-testid="rps-qumran-lightbox"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              void hapticLight();
-              setQumranLightbox(null);
-              setQumranLightboxZoomed(false);
-            }
-          }}
-        >
-          <div className="rps-qumran-lightbox-panel">
-            <div className="rps-qumran-lightbox-head">
-              <div className="rps-qumran-lightbox-titles">
-                <span className="rps-earliest-kicker">
-                  <Sparkles size={11} />
-                  <span>
-                    Qumran · {qumranLightbox.caveLabel} · {qumranLightbox.manuscript.dateDisplay}
+      {qumranLightbox && qumranLightbox.manuscript.imagePath && (() => {
+        const lbKey = 'qumran-lightbox';
+        const lbZoom = viewportZoomMap[lbKey] ?? DEFAULT_VIEWPORT_ZOOM;
+        const isLbZoomed = lbZoom.zoom > 1.02;
+        return (
+          <div
+            className="rps-qumran-lightbox"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Full photograph of ${qumranLightbox.manuscript.name}`}
+            data-testid="rps-qumran-lightbox"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                void hapticLight();
+                setQumranLightbox(null);
+                resetZoomStateForKey(lbKey);
+              }
+            }}
+          >
+            <div className="rps-qumran-lightbox-panel">
+              <div className="rps-qumran-lightbox-head">
+                <div className="rps-qumran-lightbox-titles">
+                  <span className="rps-earliest-kicker">
+                    <Sparkles size={11} />
+                    <span>
+                      Qumran · {qumranLightbox.caveLabel} · {qumranLightbox.manuscript.dateDisplay}
+                    </span>
                   </span>
-                </span>
-                <h4 className="rps-qumran-lightbox-name">
-                  {qumranLightbox.manuscript.name}
-                  {qumranLightbox.manuscript.siglum &&
-                  !qumranLightbox.manuscript.name.includes(qumranLightbox.manuscript.siglum)
-                    ? ` (${qumranLightbox.manuscript.siglum})`
-                    : ''}
-                </h4>
-              </div>
-              <div className="rps-qumran-lightbox-controls">
-                <button
-                  type="button"
-                  className={`rps-qumran-lb-zoom-btn ${qumranLightboxZoomed ? 'is-active' : ''}`}
-                  data-testid="rps-qumran-lightbox-zoom-toggle"
-                  onClick={() => {
-                    void hapticSelection();
-                    setQumranLightboxZoomed((prev) => !prev);
-                  }}
-                >
-                  <ZoomIn size={13} />
-                  <span>{qumranLightboxZoomed ? 'Fit' : '2× Zoom'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="rps-close-btn"
-                  data-testid="rps-qumran-lightbox-close"
-                  onClick={() => {
-                    void hapticLight();
-                    setQumranLightbox(null);
-                    setQumranLightboxZoomed(false);
-                  }}
-                  aria-label="Close Qumran photograph viewer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-
-            <div
-              className={`rps-qumran-lightbox-stage ${qumranLightboxZoomed ? 'is-zoomed' : ''}`}
-              onClick={() => {
-                void hapticSelection();
-                setQumranLightboxZoomed((prev) => !prev);
-              }}
-            >
-              <img
-                src={resolveAssetUrl(qumranLightbox.manuscript.imagePath)}
-                alt={`${qumranLightbox.manuscript.name} (${qumranLightbox.manuscript.siglum}) full photograph`}
-                className="rps-qumran-lightbox-img"
-              />
-            </div>
-
-            <div className="rps-qumran-lightbox-foot">
-              <p className="rps-qumran-photo-caption">
-                <strong>{qumranLightbox.manuscript.siglum || qumranLightbox.manuscript.name}:</strong>{' '}
-                {qumranLightbox.coverageLabel
-                  ? `Attests ${book.name} ${qumranLightbox.coverageLabel}. `
-                  : ''}
-                {qumranLightbox.manuscript.repository}
-              </p>
-              {qumranLightbox.manuscript.imageCredit && (
-                <div className="rps-qumran-photo-credit">
-                  {qumranLightbox.manuscript.imageCredit}
+                  <h4 className="rps-qumran-lightbox-name">
+                    {qumranLightbox.manuscript.name}
+                    {qumranLightbox.manuscript.siglum &&
+                    !qumranLightbox.manuscript.name.includes(qumranLightbox.manuscript.siglum)
+                      ? ` (${qumranLightbox.manuscript.siglum})`
+                      : ''}
+                  </h4>
                 </div>
-              )}
+                <div className="rps-qumran-lightbox-controls">
+                  <button
+                    type="button"
+                    className={`rps-qumran-lb-zoom-btn ${isLbZoomed ? 'is-active' : ''}`}
+                    data-testid="rps-qumran-lightbox-zoom-toggle"
+                    onClick={() => {
+                      void hapticSelection();
+                      if (isLbZoomed) {
+                        resetZoomStateForKey(lbKey);
+                      } else {
+                        applyZoomAroundClientPoint(lbKey, qumranStageRef.current, 2.2);
+                      }
+                    }}
+                  >
+                    <ZoomIn size={13} />
+                    <span>{isLbZoomed ? 'Fit' : '2× Zoom'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="rps-close-btn"
+                    data-testid="rps-qumran-lightbox-close"
+                    onClick={() => {
+                      void hapticLight();
+                      setQumranLightbox(null);
+                      resetZoomStateForKey(lbKey);
+                    }}
+                    aria-label="Close Qumran photograph viewer"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+
+              <div
+                ref={(el) => {
+                  qumranStageRef.current = el;
+                  zoomableViewportElsRef.current[lbKey] = {
+                    el,
+                    isFullFolio: true,
+                    isEditing: false,
+                  };
+                }}
+                className={`rps-qumran-lightbox-stage ${isLbZoomed ? 'is-zoomed' : ''}`}
+                data-zoom-level={lbZoom.zoom.toFixed(2)}
+                onPointerDown={(e) => handleViewportPointerDown(lbKey, qumranStageRef.current, e)}
+                onPointerMove={(e) =>
+                  handleViewportPointerMove(
+                    lbKey,
+                    qumranStageRef.current,
+                    e.clientX,
+                    e.clientY,
+                    e.pointerId,
+                  )
+                }
+                onPointerUp={(e) => handleViewportPointerUp(lbKey, e.pointerId)}
+                onPointerCancel={(e) => handleViewportPointerUp(lbKey, e.pointerId)}
+                onClick={() => {
+                  if ((suppressNextClickUntilRef.current[lbKey] ?? 0) > performance.now()) {
+                    return;
+                  }
+                  void hapticSelection();
+                  if (isLbZoomed) {
+                    resetZoomStateForKey(lbKey);
+                  } else {
+                    applyZoomAroundClientPoint(lbKey, qumranStageRef.current, 2.2);
+                  }
+                }}
+              >
+                <div
+                  className="rps-qumran-lightbox-zoom-layer"
+                  style={{
+                    transform: `translate3d(${lbZoom.panX}px, ${lbZoom.panY}px, 0) scale(${lbZoom.zoom})`,
+                  }}
+                >
+                  <img
+                    src={resolveAssetUrl(qumranLightbox.manuscript.imagePath)}
+                    alt={`${qumranLightbox.manuscript.name} (${qumranLightbox.manuscript.siglum}) full photograph`}
+                    className="rps-qumran-lightbox-img"
+                    draggable={false}
+                  />
+                </div>
+                {renderZoomControls(lbKey, qumranStageRef.current, {
+                  isActive: true,
+                  isFullFolio: true,
+                  isEditing: false,
+                  inLightbox: true,
+                })}
+              </div>
+
+              <div className="rps-qumran-lightbox-foot">
+                <p className="rps-qumran-photo-caption">
+                  <strong>{qumranLightbox.manuscript.siglum || qumranLightbox.manuscript.name}:</strong>{' '}
+                  {qumranLightbox.coverageLabel
+                    ? `Attests ${book.name} ${qumranLightbox.coverageLabel}. `
+                    : ''}
+                  {qumranLightbox.manuscript.repository}
+                </p>
+                {qumranLightbox.manuscript.imageCredit && (
+                  <div className="rps-qumran-photo-credit">
+                    {qumranLightbox.manuscript.imageCredit}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>,
     getModalPortalRoot(),
   );

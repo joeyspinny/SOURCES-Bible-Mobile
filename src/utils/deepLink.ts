@@ -37,8 +37,89 @@ const VALID_VIEWS = new Set<MobileStageView>([
   'story',
 ]);
 
+const USFM_BOOK_ALIASES: Record<string, string> = {
+  gen: 'genesis',
+  exo: 'exodus',
+  ex: 'exodus',
+  lev: 'leviticus',
+  num: 'numbers',
+  deu: 'deuteronomy',
+  deut: 'deuteronomy',
+  jos: 'joshua',
+  josh: 'joshua',
+  jdg: 'judges',
+  rut: 'ruth',
+  '1sa': '1-samuel',
+  '2sa': '2-samuel',
+  '1ki': '1-kings',
+  '2ki': '2-kings',
+  '1ch': '1-chronicles',
+  '2ch': '2-chronicles',
+  ezr: 'ezra',
+  neh: 'nehemiah',
+  est: 'esther',
+  psa: 'psalms',
+  ps: 'psalms',
+  psalm: 'psalms',
+  pro: 'proverbs',
+  prov: 'proverbs',
+  ecc: 'ecclesiastes',
+  sng: 'song-of-solomon',
+  sos: 'song-of-solomon',
+  isa: 'isaiah',
+  jer: 'jeremiah',
+  lam: 'lamentations',
+  ezk: 'ezekiel',
+  eze: 'ezekiel',
+  dan: 'daniel',
+  hos: 'hosea',
+  jol: 'joel',
+  amo: 'amos',
+  oba: 'obadiah',
+  jon: 'jonah',
+  mic: 'micah',
+  nam: 'nahum',
+  nah: 'nahum',
+  hab: 'habakkuk',
+  zep: 'zephaniah',
+  hag: 'haggai',
+  zec: 'zechariah',
+  zech: 'zechariah',
+  mal: 'malachi',
+  mat: 'matthew',
+  matt: 'matthew',
+  mrk: 'mark',
+  luk: 'luke',
+  jhn: 'john',
+  act: 'acts',
+  rom: 'romans',
+  '1co': '1-corinthians',
+  '2co': '2-corinthians',
+  gal: 'galatians',
+  eph: 'ephesians',
+  php: 'philippians',
+  phil: 'philippians',
+  col: 'colossians',
+  '1th': '1-thessalonians',
+  '2th': '2-thessalonians',
+  '1ti': '1-timothy',
+  '2ti': '2-timothy',
+  tit: 'titus',
+  phm: 'philemon',
+  heb: 'hebrews',
+  jas: 'james',
+  '1pe': '1-peter',
+  '2pe': '2-peter',
+  '1jn': '1-john',
+  '2jn': '2-john',
+  '3jn': '3-john',
+  jud: 'jude',
+  rev: 'revelation',
+};
+
 function normalizeBookSlug(raw: string): string {
-  return decodeURIComponent(raw).trim().toLowerCase();
+  const clean = decodeURIComponent(raw).trim().toLowerCase();
+  return USFM_BOOK_ALIASES[clean] ?? clean;
 }
 
 function getBasePathname(): string {
@@ -51,7 +132,7 @@ function getBasePathname(): string {
  * into mobile app navigation state (P6: deterministic single target, zero flicker).
  *
  * Supported query params:
- *   ?book=<slug>&ch=<n>&v=<n>&view=<bible|exploded|overview|scroll|sources|story>&source=<id>&q=<query>&t=<bsb|web>
+ *   ?book=<slug>&ch=<n>&v=<n>&view=<bible|exploded|overview|scroll|sources|story>&source=<id>&q=<query>&t=<esv|bsb|web>
  * Also accepts Web-compatible aliases (`verse`, `chapter`, `tab`, `section`, `word`, `ms`).
  */
 export function parseDeepLink(
@@ -60,7 +141,8 @@ export function parseDeepLink(
 ): MobileDeepLinkState {
   const params = new URLSearchParams(search);
 
-  let rawBook = params.get('book')?.trim().toLowerCase() || undefined;
+  const rawBookParam = params.get('book');
+  let rawBook = rawBookParam ? normalizeBookSlug(rawBookParam) || undefined : undefined;
 
   const chRaw = params.get('ch') ?? params.get('chapter');
   const chNum = chRaw !== null ? Number(chRaw) : NaN;

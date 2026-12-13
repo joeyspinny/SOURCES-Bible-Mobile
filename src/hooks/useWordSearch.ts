@@ -293,7 +293,7 @@ async function fetchBookText(
   bookId: string,
   translationId: string,
 ): Promise<Record<string, Record<string, string>>> {
-  const safeTrans = translationId === 'web' ? 'web' : 'bsb';
+  const safeTrans = (translationId || '').toLowerCase() === 'web' ? 'web' : 'bsb';
   const cacheKey = `${safeTrans}:${bookId}`;
   const cached = bookTextCache.get(cacheKey);
   if (cached) return cached;

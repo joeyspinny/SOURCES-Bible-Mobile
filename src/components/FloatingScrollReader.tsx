@@ -570,6 +570,9 @@ export function FloatingScrollReader({
     loading: bookLoading,
     error: bookError,
     activeTranslation,
+    copyright: bookCopyright,
+    fallbackNotice: bookFallbackNotice,
+    partialNotice: bookPartialNotice,
   } = useBookText(book.id, translationId, chapter, book.name);
 
   const cancelScrollAnimTimers = useCallback(() => {
@@ -1839,7 +1842,12 @@ export function FloatingScrollReader({
     [activeVerse, applyMode, chapter, onChangeChapter, onSelectVerse, totalChapters],
   );
 
-  const normalizedTrans = activeTranslation === 'web' ? 'web' : 'bsb';
+  const selectedTrans =
+    (translationId || 'esv').toLowerCase() === 'web'
+      ? 'web'
+      : (translationId || 'esv').toLowerCase() === 'bsb'
+        ? 'bsb'
+        : 'esv';
   const chapterNumbers = useMemo(
     () => Array.from({ length: totalChapters }, (_, i) => i + 1),
     [totalChapters],
@@ -1967,16 +1975,35 @@ export function FloatingScrollReader({
                   <button
                     type="button"
                     className={`scroll-trans-btn ${
-                      normalizedTrans === 'bsb' ? 'scroll-trans-btn--active' : ''
+                      selectedTrans === 'esv' ? 'scroll-trans-btn--active' : ''
+                    }`}
+                    data-testid="trans-btn-esv"
+                    onClick={() => {
+                      if (selectedTrans !== 'esv') {
+                        void hapticSelection();
+                        onChangeTranslation('esv');
+                      }
+                    }}
+                    aria-pressed={selectedTrans === 'esv'}
+                  >
+                    ESV
+                  </button>
+                  <span className="scroll-trans-sep" aria-hidden="true">
+                    |
+                  </span>
+                  <button
+                    type="button"
+                    className={`scroll-trans-btn ${
+                      selectedTrans === 'bsb' ? 'scroll-trans-btn--active' : ''
                     }`}
                     data-testid="trans-btn-bsb"
                     onClick={() => {
-                      if (normalizedTrans !== 'bsb') {
+                      if (selectedTrans !== 'bsb') {
                         void hapticSelection();
                         onChangeTranslation('bsb');
                       }
                     }}
-                    aria-pressed={normalizedTrans === 'bsb'}
+                    aria-pressed={selectedTrans === 'bsb'}
                   >
                     BSB
                   </button>
@@ -1986,16 +2013,16 @@ export function FloatingScrollReader({
                   <button
                     type="button"
                     className={`scroll-trans-btn ${
-                      normalizedTrans === 'web' ? 'scroll-trans-btn--active' : ''
+                      selectedTrans === 'web' ? 'scroll-trans-btn--active' : ''
                     }`}
                     data-testid="trans-btn-web"
                     onClick={() => {
-                      if (normalizedTrans !== 'web') {
+                      if (selectedTrans !== 'web') {
                         void hapticSelection();
                         onChangeTranslation('web');
                       }
                     }}
-                    aria-pressed={normalizedTrans === 'web'}
+                    aria-pressed={selectedTrans === 'web'}
                   >
                     WEB
                   </button>
@@ -2249,6 +2276,16 @@ export function FloatingScrollReader({
                                     </span>
                                   </div>
 
+                                  {isCurrentSlot && (bookFallbackNotice || bookPartialNotice) && (
+                                    <div
+                                      className="scroll-translation-notice"
+                                      role="status"
+                                      data-testid="scroll-translation-notice"
+                                    >
+                                      {bookFallbackNotice || bookPartialNotice}
+                                    </div>
+                                  )}
+
                                   <div className="scroll-verses-list">
                                     {slotVerses.map((v, vIdx) => {
                                       const isActive =
@@ -2376,6 +2413,15 @@ export function FloatingScrollReader({
                                       );
                                     })}
                                   </div>
+
+                                  {isCurrentSlot && activeTranslation === 'esv' && bookCopyright && (
+                                    <p
+                                      className="scroll-esv-copyright"
+                                      data-testid="scroll-esv-copyright"
+                                    >
+                                      {bookCopyright}
+                                    </p>
+                                  )}
                                 </div>
                               </div>
                             </article>

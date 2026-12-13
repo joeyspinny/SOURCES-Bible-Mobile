@@ -1585,6 +1585,30 @@
   white-space: nowrap;
 }
 
+.scroll-translation-notice {
+  margin: 4px 0 10px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(112, 82, 46, 0.22);
+  background: rgba(112, 82, 46, 0.08);
+  color: var(--scroll-ink-soft);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.scroll-esv-copyright {
+  margin: 18px 0 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(112, 82, 46, 0.14);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--scroll-ink-muted);
+  text-align: center;
+}
+
 /* ---------- Glowing Verse Light Tendrils SVG Overlay ---------- */
 .verse-tendrils-svg {
   position: absolute;

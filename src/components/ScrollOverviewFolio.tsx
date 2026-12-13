@@ -224,7 +224,7 @@ export const ScrollOverviewFolio: React.FC<ScrollOverviewFolioProps> = ({
         pills.push(raw);
       }
     }
-    pills.push('Modern English (BSB / WEB)');
+    pills.push('Modern English (ESV / BSB / WEB)');
     return pills;
   }, [book.flowDiagram.nodes]);
 

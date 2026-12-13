@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   BookOpen,
+  ChevronDown,
   ChevronRight,
   ScrollText,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import type { BookAnalysis, Manuscript } from '../types/bible';
@@ -403,11 +403,13 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
   const [testamentFilter, setTestamentFilter] = useState<'all' | 'OT' | 'NT'>('all');
   const [bookSort, setBookSort] = useState<'freq' | 'canon'>('freq');
   const [expandedLexiconDef, setExpandedLexiconDef] = useState<boolean>(false);
+  const [showLexiconCard, setShowLexiconCard] = useState<boolean>(false);
 
   const [dragOffsetY, setDragOffsetY] = useState<number>(0);
   const dragStartYRef = useRef<number | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!sheetOpen) {
@@ -416,6 +418,7 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
       setIsCustomActive(false);
       setDragOffsetY(0);
       setExpandedLexiconDef(false);
+      setShowLexiconCard(false);
       return;
     }
 
@@ -432,6 +435,10 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
     setTestamentFilter('all');
     setDragOffsetY(0);
     setExpandedLexiconDef(false);
+    setShowLexiconCard(false);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
 
     if (!hasInitialWord) {
       const t = window.setTimeout(() => inputRef.current?.focus(), 60);
@@ -661,22 +668,35 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
     lexiconEntry?.strongs ||
     (effectiveQuery?.strongs ? normalizeStrongs(effectiveQuery.strongs) : '');
 
-  const displayHeadline =
-    activeMode === 'strongs' && displayOrig
-      ? displayOrig
-      : effectiveQuery?.englishWord || displayStrongs || 'Unified Bible & Source Search';
-
   const isHebrewOrAramaic =
     lexiconEntry?.language === 'Hebrew' ||
     lexiconEntry?.language === 'Aramaic' ||
     displayStrongs.startsWith('H');
-  const translationLabel = (translationId || 'bsb').toUpperCase();
+  const translationLabel = (translationId || '').toLowerCase() === 'web' ? 'WEB' : 'BSB';
   const wsFullDef = lexiconEntry?.fullDef?.trim() || '';
   const wsShouldTruncate = wsFullDef.length > 180;
   const wsVisibleFullDef =
     wsShouldTruncate && !expandedLexiconDef ? `${wsFullDef.slice(0, 175).trimEnd()}…` : wsFullDef;
 
   const isEmptyState = !customInput.trim() && !hasInitialWordQuery;
+  const hasStrongsMeta = Boolean(
+    activeMode === 'strongs' && (displayStrongs || displayOrig || displayGloss),
+  );
+  const showOriginPill = Boolean(!isCustomActive && query?.sourceVerseRef);
+  const showResetPill = Boolean(isCustomActive && hasInitialWordQuery);
+  const showModeToggle = Boolean(canUseStrongs && canUseEnglish);
+  const hasScrollContext = Boolean(
+    hasStrongsMeta || showModeToggle || showOriginPill || showResetPill,
+  );
+  const hasUnifiedHead = Boolean(
+    isEmptyState ||
+      directPassage ||
+      matchedBooks.length > 0 ||
+      matchedManuscripts.length > 0,
+  );
+  const hasDistribution = Boolean(
+    !directPassage && (totalCount > 0 || loading || bookCounts.length > 0),
+  );
 
   const sheetNode = (
     <div
@@ -711,153 +731,9 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
           <div className="sheet-drag-handle" />
         </div>
 
-        <header className="ws-header">
-          <div className="ws-header-top">
-            <div className="ws-eyebrow-group">
-              <span className="ws-eyebrow">
-                <Sparkles size={11} />
-                Unified Search &amp; Concordance
-              </span>
-              {!isCustomActive && query?.sourceVerseRef && (
-                <span className="ws-origin-pill mono-meta" data-testid="ws-origin-pill">
-                  {/^from\b/i.test(query.sourceVerseRef)
-                    ? query.sourceVerseRef
-                    : `from ${query.sourceVerseRef}`}
-                </span>
-              )}
-              {isCustomActive && hasInitialWordQuery && (
-                <button
-                  type="button"
-                  className="ws-reset-pill"
-                  onClick={handleResetToOriginalQuery}
-                >
-                  Reset to {query?.englishWord || query?.strongs}
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              className="ws-close-btn"
-              data-testid="unified-search-close"
-              onClick={() => {
-                void hapticLight();
-                onClose();
-              }}
-              aria-label="Close search"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <div className="ws-hero">
-            <div className="ws-hero-main">
-              <h2
-                className={`ws-hero-word ${
-                  activeMode === 'strongs' && isHebrewOrAramaic ? 'ws-rtl' : ''
-                }`}
-              >
-                {displayHeadline}
-              </h2>
-              {activeMode === 'english' && effectiveQuery?.englishWord && displayOrig && (
-                <span
-                  className={`ws-hero-secondary-orig ${isHebrewOrAramaic ? 'ws-rtl' : ''}`}
-                >
-                  {displayOrig}
-                </span>
-              )}
-            </div>
-
-            {(displayStrongs || displayTranslit || displayGloss) && (
-              <div className="ws-lemma-row">
-                {displayStrongs && (
-                  <span className="ws-strongs-badge mono-meta">{displayStrongs}</span>
-                )}
-                {displayTranslit && <span className="ws-translit">{displayTranslit}</span>}
-                {displayGloss && <span className="ws-gloss">“{displayGloss}”</span>}
-              </div>
-            )}
-          </div>
-
-          {(lexiconEntry || (lexiconLoading && activeStrongsForLexicon)) && (
-            <div className="ws-lexicon-card" data-testid="ws-lexicon-card">
-              {lexiconEntry ? (
-                <>
-                  <div className="ws-lexicon-top">
-                    <span className="ws-lexicon-meta">
-                      <BookOpen size={11} />
-                      <span>{lexiconEntry.language} Lexicon Definition</span>
-                    </span>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      {lexiconEntry.pronunciation && (
-                        <span className="ws-verse-translit">/{lexiconEntry.pronunciation}/</span>
-                      )}
-                      {lexiconEntry.partOfSpeech && (
-                        <span className="ws-lexicon-pos">{lexiconEntry.partOfSpeech}</span>
-                      )}
-                    </div>
-                  </div>
-                  <p className="ws-lexicon-short">{lexiconEntry.shortDef}</p>
-                  {wsVisibleFullDef && <p className="ws-lexicon-full">{wsVisibleFullDef}</p>}
-                  {(lexiconEntry.derivation || wsShouldTruncate) && (
-                    <div className="ws-lexicon-footer">
-                      {lexiconEntry.derivation ? (
-                        <span className="ws-lexicon-root">
-                          <strong>Root:</strong> {lexiconEntry.derivation}
-                        </span>
-                      ) : (
-                        <span />
-                      )}
-                      {wsShouldTruncate && (
-                        <button
-                          type="button"
-                          className="ws-lexicon-more-btn"
-                          onClick={() => setExpandedLexiconDef((prev) => !prev)}
-                        >
-                          {expandedLexiconDef ? 'Show less' : 'Full definition'}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <p className="ws-lexicon-short">
-                  Loading lexical definition for {activeStrongsForLexicon}…
-                </p>
-              )}
-            </div>
-          )}
-
-          {(canUseStrongs || canUseEnglish) && (
-            <div className="ws-mode-row">
-              <div className="ws-mode-toggle" role="tablist" aria-label="Search mode">
-                {canUseStrongs && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeMode === 'strongs'}
-                    className={`ws-mode-btn ${activeMode === 'strongs' ? 'is-active' : ''}`}
-                    onClick={() => handleSwitchMode('strongs')}
-                  >
-                    Original Word ({isHebrewOrAramaic ? 'Hebrew' : 'Greek'})
-                  </button>
-                )}
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeMode === 'english'}
-                  disabled={!canUseEnglish}
-                  className={`ws-mode-btn ${activeMode === 'english' ? 'is-active' : ''}`}
-                  onClick={() => handleSwitchMode('english')}
-                >
-                  English Word
-                </button>
-              </div>
-              <span className="ws-trans-badge mono-meta">{translationLabel}</span>
-            </div>
-          )}
-
+        <header className="ws-pinned-header">
           <div className="ws-search-box">
-            <Search size={15} className="ws-search-icon" />
+            <Search size={14} className="ws-search-icon" />
             <input
               ref={inputRef}
               type="search"
@@ -865,7 +741,7 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
               data-testid="unified-search-input"
               value={customInput}
               onChange={(e) => handleInputChange(e.target.value)}
-              placeholder="Search books, manuscripts (1QIsaᵃ), passages (Isa 53:11), or Strong's…"
+              placeholder="Search books, scrolls (1QIsaᵃ), passages, or Strong's…"
               aria-label="Search books, manuscripts, passages, or words"
               autoComplete="off"
               autoCorrect="off"
@@ -881,22 +757,159 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
                 }}
                 aria-label="Clear search input"
               >
-                <X size={13} />
+                <X size={12} />
               </button>
             )}
+            <span className="ws-trans-badge mono-meta">{translationLabel}</span>
           </div>
+          <button
+            type="button"
+            className="ws-close-btn"
+            data-testid="unified-search-close"
+            onClick={() => {
+              void hapticLight();
+              onClose();
+            }}
+            aria-label="Close search"
+          >
+            <X size={17} />
+          </button>
         </header>
 
-        {/* Unified Quick-Start, Passage Jump, Book Matches & Manuscript Matches */}
-        {(isEmptyState ||
-          directPassage ||
-          matchedBooks.length > 0 ||
-          matchedManuscripts.length > 0) && (
-          <div className="ws-unified-sections">
-            {isEmptyState && (
-              <div>
-                <div className="ws-unified-group-label">Quick Try</div>
-                <div className="ws-quick-start-row">
+        {/* Main Scroll Container: Context + Merged Entities + Filters + Verse Matches */}
+        <div ref={scrollRef} className="ws-results-scroll">
+          {hasScrollContext && (
+            <div className="ws-scroll-context">
+              <div className="ws-context-row no-scrollbar">
+                {hasStrongsMeta && (
+                  <div className="ws-lemma-chip">
+                    {displayStrongs && (
+                      <span className="ws-strongs-badge mono-meta">{displayStrongs}</span>
+                    )}
+                    {displayOrig && (
+                      <span className={`ws-lemma-orig ${isHebrewOrAramaic ? 'ws-rtl' : ''}`}>
+                        {displayOrig}
+                      </span>
+                    )}
+                    {displayTranslit && <span className="ws-translit">{displayTranslit}</span>}
+                    {displayGloss && <span className="ws-gloss">“{displayGloss}”</span>}
+                  </div>
+                )}
+
+                {(lexiconEntry || (lexiconLoading && activeStrongsForLexicon)) && (
+                  <button
+                    type="button"
+                    className={`ws-lexicon-toggle-btn ${showLexiconCard ? 'is-open' : ''}`}
+                    onClick={() => {
+                      void hapticSelection();
+                      setShowLexiconCard((prev) => !prev);
+                    }}
+                    aria-expanded={showLexiconCard}
+                  >
+                    <BookOpen size={11} />
+                    <span>Lexicon</span>
+                    <ChevronDown size={12} className="ws-lexicon-chevron" />
+                  </button>
+                )}
+
+                {showModeToggle && (
+                  <div className="ws-mode-toggle" role="tablist" aria-label="Search mode">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeMode === 'strongs'}
+                      className={`ws-mode-btn ${activeMode === 'strongs' ? 'is-active' : ''}`}
+                      onClick={() => handleSwitchMode('strongs')}
+                    >
+                      {isHebrewOrAramaic ? 'Heb' : 'Grk'}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeMode === 'english'}
+                      className={`ws-mode-btn ${activeMode === 'english' ? 'is-active' : ''}`}
+                      onClick={() => handleSwitchMode('english')}
+                    >
+                      Eng
+                    </button>
+                  </div>
+                )}
+
+                {showOriginPill && query?.sourceVerseRef && (
+                  <span className="ws-origin-pill mono-meta" data-testid="ws-origin-pill">
+                    {/^from\b/i.test(query.sourceVerseRef)
+                      ? query.sourceVerseRef
+                      : `from ${query.sourceVerseRef}`}
+                  </span>
+                )}
+
+                {showResetPill && (
+                  <button
+                    type="button"
+                    className="ws-reset-pill"
+                    onClick={handleResetToOriginalQuery}
+                  >
+                    Reset to {query?.englishWord || query?.strongs}
+                  </button>
+                )}
+              </div>
+
+              {showLexiconCard && (lexiconEntry || (lexiconLoading && activeStrongsForLexicon)) && (
+                <div className="ws-lexicon-card" data-testid="ws-lexicon-card">
+                  {lexiconEntry ? (
+                    <>
+                      <div className="ws-lexicon-top">
+                        <span className="ws-lexicon-meta">
+                          <BookOpen size={11} />
+                          <span>{lexiconEntry.language} Lexicon</span>
+                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          {lexiconEntry.pronunciation && (
+                            <span className="ws-verse-translit">/{lexiconEntry.pronunciation}/</span>
+                          )}
+                          {lexiconEntry.partOfSpeech && (
+                            <span className="ws-lexicon-pos">{lexiconEntry.partOfSpeech}</span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="ws-lexicon-short">{lexiconEntry.shortDef}</p>
+                      {wsVisibleFullDef && <p className="ws-lexicon-full">{wsVisibleFullDef}</p>}
+                      {(lexiconEntry.derivation || wsShouldTruncate) && (
+                        <div className="ws-lexicon-footer">
+                          {lexiconEntry.derivation ? (
+                            <span className="ws-lexicon-root">
+                              <strong>Root:</strong> {lexiconEntry.derivation}
+                            </span>
+                          ) : (
+                            <span />
+                          )}
+                          {wsShouldTruncate && (
+                            <button
+                              type="button"
+                              className="ws-lexicon-more-btn"
+                              onClick={() => setExpandedLexiconDef((prev) => !prev)}
+                            >
+                              {expandedLexiconDef ? 'Show less' : 'Full definition'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="ws-lexicon-short">
+                      Loading lexical definition for {activeStrongsForLexicon}…
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Unified Quick-Start, Passage Jump & Merged Books + Ancient Sources Row */}
+          {hasUnifiedHead && (
+            <div className="ws-unified-sections">
+              {isEmptyState && (
+                <div className="ws-quick-start-row no-scrollbar">
                   {QUICK_START_CHIPS.map((chip) => (
                     <button
                       key={chip.id}
@@ -919,32 +932,32 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
 
-            {directPassage && (
-              <button
-                type="button"
-                className="ws-passage-jump-btn"
-                data-testid="ws-passage-jump-btn"
-                onClick={() => {
-                  void hapticMedium();
-                  onJumpToVerse(
-                    directPassage.book.id,
-                    directPassage.chapter,
-                    directPassage.verse ?? 1,
-                  );
-                }}
-              >
-                <span>Open {directPassage.label}</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </button>
-            )}
+              {directPassage && (
+                <button
+                  type="button"
+                  className="ws-passage-jump-btn"
+                  data-testid="ws-passage-jump-btn"
+                  onClick={() => {
+                    void hapticMedium();
+                    onJumpToVerse(
+                      directPassage.book.id,
+                      directPassage.chapter,
+                      directPassage.verse ?? 1,
+                    );
+                  }}
+                >
+                  <span>Open {directPassage.label}</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </button>
+              )}
 
-            {matchedBooks.length > 0 && (
-              <div>
-                <div className="ws-unified-group-label">Books</div>
-                <div className="ws-entity-strip no-scrollbar">
+              {(matchedBooks.length > 0 || matchedManuscripts.length > 0) && (
+                <div
+                  className="ws-entity-strip no-scrollbar"
+                  aria-label="Matching books and ancient sources"
+                >
                   {matchedBooks.map((b) => (
                     <button
                       key={b.id}
@@ -965,14 +978,6 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
                       <span className="ws-entity-sub">{b.oldestSourceDateDisplay}</span>
                     </button>
                   ))}
-                </div>
-              </div>
-            )}
-
-            {matchedManuscripts.length > 0 && (
-              <div>
-                <div className="ws-unified-group-label">Ancient Sources &amp; Manuscripts</div>
-                <div className="ws-entity-strip no-scrollbar">
                   {matchedManuscripts.map((ms) => (
                     <button
                       key={ms.id}
@@ -995,97 +1000,97 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Word Concordance Summary & Book Distribution */}
-        {!directPassage && (totalCount > 0 || loading || bookCounts.length > 0) && (
-          <section className="ws-distribution">
-            <div className="ws-summary-bar">
-              <div className="ws-summary-text">
-                {loading ? (
-                  <span>Searching 31,102 verses…</span>
-                ) : totalCount > 0 ? (
-                  <>
-                    <strong>
-                      {isTruncated
-                        ? `First 400 of ${totalCount.toLocaleString()}`
-                        : totalCount.toLocaleString()}
-                    </strong>{' '}
-                    {totalCount === 1 ? 'verse' : 'verses'}
-                    {activeMode === 'strongs' && occurrenceCount > totalCount && (
-                      <span className="ws-occur-note">
-                        {' '}
-                        ({occurrenceCount.toLocaleString()} uses)
-                      </span>
-                    )}{' '}
-                    across{' '}
-                    <strong>
-                      {bookCounts.length} {bookCounts.length === 1 ? 'book' : 'books'}
-                    </strong>
-                  </>
-                ) : null}
-              </div>
-
-              {bookCounts.length > 1 && (
-                <button
-                  type="button"
-                  className="ws-sort-btn mono-meta"
-                  onClick={() => {
-                    void hapticSelection();
-                    setBookSort((prev) => (prev === 'freq' ? 'canon' : 'freq'));
-                  }}
-                  title="Toggle book order"
-                >
-                  {bookSort === 'freq' ? 'By Freq' : 'Canonical'}
-                </button>
               )}
             </div>
+          )}
 
-            {bookCounts.length > 0 && (
-              <>
-                <div className="ws-testament-row">
-                  <button
-                    type="button"
-                    className={`ws-filter-chip ${testamentFilter === 'all' ? 'is-active' : ''}`}
-                    onClick={() => {
-                      void hapticSelection();
-                      setTestamentFilter('all');
-                      setBookFilter(null);
-                    }}
-                  >
-                    All ({otCount + ntCount})
-                  </button>
-                  {otCount > 0 && (
-                    <button
-                      type="button"
-                      className={`ws-filter-chip ${testamentFilter === 'OT' ? 'is-active' : ''}`}
-                      onClick={() => {
-                        void hapticSelection();
-                        setTestamentFilter('OT');
-                        setBookFilter(null);
-                      }}
-                    >
-                      OT ({otCount})
-                    </button>
-                  )}
-                  {ntCount > 0 && (
-                    <button
-                      type="button"
-                      className={`ws-filter-chip ${testamentFilter === 'NT' ? 'is-active' : ''}`}
-                      onClick={() => {
-                        void hapticSelection();
-                        setTestamentFilter('NT');
-                        setBookFilter(null);
-                      }}
-                    >
-                      NT ({ntCount})
-                    </button>
-                  )}
+          {/* Word Concordance Summary & Book Distribution */}
+          {hasDistribution && (
+            <section className="ws-distribution">
+              <div className="ws-summary-bar no-scrollbar">
+                <div className="ws-summary-text">
+                  {loading ? (
+                    <span>Searching…</span>
+                  ) : totalCount > 0 ? (
+                    <>
+                      <strong>
+                        {isTruncated
+                          ? `400/${totalCount.toLocaleString()}`
+                          : totalCount.toLocaleString()}
+                      </strong>{' '}
+                      {totalCount === 1 ? 'verse' : 'verses'}
+                      {activeMode === 'strongs' && occurrenceCount > totalCount && (
+                        <span className="ws-occur-note">
+                          {' '}
+                          ({occurrenceCount.toLocaleString()})
+                        </span>
+                      )}{' '}
+                      · <strong>{bookCounts.length}</strong>{' '}
+                      {bookCounts.length === 1 ? 'bk' : 'bks'}
+                    </>
+                  ) : null}
                 </div>
 
+                {bookCounts.length > 0 && (
+                  <div className="ws-summary-controls">
+                    <div className="ws-testament-row" role="group" aria-label="Testament filter">
+                      <button
+                        type="button"
+                        className={`ws-filter-chip ${testamentFilter === 'all' ? 'is-active' : ''}`}
+                        onClick={() => {
+                          void hapticSelection();
+                          setTestamentFilter('all');
+                          setBookFilter(null);
+                        }}
+                      >
+                        All {otCount + ntCount}
+                      </button>
+                      {otCount > 0 && (
+                        <button
+                          type="button"
+                          className={`ws-filter-chip ${testamentFilter === 'OT' ? 'is-active' : ''}`}
+                          onClick={() => {
+                            void hapticSelection();
+                            setTestamentFilter('OT');
+                            setBookFilter(null);
+                          }}
+                        >
+                          OT {otCount}
+                        </button>
+                      )}
+                      {ntCount > 0 && (
+                        <button
+                          type="button"
+                          className={`ws-filter-chip ${testamentFilter === 'NT' ? 'is-active' : ''}`}
+                          onClick={() => {
+                            void hapticSelection();
+                            setTestamentFilter('NT');
+                            setBookFilter(null);
+                          }}
+                        >
+                          NT {ntCount}
+                        </button>
+                      )}
+                    </div>
+
+                    {bookCounts.length > 1 && (
+                      <button
+                        type="button"
+                        className="ws-sort-btn mono-meta"
+                        onClick={() => {
+                          void hapticSelection();
+                          setBookSort((prev) => (prev === 'freq' ? 'canon' : 'freq'));
+                        }}
+                        title="Toggle book order"
+                      >
+                        {bookSort === 'freq' ? 'By Freq' : 'Canon'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {bookCounts.length > 0 && (
                 <div className="ws-book-strip no-scrollbar" role="list" aria-label="Book distribution">
                   <button
                     type="button"
@@ -1122,13 +1127,10 @@ export const WordSearchSheet: React.FC<WordSearchSheetProps> = ({
                     );
                   })}
                 </div>
-              </>
-            )}
-          </section>
-        )}
+              )}
+            </section>
+          )}
 
-        {/* Scrollable Verse Matches */}
-        <div className="ws-results-scroll">
           {error && (
             <div className="ws-empty-card">
               <p className="ws-empty-title">Unable to load concordance</p>

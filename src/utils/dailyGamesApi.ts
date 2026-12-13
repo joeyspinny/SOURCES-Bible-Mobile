@@ -418,7 +418,8 @@ export async function submitWitnessBox(
 }
 
 /**
- * Parses ?game=scroll-seek&day=YYYY-MM-DD&challengeScore=920 or
+ * Parses ?game=campaign&campaign=<slug>, ?campaign=<slug>, ?game=expedition,
+ * ?game=scroll-seek&day=YYYY-MM-DD&challengeScore=920, or
  * ?game=root-and-branch&day=YYYY-MM-DD&challengeStreak=4 from a URL search string.
  */
 export function parseChallengeFromUrl(search?: string): ChallengeContext | null {
@@ -433,19 +434,26 @@ export function parseChallengeFromUrl(search?: string): ChallengeContext | null 
   try {
     const clean = rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch;
     const params = new URLSearchParams(clean);
-    const gameParam = params.get('game');
+    const gameParam = params.get('game')?.trim().toLowerCase() || '';
+    const campaignParam = params.get('campaign')?.trim() || '';
     const expeditionFlag = params.get('expedition') === '1';
-    const resolvedGame: DailyGameId | null =
+
+    let resolvedGame: DailyGameId | null = null;
+    if (gameParam === 'campaign' || Boolean(campaignParam)) {
+      resolvedGame = 'campaign';
+    } else if (
       gameParam === 'expedition' ||
       gameParam === 'daily-run' ||
       gameParam === 'scroll-seek' ||
       gameParam === 'witness' ||
       gameParam === 'vote' ||
       gameParam === 'root-and-branch'
-        ? gameParam
-        : expeditionFlag
-          ? 'expedition'
-          : null;
+    ) {
+      resolvedGame = gameParam;
+    } else if (expeditionFlag) {
+      resolvedGame = 'expedition';
+    }
+
     if (!resolvedGame) {
       return null;
     }
@@ -455,6 +463,13 @@ export function parseChallengeFromUrl(search?: string): ChallengeContext | null 
     const day = isValidDateStr(dayParam) ? dayParam.trim() : getTodayDateStr();
 
     const ctx: ChallengeContext = { game, day };
+
+    if (game === 'campaign') {
+      ctx.campaignSlug =
+        campaignParam && campaignParam !== '1' && campaignParam !== 'true'
+          ? campaignParam
+          : 'advent-nativity';
+    }
 
     const runRaw = params.get('run');
     if (runRaw !== null && runRaw.trim() !== '') {
@@ -501,6 +516,9 @@ export function buildChallengeShareUrl(params: ChallengeContext): string {
 
   const search = new URLSearchParams();
   search.set('game', params.game);
+  if (params.campaignSlug) {
+    search.set('campaign', params.campaignSlug);
+  }
   search.set('day', isValidDateStr(params.day) ? params.day : getTodayDateStr());
 
   if (typeof params.runNumber === 'number' && Number.isFinite(params.runNumber)) {

@@ -1,4 +1,10 @@
 import { useEffect, useState } from 'react';
+import {
+  ESV_COPYRIGHT_NOTICE,
+  fetchEsvChapter,
+  getCachedEsvBookChapters,
+  getCachedEsvChapter,
+} from '../utils/esvApi';
 
 export type BibleTranslationId = string;
 
@@ -6,16 +12,33 @@ export interface BibleTranslationInfo {
   id: BibleTranslationId;
   name: string;
   shortName: string;
+  abbreviation?: string;
+  year?: number;
   license: string;
   description: string;
   fullText: boolean;
 }
+
+export const ESV_TRANSLATION_INFO: BibleTranslationInfo = {
+  id: 'esv',
+  name: 'English Standard Version',
+  shortName: 'ESV',
+  abbreviation: 'ESV',
+  year: 2016,
+  license: 'Crossway Non-Commercial Live',
+  description:
+    'English Standard Version® (Crossway), fetched live per chapter with graceful offline BSB fallback.',
+  fullText: true,
+};
 
 export interface UseBookTextResult {
   chapters: Record<string, Record<string, string>> | null;
   loading: boolean;
   error: string | null;
   activeTranslation: string;
+  copyright: string | null;
+  fallbackNotice: string | null;
+  partialNotice: string | null;
 }
 
 export interface BibleManifestBookMeta {
@@ -117,14 +140,13 @@ async function fetchJsonWithRetry<T>(url: string, label: string, retries = 1): P
 }
 
 function normalizeManifest(data: BibleManifest): BibleManifest {
-  const translations = (Array.isArray(data.translations) ? data.translations : []).filter(
+  const existingWithoutEsv = (Array.isArray(data.translations) ? data.translations : []).filter(
     (t) => t.id.toLowerCase() !== 'esv',
   );
-  const rawDefault = (data.defaultTranslation || 'bsb').toLowerCase();
-  const defaultTranslation = rawDefault === 'web' ? 'web' : 'bsb';
+  const translations: BibleTranslationInfo[] = [ESV_TRANSLATION_INFO, ...existingWithoutEsv];
   return {
     ...data,
-    defaultTranslation,
+    defaultTranslation: 'esv',
     translations,
   };
 }
@@ -311,33 +333,137 @@ export function useBibleManifest(): {
 export function useBookText(
   bookId: string | null,
   translationId: string,
-  _chapter?: number | null,
-  _bookName?: string | null,
+  chapter?: number | null,
+  bookName?: string | null,
 ): UseBookTextResult {
-  const rawTranslation = (translationId || 'bsb').toLowerCase();
-  const normalizedTranslation = rawTranslation === 'web' ? 'web' : 'bsb';
-  const cacheKey = bookId ? `${normalizedTranslation}:${bookId}` : null;
+  const rawTranslation = (translationId || 'esv').toLowerCase();
+  const normalizedTranslation =
+    rawTranslation === 'web' ? 'web' : rawTranslation === 'bsb' ? 'bsb' : 'esv';
+  const targetChapter =
+    typeof chapter === 'number' && Number.isFinite(chapter) && chapter > 0
+      ? Math.floor(chapter)
+      : 1;
+  const localCacheKey =
+    bookId && normalizedTranslation !== 'esv' ? `${normalizedTranslation}:${bookId}` : null;
 
-  const [chapters, setChapters] = useState<Record<
-    string,
-    Record<string, string>
-  > | null>(() => (cacheKey ? (bookTextCache.get(cacheKey) ?? null) : null));
-  const [loading, setLoading] = useState<boolean>(() =>
-    Boolean(cacheKey && !bookTextCache.has(cacheKey)),
+  const initialEsvHit =
+    bookId && normalizedTranslation === 'esv'
+      ? getCachedEsvChapter(bookId, targetChapter)
+      : null;
+
+  const [chapters, setChapters] = useState<Record<string, Record<string, string>> | null>(() => {
+    if (!bookId) return null;
+    if (normalizedTranslation === 'esv') {
+      return initialEsvHit
+        ? getCachedEsvBookChapters(bookId) ?? { [String(targetChapter)]: initialEsvHit.verses }
+        : null;
+    }
+    return localCacheKey ? (bookTextCache.get(localCacheKey) ?? null) : null;
+  });
+  const [activeTranslation, setActiveTranslation] = useState<string>(normalizedTranslation);
+  const [copyright, setCopyright] = useState<string | null>(() =>
+    initialEsvHit ? initialEsvHit.copyright || ESV_COPYRIGHT_NOTICE : null,
   );
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
+  const [partialNotice, setPartialNotice] = useState<string | null>(
+    () => initialEsvHit?.partialNotice ?? null,
+  );
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (!bookId) return false;
+    if (normalizedTranslation === 'esv') return !initialEsvHit;
+    return Boolean(localCacheKey && !bookTextCache.has(localCacheKey));
+  });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!bookId || !cacheKey) {
+    if (!bookId) {
+      setChapters(null);
+      setActiveTranslation(normalizedTranslation);
+      setCopyright(null);
+      setFallbackNotice(null);
+      setPartialNotice(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (normalizedTranslation === 'esv') {
+      const esvHit = getCachedEsvChapter(bookId, targetChapter);
+      if (esvHit) {
+        setChapters(
+          getCachedEsvBookChapters(bookId) ?? { [String(targetChapter)]: esvHit.verses },
+        );
+        setActiveTranslation('esv');
+        setCopyright(esvHit.copyright || ESV_COPYRIGHT_NOTICE);
+        setPartialNotice(esvHit.partialNotice ?? null);
+        setFallbackNotice(null);
+        setLoading(false);
+        setError(null);
+        return;
+      }
+
+      let cancelled = false;
+      setChapters(null);
+      setActiveTranslation('esv');
+      setCopyright(null);
+      setPartialNotice(null);
+      setFallbackNotice(null);
+      setLoading(true);
+      setError(null);
+
+      fetchEsvChapter(bookId, targetChapter, bookName)
+        .then((res) => {
+          if (cancelled) return;
+          setChapters(
+            getCachedEsvBookChapters(bookId) ?? { [String(targetChapter)]: res.verses },
+          );
+          setActiveTranslation('esv');
+          setCopyright(res.copyright || ESV_COPYRIGHT_NOTICE);
+          setPartialNotice(res.partialNotice ?? null);
+          setFallbackNotice(null);
+          setLoading(false);
+          setError(null);
+        })
+        .catch(() => {
+          // Graceful offline fallback: serve locally bundled BSB with non-blocking notice
+          fetchBookText(bookId, 'bsb')
+            .then((bsbData) => {
+              if (cancelled) return;
+              setChapters(bsbData);
+              setActiveTranslation('bsb');
+              setCopyright(null);
+              setPartialNotice(null);
+              setFallbackNotice('Offline — showing BSB');
+              setLoading(false);
+              setError(null);
+            })
+            .catch((err: unknown) => {
+              if (cancelled) return;
+              setError(err instanceof Error ? err.message : 'Unable to load book text');
+              setChapters(null);
+              setLoading(false);
+            });
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (!localCacheKey) {
       setChapters(null);
       setLoading(false);
       setError(null);
       return;
     }
 
-    const cached = bookTextCache.get(cacheKey);
+    const cached = bookTextCache.get(localCacheKey);
     if (cached) {
       setChapters(cached);
+      setActiveTranslation(normalizedTranslation);
+      setCopyright(null);
+      setPartialNotice(null);
+      setFallbackNotice(null);
       setLoading(false);
       setError(null);
       return;
@@ -345,6 +471,10 @@ export function useBookText(
 
     let cancelled = false;
     setChapters(null);
+    setActiveTranslation(normalizedTranslation);
+    setCopyright(null);
+    setPartialNotice(null);
+    setFallbackNotice(null);
     setLoading(true);
     setError(null);
 
@@ -352,6 +482,7 @@ export function useBookText(
       .then((data) => {
         if (!cancelled) {
           setChapters(data);
+          setActiveTranslation(normalizedTranslation);
           setLoading(false);
         }
       })
@@ -366,13 +497,16 @@ export function useBookText(
     return () => {
       cancelled = true;
     };
-  }, [bookId, normalizedTranslation, cacheKey]);
+  }, [bookId, bookName, localCacheKey, normalizedTranslation, targetChapter]);
 
   return {
     chapters,
     loading,
     error,
-    activeTranslation: normalizedTranslation,
+    activeTranslation,
+    copyright,
+    fallbackNotice,
+    partialNotice,
   };
 }
 

@@ -7,6 +7,7 @@ import { BookOpen, ChevronUp } from 'lucide-react';
 import type { BookAnalysis, ManuscriptTradition } from '../types/bible';
 import type { CosmicStage } from '../types/mobile';
 import type { DailyFlightSpec, DailyGameId } from '../types/dailyGames';
+import type { CampaignSummary } from '../utils/campaignApi';
 import { TRADITION_META } from '../constants/traditions';
 import { getBookHologram, buildScopedHologramSvgString } from '../data/holograms';
 import { INTERMEDIARY_SOURCES } from '../data/intermediarySources';
@@ -51,6 +52,7 @@ export interface CosmicBibleSceneProps {
   onOpenSourcesList?: () => void;
   onOpenDailyGame?: (game: DailyGameId) => void;
   dailyGamesSummary?: DailyGamesCardSummary;
+  featuredCampaign?: CampaignSummary | null;
   paused?: boolean;
   dailyFlight?: DailyFlightSpec | null;
   onDailyFlightComplete?: () => void;
@@ -1840,7 +1842,8 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
   activeIntermediarySourceId = null,
   onOpenSourcesList,
   onOpenDailyGame,
-  dailyGamesSummary,
+  dailyGamesSummary: _dailyGamesSummary,
+  featuredCampaign = null,
   paused = false,
   dailyFlight = null,
   onDailyFlightComplete,
@@ -5594,61 +5597,68 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
           </header>
 
           <footer className="cosmic-stage0-footer">
-            {onOpenDailyGame && (
-              <section className="daily-games-home-section" aria-label="Scroll Seek Alexandria Expedition">
-                <button
-                  type="button"
-                  className="daily-run-home-card"
-                  data-testid="home-card-daily-run"
-                  onClick={() => {
-                    void hapticSelection();
-                    onOpenDailyGame('expedition');
-                  }}
-                >
-                  <span className="daily-run-home-emblem" aria-hidden="true">
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
-                      <path d="M9.5 8h5" stroke="#F6C85F" />
-                      <path d="M9.5 12h5" />
-                      <path d="M9.5 16h3" />
-                      <circle cx="15.5" cy="16.5" r="1.5" fill="#F6C85F" stroke="none" />
-                    </svg>
-                  </span>
+            {onOpenDailyGame && (() => {
+              const totalWords = featuredCampaign?.totalWords ?? 0;
+              const confirmedWords = featuredCampaign?.confirmedWords ?? 0;
+              const proposedWords = featuredCampaign?.proposedWords ?? 0;
+              const awaitingCount = featuredCampaign?.awaitingSecondWitnessCount ?? 0;
+              const confirmedPct =
+                totalWords > 0 ? Math.min(100, (confirmedWords / totalWords) * 100) : 0;
+              const proposedPct =
+                totalWords > 0
+                  ? Math.min(Math.max(0, 100 - confirmedPct), (proposedWords / totalWords) * 100)
+                  : 0;
+              const campaignTitle = featuredCampaign?.title || 'Advent & Nativity Scrolls';
+              const coverageLine =
+                totalWords > 0
+                  ? `${confirmedWords}/${totalWords} words verified · ${awaitingCount} awaiting 2nd witness`
+                  : 'Advent & Nativity Scrolls · Dec 2026';
 
-                  <span className="daily-run-home-main">
-                    <span className="daily-run-home-title">Scroll Seek · Alexandria Expedition</span>
-                    <span className="daily-run-home-word-pill">
-                      5 Ancient Scrolls · Map &amp; Guide
-                    </span>
-                  </span>
+              return (
+                <section className="daily-games-home-section" aria-label={campaignTitle}>
+                  <button
+                    type="button"
+                    className="daily-run-home-card daily-run-home-card--campaign"
+                    data-testid="home-card-daily-run"
+                    onClick={() => {
+                      void hapticSelection();
+                      onOpenDailyGame('campaign');
+                    }}
+                  >
+                    <div className="campaign-home-card-top">
+                      <span className="daily-run-home-main">
+                        <span className="campaign-home-eyebrow">Advent Campaign</span>
+                        <span className="daily-run-home-title">{campaignTitle}</span>
+                        <span
+                          className="campaign-home-subtitle"
+                          data-testid="home-card-campaign-stats"
+                        >
+                          {coverageLine}
+                        </span>
+                      </span>
 
-                  <span className="daily-run-home-badges">
-                    <span className="daily-game-home-pill is-try-vote">
-                      New
-                    </span>
-                    <span
-                      className={`daily-game-home-pill${
-                        dailyGamesSummary?.expeditionCompleted ? ' is-done' : ''
-                      }`}
-                      data-testid="home-card-tried-badge"
-                    >
-                      {dailyGamesSummary?.expeditionCompleted
-                        ? `${dailyGamesSummary.expeditionScore ?? 0} / 1,000 ✓`
-                        : 'Play Now'}
-                    </span>
-                  </span>
-                </button>
-              </section>
-            )}
+                      <span
+                        className="campaign-home-cta-pill"
+                        data-testid="home-card-tried-badge"
+                      >
+                        Help Verify →
+                      </span>
+                    </div>
+
+                    <div className="campaign-home-progress-track" aria-hidden="true">
+                      <div
+                        className="campaign-home-progress-confirmed"
+                        style={{ width: `${confirmedPct}%` }}
+                      />
+                      <div
+                        className="campaign-home-progress-proposed"
+                        style={{ width: `${proposedPct}%` }}
+                      />
+                    </div>
+                  </button>
+                </section>
+              );
+            })()}
 
             <button
               ref={landingCtaRef}
