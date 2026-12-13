@@ -1,7 +1,7 @@
 {
   "schemaVersion": "3.0",
   "date": "2026-12-18",
-  "generatedAt": "2026-12-12T20:21:47.444Z",
+  "generatedAt": "2026-12-13T19:40:39.253Z",
   "validation": {
     "geminiChecked": false,
     "method": "deterministic-fallback",
