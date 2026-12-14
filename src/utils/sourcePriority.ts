@@ -254,6 +254,7 @@ export function isGreekWitnessLanguage(
 }
 
 function getWitnessPrecisionRank(precision?: string): number {
+  if (precision === 'kraken-ctc-verified') return 4;
   if (precision === 'word-exact') return 3;
   if (precision === 'cv-ocr-word') return 2;
   if (precision === 'hand-verified-word') return 1;
