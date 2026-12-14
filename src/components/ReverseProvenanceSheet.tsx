@@ -163,6 +163,7 @@ function resolveWordBoxVisualState(
   record: WordValidationRecord | null,
   localVote: LocalViewerVote | null,
   myVoterUid: string,
+  wordMeta?: { status?: string; alignerMethod?: string; precision?: string },
 ): {
   state: WordBoxVisualState;
   stateClass: string;
@@ -291,11 +292,32 @@ function resolveWordBoxVisualState(
     };
   }
 
+  if (wordMeta?.status === 'needs_review') {
+    return {
+      state: 'flagged',
+      stateClass: 'is-box-flagged',
+      badgeLabel: 'Needs review',
+      userVerdict,
+      isConfirmed: false,
+      isFlagged: true,
+      isForeignProposal: false,
+      proposedByName: proposerName,
+    };
+  }
+
+  const isKrakenCtc =
+    wordMeta?.alignerMethod === 'kraken_ctc_wfst_v1' ||
+    wordMeta?.precision === 'kraken-ctc-verified';
+
   return {
     state: 'ai',
     stateClass: 'is-box-ai',
     badgeLabel:
-      Number(record?.yesVotes || 0) === 1 ? '1 witness · Needs 2nd' : 'Gemini labeled',
+      Number(record?.yesVotes || 0) === 1
+        ? '1 witness · Needs 2nd'
+        : isKrakenCtc
+          ? 'Kraken CTC'
+          : 'Gemini labeled',
     userVerdict,
     isConfirmed: false,
     isFlagged: false,
@@ -3014,7 +3036,16 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     const record = validationByKey[wordKey] ?? null;
     const localVote = localVotedByKey[wordKey] ?? null;
     const voterUid = getScrollSeekVoterUid();
-    const resolved = resolveWordBoxVisualState(record, localVote, voterUid);
+    const matchedWitness =
+      activePixelWitness && activePixelWitness.manuscriptId === manuscriptId
+        ? activePixelWitness
+        : null;
+    const matchedWord = matchedWitness?.words.find((item) => item.idx === wordIdx) ?? null;
+    const resolved = resolveWordBoxVisualState(record, localVote, voterUid, {
+      status: matchedWord?.status,
+      alignerMethod: matchedWord?.alignerMethod,
+      precision: matchedWitness?.precision,
+    });
     const userProposedBox =
       resolved.userVerdict === 'fix'
         ? (localVote?.proposedBoxPct ??
@@ -3924,7 +3955,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                             const wKey = `${w.manuscriptId}:${book.id}:${chapter}:${verse}:${wd.idx}`;
                             const rec = validationByKey[wKey] ?? null;
                             const lv = localVotedByKey[wKey] ?? null;
-                            const resState = resolveWordBoxVisualState(rec, lv, voterUidForCrop);
+                            const resState = resolveWordBoxVisualState(rec, lv, voterUidForCrop, {
+                              status: wd.status,
+                              alignerMethod: wd.alignerMethod,
+                              precision: w.precision,
+                            });
                             const userFixed =
                               resState.userVerdict === 'fix'
                                 ? (lv?.proposedBoxPct ?? lv?.boxPct ?? rec?.userProposedBoxPct ?? null)

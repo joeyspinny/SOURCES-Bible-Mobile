@@ -33,6 +33,10 @@ export interface PixelWordEntry {
   parts?: number;
   segments?: PixelWordSegment[];
   boxes?: PixelBox[];
+  confidence?: number;
+  alignerMethod?: string;
+  status?: 'moe_consensus' | 'needs_review' | 'human_verified' | string;
+  paleographyResolution?: string;
 }
 
 export interface PixelWitnessEntry {
