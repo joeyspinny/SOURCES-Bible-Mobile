@@ -22,6 +22,15 @@ export type CampaignDisplayState =
   | 'unvalidated'
   | 'rejected';
 
+export type CampaignQueueMode = 'exceptions' | 'all';
+
+export type MoeTier =
+  | 'tier1_consensus'
+  | 'tier2_needs_review'
+  | 'tier3_approximate'
+  | 'dss_cv_ocr'
+  | 'hand_verified';
+
 export interface CampaignSummary {
   slug: string;
   title: string;
@@ -37,7 +46,13 @@ export interface CampaignSummary {
   proposedWords: number;
   flaggedWords: number;
   aiWords: number;
+  neuralAlignedWords?: number;
+  needsHumanWords?: number;
   pctComplete: number;
+  pctAlignedOrConfirmed?: number;
+  pctHumanConfirmed?: number;
+  exceptionQueueCount?: number;
+  allQueueCount?: number;
   contributorCount: number;
   awaitingSecondWitnessCount: number;
 }
@@ -83,6 +98,11 @@ export interface CampaignWordItem {
   fullVerseEn: string;
   englishPhrase: string;
   precisionSource: string;
+  neuralConfidence?: number | null;
+  moeTier?: MoeTier | string | null;
+  exceptionReason?: string | null;
+  spixWordId?: string | null;
+  alignerMethod?: string | null;
   aiBoxPct: BoxPct | null;
   validatedBoxPct: BoxPct | null;
   latestProposalBoxPct: BoxPct | null;
@@ -120,8 +140,16 @@ export interface CampaignVerseGroup {
   proposedCount: number;
   flaggedCount: number;
   aiCount: number;
+  neuralAlignedCount?: number;
+  needsHumanCount?: number;
+  neuralAlignedWords?: number;
+  needsHumanWords?: number;
   totalCount: number;
   pctComplete: number;
+  pctAlignedOrConfirmed?: number;
+  pctHumanConfirmed?: number;
+  exceptionQueueCount?: number;
+  allQueueCount?: number;
   words: CampaignWordItem[];
 }
 
@@ -184,6 +212,9 @@ export interface CampaignListResponse {
 export interface CampaignDetailResponse {
   ok: boolean;
   campaign: CampaignSummary;
+  mode?: CampaignQueueMode;
+  exceptionQueueCount?: number;
+  allQueueCount?: number;
   verses: CampaignVerseGroup[];
   queue: CampaignWordItem[];
   leaderboard: CampaignLeaderboardEntry[];
@@ -199,6 +230,11 @@ export interface CampaignVoteResponse {
   displayBoxPct: BoxPct | null;
   effectiveBoxPct: BoxPct | null;
   aiBoxPct: BoxPct | null;
+  neuralConfidence?: number | null;
+  moeTier?: MoeTier | string | null;
+  exceptionReason?: string | null;
+  spixWordId?: string | null;
+  alignerMethod?: string | null;
   yesVotes: number;
   noVotes: number;
   damagedVotes: number;
@@ -217,6 +253,25 @@ export interface CampaignVoteResponse {
   promoted: boolean;
   campaignSlug: string | null;
   contributor: ContributorProfile | null;
+}
+
+export interface ApproveCleanVerseParams {
+  bookId: string;
+  chapter: number;
+  verse: number;
+  manuscriptId: string;
+  voterUid?: string;
+  contributorName?: string;
+  campaignSlug?: string | null;
+}
+
+export interface ApproveCleanVerseResponse {
+  ok: boolean;
+  approvedCount: number;
+  promotedCount: number;
+  xpEarned: number;
+  verseStats?: Partial<CampaignVerseGroup>;
+  contributor?: ContributorProfile | null;
 }
 
 export function sanitizeContributorName(raw: string): string {
@@ -399,7 +454,13 @@ export const DEFAULT_FEATURED_CAMPAIGN: CampaignSummary = {
   proposedWords: 0,
   flaggedWords: 0,
   aiWords: 0,
+  neuralAlignedWords: 0,
+  needsHumanWords: 0,
   pctComplete: 0,
+  pctAlignedOrConfirmed: 0,
+  pctHumanConfirmed: 0,
+  exceptionQueueCount: 0,
+  allQueueCount: 0,
   contributorCount: 0,
   awaitingSecondWitnessCount: 0,
 };
@@ -433,11 +494,13 @@ export async function fetchCampaignsSummary(): Promise<CampaignSummary> {
 export async function fetchCampaignDetail(
   slug: string,
   voterUid?: string,
+  mode: CampaignQueueMode = 'exceptions',
   queueLimit = 80,
 ): Promise<CampaignDetailResponse> {
   const uid = voterUid ?? getCampaignVoterUid();
   const params = new URLSearchParams();
   if (uid) params.set('voterUid', uid);
+  params.set('mode', mode);
   params.set('queueLimit', String(queueLimit));
   return fetchJson<CampaignDetailResponse>(
     `${OPS_WORKER_URL}/api/campaigns/${encodeURIComponent(slug)}?${params.toString()}`,
@@ -537,4 +600,33 @@ export async function submitCampaignVote(params: {
   );
 
   return res;
+}
+
+export async function approveCleanVerse(
+  params: ApproveCleanVerseParams,
+): Promise<ApproveCleanVerseResponse> {
+  const voterUid = params.voterUid ?? getCampaignVoterUid();
+  const contributorName = sanitizeContributorName(
+    params.contributorName ?? getEffectiveContributorName(),
+  );
+
+  return fetchJson<ApproveCleanVerseResponse>(`${OPS_WORKER_URL}/api/validations/approve-verse`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      bookId: params.bookId,
+      chapter: params.chapter,
+      verse: params.verse,
+      manuscriptId: params.manuscriptId,
+      voterUid,
+      contributorName,
+      ...(params.campaignSlug ? { campaignSlug: params.campaignSlug } : {}),
+    }),
+  });
+}
+
+export function getSpixPatchExportUrl(campaignSlug?: string): string {
+  const base = `${OPS_WORKER_URL}/api/campaigns/export-spix-patch`;
+  if (!campaignSlug) return base;
+  return `${base}?campaign=${encodeURIComponent(campaignSlug)}`;
 }

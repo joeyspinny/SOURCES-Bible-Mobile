@@ -6,6 +6,8 @@ import {
   ChevronDown,
   ChevronLeft,
   Compass,
+  Download,
+  ExternalLink,
   Eye,
   Maximize2,
   Pencil,
@@ -20,6 +22,7 @@ import { getWordInsights, type WordInsightBundle } from '../data/wordInsights';
 import type { WordSearchQuery } from '../types/mobile';
 import { assetUrl } from '../utils/assetUrl';
 import {
+  approveCleanVerse,
   clampBoxPct,
   deriveScholarHandle,
   fetchCampaignDetail,
@@ -27,6 +30,7 @@ import {
   fetchContributorProfile,
   getCampaignVoterUid,
   getEffectiveContributorName,
+  getSpixPatchExportUrl,
   getStoredContributorName,
   hasPromptedContributorName,
   markContributorPromptSeen,
@@ -36,8 +40,10 @@ import {
   type CampaignActivityItem,
   type CampaignDetailResponse,
   type CampaignLeaderboardEntry,
+  type CampaignQueueMode,
   type CampaignSummary,
   type CampaignVerdict,
+  type CampaignVerseGroup,
   type CampaignWordItem,
   type ContributorProfile,
 } from '../utils/campaignApi';
@@ -306,8 +312,239 @@ function getVerseChipClass(item: CampaignWordItem, voterUid: string): string {
       return 'is-flagged';
     case 'ai':
     default:
+      if (item.moeTier === 'tier1_consensus') return 'is-neural';
+      if (
+        item.moeTier === 'tier2_needs_review' ||
+        item.moeTier === 'tier3_approximate' ||
+        item.moeTier === 'dss_cv_ocr'
+      ) {
+        return 'is-exception';
+      }
       return 'is-ai';
   }
+}
+
+function getCampaignCoverageMetrics(camp: CampaignSummary | null | undefined) {
+  const total = Math.max(0, camp?.totalWords ?? 0);
+  const confirmed = Math.max(0, camp?.confirmedWords ?? 0);
+  const neuralAligned = Math.max(0, camp?.neuralAlignedWords ?? 0);
+  const needsHuman = Math.max(
+    0,
+    camp?.needsHumanWords ?? Math.max(0, total - confirmed - neuralAligned),
+  );
+  const confirmedPct =
+    camp?.pctHumanConfirmed ??
+    (total > 0 ? Math.round((confirmed / total) * 1000) / 10 : 0);
+  const neuralPct =
+    total > 0
+      ? Math.min(
+          Math.max(0, 100 - confirmedPct),
+          Math.round((neuralAligned / total) * 1000) / 10,
+        )
+      : 0;
+  const pctAlignedOrConfirmed =
+    camp?.pctAlignedOrConfirmed ??
+    (total > 0 ? Math.round(((confirmed + neuralAligned) / total) * 1000) / 10 : 0);
+
+  return {
+    total,
+    confirmed,
+    neuralAligned,
+    needsHuman,
+    confirmedPct,
+    neuralPct,
+    pctAlignedOrConfirmed,
+  };
+}
+
+function getCampaignFocusPill(camp: CampaignSummary): string {
+  if (camp.slug === 'advent-nativity') return 'Featured · Dec 2026';
+  if (camp.slug === 'finish-jonah') {
+    const exceptions = camp.needsHumanWords ?? camp.exceptionQueueCount ?? 12;
+    return `Complete OT Book · ${exceptions} Exceptions!`;
+  }
+  if (camp.slug === 'finish-1john') {
+    const exceptions = camp.needsHumanWords ?? camp.exceptionQueueCount ?? 192;
+    return `Complete NT Book · ${exceptions} Exceptions`;
+  }
+  if (camp.slug === 'dss-isaiah') {
+    return '2,100-yr-old 1QIsaᵃ Frontier';
+  }
+  return camp.seasonTag;
+}
+
+function getVerseCoverageMetrics(v: CampaignVerseGroup) {
+  const totalCount = Math.max(0, v.totalCount || v.words.length);
+  const confirmedCount = Math.max(0, v.confirmedCount || 0);
+  const inferredNeural = v.words.filter(
+    (w) =>
+      w.status !== 'validated' &&
+      w.status !== 'proposed' &&
+      !w.flagged &&
+      w.moeTier === 'tier1_consensus',
+  ).length;
+  const neuralAlignedCount = Math.max(
+    0,
+    v.neuralAlignedCount ?? v.neuralAlignedWords ?? inferredNeural,
+  );
+  const inferredNeedsHuman = v.words.filter(
+    (w) =>
+      w.status !== 'validated' &&
+      (w.flagged ||
+        w.moeTier === 'tier2_needs_review' ||
+        w.moeTier === 'tier3_approximate' ||
+        w.moeTier === 'dss_cv_ocr'),
+  ).length;
+  const needsHumanCount = Math.max(
+    0,
+    v.needsHumanCount ??
+      v.needsHumanWords ??
+      (inferredNeedsHuman > 0
+        ? inferredNeedsHuman
+        : Math.max(0, totalCount - confirmedCount - neuralAlignedCount)),
+  );
+  const confirmedPct =
+    totalCount > 0 ? Math.min(100, Math.round((confirmedCount / totalCount) * 1000) / 10) : 0;
+  const neuralPct =
+    totalCount > 0
+      ? Math.min(
+          Math.max(0, 100 - confirmedPct),
+          Math.round((neuralAlignedCount / totalCount) * 1000) / 10,
+        )
+      : 0;
+
+  const hasMoeTiers = v.words.some((w) => Boolean(w.moeTier));
+  const unvotedCleanWords = v.words.filter(
+    (w) =>
+      w.status !== 'validated' &&
+      w.status !== 'proposed' &&
+      !w.flagged &&
+      !w.userVerdict &&
+      (hasMoeTiers ? w.moeTier === 'tier1_consensus' : true),
+  );
+
+  return {
+    totalCount,
+    confirmedCount,
+    neuralAlignedCount,
+    needsHumanCount,
+    confirmedPct,
+    neuralPct,
+    unvotedCleanWords,
+  };
+}
+
+function buildDiagnosticBadge(item: CampaignWordItem): {
+  label: string;
+  tone: 'warning' | 'dss' | 'clean' | 'verified';
+} | null {
+  const tier = item.moeTier ?? null;
+  const reason = (item.exceptionReason || '').trim();
+  const conf =
+    typeof item.neuralConfidence === 'number' && Number.isFinite(item.neuralConfidence)
+      ? item.neuralConfidence
+      : null;
+  const confStr = conf !== null ? conf.toFixed(2) : null;
+
+  if (
+    item.status === 'validated' &&
+    (tier === 'hand_verified' ||
+      item.validatedBy === 'community_consensus' ||
+      item.validatedBy === 'super_user')
+  ) {
+    return {
+      label: confStr ? `✓ Human Verified (${confStr})` : '✓ Human Verified',
+      tone: 'verified',
+    };
+  }
+
+  if (tier === 'dss_cv_ocr') {
+    const detail =
+      reason && !/^dead sea scroll/i.test(reason) ? ` (${reason})` : '';
+    return {
+      label: `📜 Dead Sea Scroll OCR · Needs human check${detail}`,
+      tone: 'dss',
+    };
+  }
+
+  if (tier === 'tier3_approximate' || tier === 'tier2_needs_review') {
+    if (/line[- ]?split|column/i.test(reason)) {
+      return {
+        label: `✂ ${reason}`,
+        tone: 'warning',
+      };
+    }
+    if (/nomen|nomina|sacr/i.test(reason)) {
+      return {
+        label: `✦ ${reason}`,
+        tone: 'warning',
+      };
+    }
+    if (reason) {
+      const hasNum = /\d+\.\d+/.test(reason);
+      const suffix = !hasNum && /conf/i.test(reason) && confStr ? ` (${confStr})` : '';
+      return {
+        label: `⚠ ${reason}${suffix}`,
+        tone: 'warning',
+      };
+    }
+    return {
+      label: confStr
+        ? `⚠ Low neural confidence (${confStr})`
+        : '⚠ Needs human review',
+      tone: 'warning',
+    };
+  }
+
+  if (item.flagged || item.noVotes > 0) {
+    return {
+      label: reason
+        ? `⚠ ${reason}`
+        : confStr
+          ? `⚠ Flagged for human review (${confStr})`
+          : '⚠ Flagged for human review',
+      tone: 'warning',
+    };
+  }
+
+  if (tier === 'hand_verified') {
+    return {
+      label: item.yesVotes >= 1
+        ? '✓ 1st witness recorded · Needs 2nd'
+        : '✓ Needs human verification',
+      tone: 'clean',
+    };
+  }
+
+  if (tier === 'tier1_consensus') {
+    return {
+      label: confStr ? `✓ Clean Kraken CTC (${confStr})` : '✓ Clean Kraken CTC',
+      tone: 'clean',
+    };
+  }
+
+  if (reason) {
+    return {
+      label: `⚠ ${reason}`,
+      tone: 'warning',
+    };
+  }
+
+  if (item.manuscriptId === '1qisa-a') {
+    return {
+      label: '📜 Dead Sea Scroll OCR · Needs human check',
+      tone: 'dss',
+    };
+  }
+
+  if (confStr) {
+    return {
+      label: `✓ Clean Kraken CTC (${confStr})`,
+      tone: 'clean',
+    };
+  }
+
+  return null;
 }
 
 function formatRelativeTime(ts: number): string {
@@ -401,8 +638,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     }
   }, [initialCampaignSlug]);
   const [activeTab, setActiveTab] = useState<CampaignTab>('verify');
+  const [queueMode, setQueueMode] = useState<CampaignQueueMode>('exceptions');
+  const [queueSwitching, setQueueSwitching] = useState<boolean>(false);
   const [verseFilter, setVerseFilter] = useState<VerseFilter>('all');
   const [leaderboardScope, setLeaderboardScope] = useState<LeaderboardScope>('campaign');
+  const [approvingVerseKey, setApprovingVerseKey] = useState<string | null>(null);
 
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
   const [globalActivity, setGlobalActivity] = useState<CampaignActivityItem[]>([]);
@@ -410,6 +650,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     CampaignLeaderboardEntry[]
   >([]);
   const [detail, setDetail] = useState<CampaignDetailResponse | null>(null);
+  const loadedSlugRef = useRef<string | null>(null);
   const [myProfile, setMyProfile] = useState<ContributorProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -497,15 +738,19 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   );
 
   const loadCampaignData = useCallback(
-    async (slug: string, opts?: { silent?: boolean }) => {
-      if (!opts?.silent) {
+    async (slug: string, opts?: { silent?: boolean; mode?: CampaignQueueMode }) => {
+      const targetMode = opts?.mode ?? queueMode;
+      const isSameSlugSilent = Boolean(opts?.silent);
+      if (!isSameSlugSilent) {
         setLoading(true);
+      } else {
+        setQueueSwitching(true);
       }
       setLoadError(null);
       try {
         const [listRes, detailRes, profileRes] = await Promise.all([
           fetchCampaignsList(),
-          fetchCampaignDetail(slug, voterUid, 80),
+          fetchCampaignDetail(slug, voterUid, targetMode, 80),
           fetchContributorProfile(voterUid).catch(() => null),
         ]);
         if (Array.isArray(listRes.campaigns)) {
@@ -518,6 +763,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           setGlobalLeaderboardFallback(listRes.leaderboard);
         }
         setDetail(detailRes);
+        loadedSlugRef.current = slug;
         if (profileRes) {
           setMyProfile(profileRes);
           if (profileRes.displayName && getStoredContributorName()) {
@@ -525,24 +771,26 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           }
         }
       } catch (err) {
-        if (!opts?.silent) {
+        if (!isSameSlugSilent) {
           setLoadError(
             err instanceof Error ? err.message : 'Unable to load campaign ledger right now.',
           );
         }
       } finally {
-        if (!opts?.silent) {
+        if (!isSameSlugSilent) {
           setLoading(false);
         }
+        setQueueSwitching(false);
       }
     },
-    [voterUid],
+    [queueMode, voterUid],
   );
 
   useEffect(() => {
     if (!isOpen) return;
-    void loadCampaignData(activeSlug);
-  }, [activeSlug, isOpen, loadCampaignData]);
+    const silent = loadedSlugRef.current === activeSlug;
+    void loadCampaignData(activeSlug, { silent, mode: queueMode });
+  }, [activeSlug, isOpen, loadCampaignData, queueMode]);
 
   // Layered Escape key handling (ux-auditor P9)
   useEffect(() => {
@@ -957,7 +1205,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
       setDraftBox(null);
       setFocusedWordKey(null);
       setQueueCursor(0);
-      await loadCampaignData(activeSlug, { silent: true });
+      await loadCampaignData(activeSlug, { silent: true, mode: queueMode });
       onCampaignUpdated?.();
     } catch (err) {
       setToast({
@@ -967,6 +1215,68 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
       });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleApproveCleanVerse = async (v: CampaignVerseGroup) => {
+    const verseKey = `${v.bookId}-${v.chapter}-${v.verse}`;
+    if (approvingVerseKey) return;
+    const { unvotedCleanWords } = getVerseCoverageMetrics(v);
+    const manuscriptIds = Array.from(
+      new Set(
+        (unvotedCleanWords.length > 0 ? unvotedCleanWords : v.words)
+          .map((w) => w.manuscriptId)
+          .filter(Boolean),
+      ),
+    );
+    if (manuscriptIds.length === 0) return;
+
+    setApprovingVerseKey(verseKey);
+    try {
+      let totalApproved = 0;
+      let totalPromoted = 0;
+      let latestContributor: ContributorProfile | null = null;
+
+      for (const manuscriptId of manuscriptIds) {
+        const res = await approveCleanVerse({
+          bookId: v.bookId,
+          chapter: v.chapter,
+          verse: v.verse,
+          manuscriptId,
+          voterUid,
+          contributorName: displayName,
+          campaignSlug: activeCampaign?.slug ?? activeSlug,
+        });
+        totalApproved += res.approvedCount ?? 0;
+        totalPromoted += res.promotedCount ?? 0;
+        if (res.contributor) latestContributor = res.contributor;
+      }
+
+      if (latestContributor) {
+        setMyProfile(latestContributor);
+      }
+
+      setToast({
+        id: Date.now(),
+        tone: 'confirmed',
+        text:
+          totalPromoted > 0
+            ? `Confirmed ${v.ref}! ${totalApproved} clean Kraken words approved (${totalPromoted} promoted to 2-witness verified).`
+            : totalApproved > 0
+              ? `Approved ${totalApproved} clean Kraken words in ${v.ref} · 1 more witness finalizes.`
+              : `All clean Kraken words in ${v.ref} already have your witness.`,
+      });
+
+      await loadCampaignData(activeSlug, { silent: true, mode: queueMode });
+      onCampaignUpdated?.();
+    } catch (err) {
+      setToast({
+        id: Date.now(),
+        tone: 'flagged',
+        text: err instanceof Error ? err.message : 'Could not approve clean verse right now.',
+      });
+    } finally {
+      setApprovingVerseKey(null);
     }
   };
 
@@ -1020,6 +1330,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     [wordInsights],
   );
 
+  const diagnosticBadge = useMemo(
+    () => (activeItem ? buildDiagnosticBadge(activeItem) : null),
+    [activeItem],
+  );
+
   const filteredVerses = useMemo(() => {
     const all = detail?.verses ?? [];
     if (verseFilter === 'needs-witness') {
@@ -1049,12 +1364,17 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
 
   const portalRoot = typeof document !== 'undefined' ? getModalPortalRoot() : null;
   const activeBoxKind = activeItem ? resolveBoxVisualKind(activeItem, voterUid) : 'ai';
-  const confirmedPct = activeCampaign ? activeCampaign.pctComplete : 0;
-  const proposedPct =
-    activeCampaign && activeCampaign.totalWords > 0
-      ? Math.round((activeCampaign.proposedWords / activeCampaign.totalWords) * 1000) / 10
-      : 0;
+  const coverage = getCampaignCoverageMetrics(activeCampaign);
   const awaitingSecondCount = activeCampaign?.awaitingSecondWitnessCount ?? 0;
+  const exceptionQueueCount =
+    detail?.exceptionQueueCount ??
+    activeCampaign?.exceptionQueueCount ??
+    activeCampaign?.needsHumanWords ??
+    (queueMode === 'exceptions' ? visibleQueue.length : coverage.needsHuman);
+  const allQueueCount =
+    detail?.allQueueCount ??
+    activeCampaign?.allQueueCount ??
+    Math.max(0, coverage.total - coverage.confirmed);
 
   const isForeignProposal = Boolean(
     activeItem &&
@@ -1125,35 +1445,53 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
         </button>
       </header>
 
-      {/* 2. Transparent Coverage Hero Strip */}
+      {/* 2. 3-Layer Transparent Coverage Hero Strip */}
       <div className="ch-hero-strip" data-testid="ch-hero-strip">
         <div className="ch-hero-top">
           <span className="ch-season-tag">
-            {activeCampaign?.seasonTag || 'ADVENT · DEC 2026'}
+            {activeCampaign ? getCampaignFocusPill(activeCampaign) : 'ADVENT · DEC 2026'}
           </span>
-          <span className="ch-hero-progress-label">
+          <span className="ch-hero-progress-label" data-testid="ch-hero-progress-label">
             {activeCampaign
-              ? `${activeCampaign.confirmedWords} / ${activeCampaign.totalWords} words confirmed · ${activeCampaign.pctComplete}%`
+              ? `${coverage.pctAlignedOrConfirmed}% aligned · ${coverage.confirmed}/${coverage.total} confirmed`
               : 'Loading campaign progress…'}
           </span>
         </div>
 
         <div
           className="ch-progress-track"
+          data-testid="ch-hero-progress-track"
           role="progressbar"
-          aria-valuenow={confirmedPct}
+          aria-valuenow={Math.round(coverage.pctAlignedOrConfirmed)}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Campaign confirmation progress"
+          aria-label="Campaign 3-layer coverage progress"
         >
           <div
             className="ch-progress-fill-confirmed"
-            style={{ width: `${Math.min(100, confirmedPct)}%` }}
+            style={{ width: `${Math.min(100, coverage.confirmedPct)}%` }}
           />
           <div
-            className="ch-progress-fill-proposed"
-            style={{ width: `${Math.min(Math.max(0, 100 - confirmedPct), proposedPct)}%` }}
+            className="ch-progress-fill-neural"
+            style={{
+              width: `${Math.min(Math.max(0, 100 - coverage.confirmedPct), coverage.neuralPct)}%`,
+            }}
           />
+        </div>
+
+        <div className="ch-hero-legend-row" data-testid="ch-coverage-legend">
+          <span className="ch-legend-item">
+            <span className="ch-legend-dot is-confirmed" aria-hidden="true" />
+            <span>{coverage.confirmed} Human Confirmed</span>
+          </span>
+          <span className="ch-legend-item">
+            <span className="ch-legend-dot is-neural" aria-hidden="true" />
+            <span>{coverage.neuralAligned} Neural-Aligned (Kraken CTC)</span>
+          </span>
+          <span className="ch-legend-item">
+            <span className="ch-legend-dot is-needs-eyes" aria-hidden="true" />
+            <span>{coverage.needsHuman} Needs Human Eyes</span>
+          </span>
         </div>
 
         <div className="ch-hero-counters">
@@ -1165,6 +1503,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
               void hapticSelection();
               setFocusedWordKey(null);
               setQueueCursor(0);
+              setQueueMode('exceptions');
               setActiveTab('verify');
             }}
           >
@@ -1238,8 +1577,10 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           }}
         >
           <span>Verify</span>
-          {visibleQueue.length > 0 && (
-            <span className="ch-tab-count">{visibleQueue.length}</span>
+          {(queueMode === 'exceptions' ? exceptionQueueCount : allQueueCount) > 0 && (
+            <span className="ch-tab-count">
+              {queueMode === 'exceptions' ? exceptionQueueCount : allQueueCount}
+            </span>
           )}
         </button>
 
@@ -1309,7 +1650,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
             <button
               type="button"
               className="ch-dock-btn ch-dock-btn--fix"
-              onClick={() => void loadCampaignData(activeSlug)}
+              onClick={() => void loadCampaignData(activeSlug, { mode: queueMode })}
             >
               Retry
             </button>
@@ -1319,14 +1660,70 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
         {/* ================= TAB 1: VERIFY ================= */}
         {activeTab === 'verify' && detail && (
           <>
+            <div className="ch-verify-mode-bar" data-testid="ch-verify-mode-bar">
+              <div className="ch-seg-toggle" role="group" aria-label="Verification queue mode">
+                <button
+                  type="button"
+                  className={`ch-seg-btn${queueMode === 'exceptions' ? ' is-active' : ''}`}
+                  data-testid="ch-mode-exceptions"
+                  onClick={() => {
+                    if (queueMode === 'exceptions') return;
+                    void hapticSelection();
+                    setFocusedWordKey(null);
+                    setQueueCursor(0);
+                    setSkippedKeys({});
+                    setQueueMode('exceptions');
+                  }}
+                >
+                  Needs Eyes ({exceptionQueueCount})
+                </button>
+                <button
+                  type="button"
+                  className={`ch-seg-btn${queueMode === 'all' ? ' is-active' : ''}`}
+                  data-testid="ch-mode-all"
+                  onClick={() => {
+                    if (queueMode === 'all') return;
+                    void hapticSelection();
+                    setFocusedWordKey(null);
+                    setQueueCursor(0);
+                    setSkippedKeys({});
+                    setQueueMode('all');
+                  }}
+                >
+                  All Words ({allQueueCount})
+                </button>
+              </div>
+              {queueSwitching && (
+                <span className="ch-verify-mode-status">Updating…</span>
+              )}
+            </div>
+
             {!activeItem || !crop || !activeDisplayBox ? (
               <div className="ch-empty-queue-card" data-testid="ch-empty-queue">
-                <h2 className="ch-empty-queue-title">All Queued Words Reviewed</h2>
+                <h2 className="ch-empty-queue-title">
+                  {queueMode === 'exceptions'
+                    ? 'All Exceptions Reviewed'
+                    : 'All Queued Words Reviewed'}
+                </h2>
                 <p className="ch-empty-queue-body">
-                  Thank you, {displayName}. You have reviewed every open word in{' '}
+                  Thank you, {displayName}. You have reviewed every{' '}
+                  {queueMode === 'exceptions' ? 'exception and scroll item' : 'open word'} in{' '}
                   <strong>{activeCampaign?.title}</strong>.
                 </p>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  {queueMode === 'exceptions' && allQueueCount > 0 && (
+                    <button
+                      type="button"
+                      className="ch-dock-btn ch-dock-btn--primary"
+                      onClick={() => {
+                        setFocusedWordKey(null);
+                        setQueueCursor(0);
+                        setQueueMode('all');
+                      }}
+                    >
+                      Review All Words ({allQueueCount})
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="ch-dock-btn ch-dock-btn--fix"
@@ -1381,8 +1778,13 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                         <>1 witness confirmed · Your confirmation makes it official</>
                       ) : activeBoxKind === 'flagged' ? (
                         <>Flagged for review · Confirm or propose the exact spot</>
+                      ) : activeItem.moeTier === 'dss_cv_ocr' ||
+                        activeItem.manuscriptId === '1qisa-a' ? (
+                        <>Dead Sea Scroll OCR · Needs 2 human witnesses</>
+                      ) : activeItem.moeTier === 'tier1_consensus' ? (
+                        <>Kraken CTC aligned · Confirm or batch-approve in Verses</>
                       ) : (
-                        <>Gemini-tagged box · Needs 2 human witnesses</>
+                        <>Kraken exception · Needs human eyes &amp; 2 witnesses</>
                       )}
                     </span>
 
@@ -1633,6 +2035,17 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                       )}
                     </p>
 
+                    {diagnosticBadge && (
+                      <div className="ch-diagnostic-row">
+                        <span
+                          className={`ch-exception-badge is-${diagnosticBadge.tone}`}
+                          data-testid="ch-exception-badge"
+                        >
+                          {diagnosticBadge.label}
+                        </span>
+                      </div>
+                    )}
+
                     <div className="ch-target-row">
                       <div className="ch-target-script-group">
                         {isHebrewWord(activeItem) ? (
@@ -1875,14 +2288,23 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
             </div>
 
             {filteredVerses.map((v) => {
-              const confirmedW =
-                v.totalCount > 0 ? Math.round((v.confirmedCount / v.totalCount) * 1000) / 10 : 0;
-              const proposedW =
-                v.totalCount > 0 ? Math.round((v.proposedCount / v.totalCount) * 1000) / 10 : 0;
+              const verseKey = `${v.bookId}-${v.chapter}-${v.verse}`;
+              const vm = getVerseCoverageMetrics(v);
+              const isApproving = approvingVerseKey === verseKey;
+              const allCleanWitnessed =
+                v.words.length > 0 && vm.unvotedCleanWords.length === 0;
 
               const jumpToVerse = () => {
                 const target =
                   v.words.find((w) => w.status === 'proposed') ??
+                  v.words.find(
+                    (w) =>
+                      w.status !== 'validated' &&
+                      (w.flagged ||
+                        w.moeTier === 'tier2_needs_review' ||
+                        w.moeTier === 'tier3_approximate' ||
+                        w.moeTier === 'dss_cv_ocr'),
+                  ) ??
                   v.words.find((w) => w.status !== 'validated') ??
                   v.words[0];
                 if (!target) return;
@@ -1893,7 +2315,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
 
               return (
                 <article
-                  key={`${v.bookId}-${v.chapter}-${v.verse}`}
+                  key={verseKey}
                   className="ch-verse-board-card"
                   data-testid="ch-verse-card"
                 >
@@ -1905,7 +2327,8 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                     <span className="ch-verse-board-title">{v.ref}</span>
                     <span className="ch-verse-board-stats">
                       <span>
-                        {v.confirmedCount}/{v.totalCount} confirmed
+                        {vm.confirmedCount} confirmed · {vm.neuralAlignedCount} neural-aligned ·{' '}
+                        {vm.needsHumanCount} exceptions
                       </span>
                       {v.proposedCount > 0 && (
                         <span style={{ color: '#7dd3fc' }}>· {v.proposedCount} proposed</span>
@@ -1917,15 +2340,45 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                   <div className="ch-progress-track">
                     <div
                       className="ch-progress-fill-confirmed"
-                      style={{ width: `${Math.min(100, confirmedW)}%` }}
+                      style={{ width: `${Math.min(100, vm.confirmedPct)}%` }}
                     />
                     <div
-                      className="ch-progress-fill-proposed"
-                      style={{ width: `${Math.min(Math.max(0, 100 - confirmedW), proposedW)}%` }}
+                      className="ch-progress-fill-neural"
+                      style={{
+                        width: `${Math.min(Math.max(0, 100 - vm.confirmedPct), vm.neuralPct)}%`,
+                      }}
                     />
                   </div>
 
                   {v.fullVerseEn && <p className="ch-verse-board-en">{v.fullVerseEn}</p>}
+
+                  {vm.neuralAlignedCount > 0 && (
+                    <div className="ch-verse-batch-row">
+                      <button
+                        type="button"
+                        className="ch-approve-verse-btn"
+                        data-testid="ch-approve-verse-btn"
+                        disabled={isApproving || allCleanWitnessed}
+                        onClick={() => {
+                          void hapticMedium();
+                          void handleApproveCleanVerse(v);
+                        }}
+                      >
+                        <span>
+                          {isApproving
+                            ? 'Approving…'
+                            : allCleanWitnessed
+                              ? '✓ Clean Words Witnessed'
+                              : '✓ Approve Clean Verse'}
+                        </span>
+                      </button>
+                      <span className="ch-verse-batch-hint">
+                        {vm.unvotedCleanWords.length > 0
+                          ? `${vm.unvotedCleanWords.length} clean Kraken words`
+                          : `${vm.neuralAlignedCount} clean Kraken words`}
+                      </span>
+                    </div>
+                  )}
 
                   <div className="ch-verse-word-chips">
                     {v.words.map((w) => {
@@ -2083,6 +2536,41 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
               )}
             </section>
 
+            {/* Open-Science CC0-1.0 Scripture Pixels Archive Card */}
+            <section className="ch-card ch-spix-card" data-testid="ch-spix-export-card">
+              <div className="ch-card-head">
+                <h2 className="ch-card-title">Open-Science Archive</h2>
+                <span className="ch-season-tag">CC0-1.0 · .spix.json</span>
+              </div>
+              <p className="ch-spix-body">
+                Every 2-witness confirmation strengthens the open CC0-1.0 Scripture Pixels (
+                <code>.spix.json</code>) archive for Bible scholars worldwide.
+              </p>
+              <div className="ch-spix-actions">
+                <a
+                  href={getSpixPatchExportUrl(activeCampaign?.slug)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download
+                  className="ch-spix-btn ch-spix-btn--primary"
+                  data-testid="ch-spix-download-link"
+                >
+                  <Download size={13} aria-hidden="true" />
+                  <span>Download .spix.json Patch</span>
+                </a>
+                <a
+                  href="https://github.com/joeyspinny/scripture-pixels"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ch-spix-btn"
+                  data-testid="ch-spix-repo-link"
+                >
+                  <span>joeyspinny/scripture-pixels</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              </div>
+            </section>
+
             {/* Quiet Secondary Card: Classic Timed Expedition */}
             {onOpenClassicExpedition && (
               <div className="ch-expedition-card" data-testid="ch-classic-expedition-card">
@@ -2124,11 +2612,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
               className="ch-modal-sheet"
               role="dialog"
               aria-modal="true"
-              aria-label="Choose seasonal campaign"
+              aria-label="Choose verification campaign"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="ch-modal-head">
-                <h2 className="ch-modal-title">Church Calendar Campaigns</h2>
+                <h2 className="ch-modal-title">Scripture Pixels Campaigns</h2>
                 <button
                   type="button"
                   className="ch-modal-close"
@@ -2141,6 +2629,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
 
               {campaigns.map((camp) => {
                 const isSelected = camp.slug === activeSlug;
+                const cCov = getCampaignCoverageMetrics(camp);
                 return (
                   <button
                     key={camp.slug}
@@ -2150,6 +2639,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                     onClick={() => {
                       void hapticSelection();
                       setActiveSlug(camp.slug);
+                      setQueueMode('exceptions');
                       setFocusedWordKey(null);
                       setQueueCursor(0);
                       setSkippedKeys({});
@@ -2157,23 +2647,30 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                     }}
                   >
                     <div className="ch-switcher-top">
-                      <span className="ch-season-tag">{camp.seasonTag}</span>
+                      <span className="ch-season-tag">{getCampaignFocusPill(camp)}</span>
                       <span className="ch-switcher-pct">
-                        {camp.confirmedWords}/{camp.totalWords} · {camp.pctComplete}%
+                        {cCov.pctAlignedOrConfirmed}% aligned · {cCov.confirmed}/{cCov.total}
                       </span>
                     </div>
                     <span className="ch-switcher-name">{camp.title}</span>
                     <div className="ch-progress-track">
                       <div
                         className="ch-progress-fill-confirmed"
-                        style={{ width: `${Math.min(100, camp.pctComplete)}%` }}
+                        style={{ width: `${Math.min(100, cCov.confirmedPct)}%` }}
+                      />
+                      <div
+                        className="ch-progress-fill-neural"
+                        style={{
+                          width: `${Math.min(Math.max(0, 100 - cCov.confirmedPct), cCov.neuralPct)}%`,
+                        }}
                       />
                     </div>
                     <p className="ch-switcher-desc">
+                      {cCov.confirmed} confirmed · {cCov.neuralAligned} neural-aligned ·{' '}
+                      {cCov.needsHuman} need eyes
                       {camp.awaitingSecondWitnessCount > 0
-                        ? `${camp.awaitingSecondWitnessCount} awaiting 2nd witness · `
+                        ? ` · ${camp.awaitingSecondWitnessCount} awaiting 2nd witness`
                         : ''}
-                      {camp.description}
                     </p>
                   </button>
                 );

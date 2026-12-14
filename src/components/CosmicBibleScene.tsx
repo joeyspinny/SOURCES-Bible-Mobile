@@ -5600,18 +5600,29 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
             {onOpenDailyGame && (() => {
               const totalWords = featuredCampaign?.totalWords ?? 0;
               const confirmedWords = featuredCampaign?.confirmedWords ?? 0;
-              const proposedWords = featuredCampaign?.proposedWords ?? 0;
+              const neuralAlignedWords = featuredCampaign?.neuralAlignedWords ?? 0;
+              const needsHumanWords =
+                featuredCampaign?.needsHumanWords ??
+                Math.max(0, totalWords - confirmedWords - neuralAlignedWords);
               const awaitingCount = featuredCampaign?.awaitingSecondWitnessCount ?? 0;
               const confirmedPct =
                 totalWords > 0 ? Math.min(100, (confirmedWords / totalWords) * 100) : 0;
-              const proposedPct =
+              const neuralPct =
                 totalWords > 0
-                  ? Math.min(Math.max(0, 100 - confirmedPct), (proposedWords / totalWords) * 100)
+                  ? Math.min(
+                      Math.max(0, 100 - confirmedPct),
+                      (neuralAlignedWords / totalWords) * 100,
+                    )
                   : 0;
+              const pctAlignedOrConfirmed =
+                featuredCampaign?.pctAlignedOrConfirmed ??
+                (totalWords > 0
+                  ? Math.round(((confirmedWords + neuralAlignedWords) / totalWords) * 1000) / 10
+                  : 0);
               const campaignTitle = featuredCampaign?.title || 'Advent & Nativity Scrolls';
               const coverageLine =
                 totalWords > 0
-                  ? `${confirmedWords}/${totalWords} words verified · ${awaitingCount} awaiting 2nd witness`
+                  ? `${pctAlignedOrConfirmed}% aligned · ${needsHumanWords} exceptions & scrolls need eyes`
                   : 'Advent & Nativity Scrolls · Dec 2026';
 
               return (
@@ -5627,7 +5638,17 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                   >
                     <div className="campaign-home-card-top">
                       <span className="daily-run-home-main">
-                        <span className="campaign-home-eyebrow">Advent Campaign</span>
+                        <span className="campaign-home-eyebrow-row">
+                          <span className="campaign-home-eyebrow">Advent Campaign</span>
+                          {awaitingCount > 0 && (
+                            <span
+                              className="campaign-home-awaiting-badge"
+                              data-testid="home-card-awaiting-badge"
+                            >
+                              {awaitingCount} awaiting 2nd witness
+                            </span>
+                          )}
+                        </span>
                         <span className="daily-run-home-title">{campaignTitle}</span>
                         <span
                           className="campaign-home-subtitle"
@@ -5645,14 +5666,22 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                       </span>
                     </div>
 
-                    <div className="campaign-home-progress-track" aria-hidden="true">
+                    <div
+                      className="campaign-home-progress-track"
+                      data-testid="home-card-progress-track"
+                      role="progressbar"
+                      aria-valuenow={Math.round(pctAlignedOrConfirmed)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label={`${confirmedPct.toFixed(1)}% human confirmed, ${neuralPct.toFixed(1)}% neural aligned`}
+                    >
                       <div
                         className="campaign-home-progress-confirmed"
                         style={{ width: `${confirmedPct}%` }}
                       />
                       <div
-                        className="campaign-home-progress-proposed"
-                        style={{ width: `${proposedPct}%` }}
+                        className="campaign-home-progress-neural"
+                        style={{ width: `${neuralPct}%` }}
                       />
                     </div>
                   </button>
