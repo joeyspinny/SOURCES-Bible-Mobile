@@ -709,10 +709,20 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 0 10px;
   background: rgba(246, 200, 95, 0.06);
   border-bottom: 1px solid rgba(246, 200, 95, 0.14);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.codex-spotlight-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   overflow-x: auto;
   white-space: nowrap;
 }
@@ -763,7 +773,6 @@
 }
 
 .codex-strongs-chip {
-  margin-left: auto;
   height: 22px;
   padding: 0 8px;
   border-radius: 999px;
@@ -838,6 +847,15 @@
   line-height: 1.44;
   color: rgba(244, 236, 224, 0.92);
   margin: 0;
+}
+
+.codex-en-highlight {
+  background: rgba(246, 200, 95, 0.28);
+  color: #fff3cc;
+  border-bottom: 1.5px solid #f6c85f;
+  border-radius: 3px;
+  padding: 0 3px;
+  font-weight: 600;
 }
 
 .codex-bsb-pill {

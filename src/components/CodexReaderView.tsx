@@ -78,6 +78,164 @@ function distToRectPx(
   return Math.hypot(dx, dy);
 }
 
+const ENGLISH_STOP_WORDS = new Set([
+  'a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'by', 'for', 'from', 'with',
+  'into', 'onto', 'upon', 'as', 'is', 'was', 'were', 'be', 'been', 'are', 'am',
+  'he', 'she', 'it', 'they', 'we', 'you', 'i', 'him', 'her', 'them', 'us', 'me',
+  'his', 'their', 'our', 'my', 'your', 'its', 'that', 'this', 'these', 'those',
+  'who', 'whom', 'which', 'and', 'but', 'or', 'nor', 'so', 'not', 'no', 'if',
+  'then', 'than', 'when', 'where', 'while', 'have', 'has', 'had', 'do', 'does',
+  'did', 'will', 'shall', 'would', 'should', 'may', 'might', 'can', 'could',
+  'there', 'here', 'also', 'even', 'very', 'out', 'up', 'down', 'off', 'over',
+]);
+
+const GLOSS_SYNONYMS: Record<string, string[]> = {
+  begot: ['father', 'fathered', 'begat', 'begot'],
+  begat: ['father', 'fathered', 'begat', 'begot'],
+  fathered: ['father', 'fathered', 'begot'],
+  deportation: ['deportation', 'exile', 'carrying away'],
+  exile: ['deportation', 'exile', 'captivity'],
+  yhwh: ['lord', 'yahweh'],
+  yahweh: ['lord', 'yahweh'],
+  jehovah: ['lord'],
+  christ: ['christ', 'messiah', 'anointed'],
+  messiah: ['christ', 'messiah', 'anointed'],
+  behold: ['behold', 'look', 'see'],
+  unto: ['to', 'unto'],
+  dwelt: ['dwelt', 'lived', 'tabernacled'],
+  spake: ['spoke', 'said', 'speaking'],
+  saith: ['says', 'said'],
+  thou: ['you'],
+  thee: ['you'],
+  thy: ['your'],
+  ye: ['you'],
+  hath: ['has'],
+  doth: ['does'],
+  brethren: ['brothers', 'brethren'],
+  brothers: ['brothers', 'brethren'],
+  scriptures: ['scriptures', 'scripture', 'writings'],
+  scripture: ['scripture', 'scriptures', 'writing'],
+  generations: ['generations', 'genealogy', 'generation'],
+  genealogy: ['genealogy', 'generations', 'book'],
+};
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function renderHighlightedEnglish(
+  text: string,
+  activeWord: CodexFolioWord | null,
+  verseWords: CodexFolioWord[],
+): React.ReactNode {
+  if (!text || !activeWord) return text;
+  const rawGloss = (activeWord.gloss || '').trim();
+  if (!rawGloss) return text;
+
+  // Normalize gloss: strip brackets/parentheticals and punctuation
+  const stripped = rawGloss
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\(([^)]*)\)/g, ' $1 ')
+    .replace(/["""'`.,;:!?—–/\\]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!stripped) return text;
+
+  const tokens = stripped.split(' ').filter(Boolean);
+  const contentTokens = tokens.filter(
+    (t) => t.length >= 3 && !ENGLISH_STOP_WORDS.has(t.toLowerCase()),
+  );
+
+  const candidates: string[] = [];
+  const pushUnique = (val: string) => {
+    const clean = val.trim();
+    if (!clean) return;
+    if (!candidates.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      candidates.push(clean);
+    }
+  };
+
+  // 1. Multi-word phrase without leading stop-word if present (e.g. "to Babylon" -> "Babylon", "son of David" -> "son of David")
+  if (tokens.length > 1) {
+    let startIdx = 0;
+    while (startIdx < tokens.length - 1 && ENGLISH_STOP_WORDS.has(tokens[startIdx].toLowerCase())) {
+      startIdx += 1;
+    }
+    if (startIdx < tokens.length) {
+      pushUnique(tokens.slice(startIdx).join(' '));
+    }
+    pushUnique(stripped);
+  }
+
+  // 2. Individual content tokens (longest first for precision) + biblical synonyms
+  const sortedContent = [...contentTokens].sort((a, b) => b.length - a.length);
+  for (const tok of sortedContent) {
+    pushUnique(tok);
+    const syns = GLOSS_SYNONYMS[tok.toLowerCase()];
+    if (syns) {
+      for (const syn of syns) pushUnique(syn);
+    }
+  }
+
+  // 3. Fallback to short/stop-word tokens ONLY when gloss has no richer content word (e.g. "(the)", "and")
+  if (candidates.length === 0) {
+    for (const tok of tokens) {
+      pushUnique(tok);
+    }
+  }
+
+  // Compute expected relative position of this word in the verse to disambiguate repeated words
+  const wordPosInVerse = Math.max(
+    0,
+    verseWords.findIndex((w) => w.id === activeWord.id),
+  );
+  const targetRatio =
+    verseWords.length > 1 ? wordPosInVerse / (verseWords.length - 1) : 0.5;
+
+  let bestMatch: { start: number; end: number } | null = null;
+
+  for (const cand of candidates) {
+    const isSingleWord = !cand.includes(' ');
+    const pattern = isSingleWord && cand.length >= 4
+      ? `\\b${escapeRegExp(cand)}(?:s|es|ed|ing)?\\b`
+      : `\\b${escapeRegExp(cand)}\\b`;
+    let re: RegExp;
+    try {
+      re = new RegExp(pattern, 'gi');
+    } catch {
+      continue;
+    }
+    const matches: Array<{ start: number; end: number }> = [];
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      matches.push({ start: m.index, end: m.index + m[0].length });
+      if (m.index === re.lastIndex) re.lastIndex += 1;
+    }
+    if (matches.length > 0) {
+      // Pick the occurrence closest to the word's relative position in the verse
+      bestMatch = matches.reduce((best, cur) => {
+        const bestRatio = (best.start + best.end) / 2 / Math.max(1, text.length);
+        const curRatio = (cur.start + cur.end) / 2 / Math.max(1, text.length);
+        return Math.abs(curRatio - targetRatio) < Math.abs(bestRatio - targetRatio) ? cur : best;
+      });
+      break;
+    }
+  }
+
+  if (!bestMatch) return text;
+
+  return (
+    <>
+      {text.slice(0, bestMatch.start)}
+      <mark className="codex-en-highlight" data-testid="codex-en-highlight">
+        {text.slice(bestMatch.start, bestMatch.end)}
+      </mark>
+      {text.slice(bestMatch.end)}
+    </>
+  );
+}
+
 export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
   isOpen,
   codexId,
@@ -163,7 +321,9 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
   const appliedInitialFocusRef = useRef<string | null>(null);
   const preloadCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const trayDragRef = useRef<{ startY: number; active: boolean }>({ startY: 0, active: false });
+  const passageBodyRef = useRef<HTMLDivElement | null>(null);
   const passageWordRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const passageVerseRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   // Reset UI state whenever closed or codex switches
   useEffect(() => {
@@ -692,14 +852,53 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
     [camera.zoom, getColFitCamera, baseGeom.baseW, baseGeom.baseH, canvasSize.w, canvasSize.h, clampPan, animateCameraTo],
   );
 
-  // Scroll tapped word button into view in Companion Tray
+  // Scroll active verse & word directly into view inside Companion Tray across Paired, Source, and ESV modes
   useEffect(() => {
-    if (!activeWordId || trayDetent === 'whisper') return;
-    const btn = passageWordRefs.current[activeWordId];
-    if (btn && typeof btn.scrollIntoView === 'function') {
-      btn.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-    }
-  }, [activeWordId, trayDetent]);
+    if (trayDetent === 'whisper') return;
+    const rafId = window.requestAnimationFrame(() => {
+      const container = passageBodyRef.current;
+      if (!container) return;
+
+      const verseKey = activeVerse?.key ?? activeVerseKey;
+      const wordId = activeWord?.id ?? activeWordId;
+
+      let targetEl: HTMLElement | null = null;
+      if (trayMode === 'esv') {
+        targetEl = verseKey ? passageVerseRefs.current[verseKey] ?? null : null;
+      } else if (trayMode === 'source') {
+        targetEl =
+          (wordId ? passageWordRefs.current[wordId] ?? null : null) ??
+          (verseKey ? passageVerseRefs.current[verseKey] ?? null : null);
+      } else {
+        targetEl = wordId ? passageWordRefs.current[wordId] ?? null : null;
+      }
+
+      if (!targetEl) {
+        if (trayMode === 'paired') {
+          container.scrollTo({ top: 0, behavior: 'auto' });
+        }
+        return;
+      }
+
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = targetEl.getBoundingClientRect();
+      const relativeTop = targetRect.top - containerRect.top + container.scrollTop;
+
+      if (trayMode === 'esv') {
+        // Place the active verse cleanly at the top of the ESV drawer
+        container.scrollTo({ top: Math.max(0, relativeTop - 6), behavior: 'smooth' });
+      } else if (trayMode === 'source') {
+        // Keep the active word + its verse number clearly visible near the upper third
+        const desiredTop = Math.max(0, relativeTop - Math.min(28, containerRect.height * 0.22));
+        container.scrollTo({ top: desiredTop, behavior: 'smooth' });
+      } else {
+        // Paired mode: keep the active digital word visible (and show English translation below)
+        const desiredTop = Math.max(0, relativeTop - 8);
+        container.scrollTo({ top: desiredTop, behavior: 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeWord?.id, activeWordId, activeVerse?.key, activeVerseKey, trayMode, trayDetent, verses.length]);
 
   // Tap hit-testing on canvas (14px nearest-box radius constrained inside column x-bounds)
   const handleCanvasTap = useCallback(
@@ -1256,29 +1455,31 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
 
         {/* Word Spotlight (38px) */}
         <div
-          className="codex-word-spotlight no-scrollbar"
+          className="codex-word-spotlight"
           data-testid="codex-word-spotlight"
         >
           {activeWord ? (
             <>
-              <span className="codex-spotlight-script" dir={isRtl ? 'rtl' : 'ltr'}>
-                {activeWordScript}
-              </span>
-              {activeWord.translit && (
-                <span className="codex-spotlight-translit">{activeWord.translit}</span>
-              )}
-              {activeWord.pronunciation && (
-                <span className="codex-spotlight-phonetic">/{activeWord.pronunciation}/</span>
-              )}
-              <span className="codex-spotlight-gloss">&ldquo;{activeWord.gloss}&rdquo;</span>
-              {activeWord.isNomenSacrum && (
-                <span
-                  className="codex-nomina-badge"
-                  title={activeWord.nomenSacrumNote || 'Contracted sacred name (Nomen Sacrum)'}
-                >
-                  Nomen Sacrum
+              <div className="codex-spotlight-scroll no-scrollbar">
+                <span className="codex-spotlight-script" dir={isRtl ? 'rtl' : 'ltr'}>
+                  {activeWordScript}
                 </span>
-              )}
+                {activeWord.translit && (
+                  <span className="codex-spotlight-translit">{activeWord.translit}</span>
+                )}
+                {activeWord.pronunciation && (
+                  <span className="codex-spotlight-phonetic">/{activeWord.pronunciation}/</span>
+                )}
+                <span className="codex-spotlight-gloss">&ldquo;{activeWord.gloss}&rdquo;</span>
+                {activeWord.isNomenSacrum && (
+                  <span
+                    className="codex-nomina-badge"
+                    title={activeWord.nomenSacrumNote || 'Contracted sacred name (Nomen Sacrum)'}
+                  >
+                    Nomen Sacrum
+                  </span>
+                )}
+              </div>
               {activeWord.strongs && (
                 <button
                   type="button"
@@ -1440,7 +1641,11 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="codex-passage-body" data-testid="codex-passage-body">
+          <div
+            ref={passageBodyRef}
+            className="codex-passage-body"
+            data-testid="codex-passage-body"
+          >
             {folioDataLoading && verses.length === 0 ? (
               <p className="codex-spotlight-empty">Loading manuscript transcription…</p>
             ) : !activeVerse ? (
@@ -1478,7 +1683,11 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                   })}
                 </div>
                 <p className="codex-passage-english-line">
-                  {activeVerse.englishText}
+                  {renderHighlightedEnglish(
+                    activeVerse.englishText,
+                    activeWord,
+                    activeVerse.words,
+                  )}
                   {activeVerse.englishSource === 'BSB' && (
                     <span className="codex-bsb-pill">BSB</span>
                   )}
@@ -1530,63 +1739,82 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
               </>
             ) : trayMode === 'source' ? (
               <div dir={isRtl ? 'rtl' : 'ltr'}>
-                {verses.map((v) => (
-                  <div
-                    key={v.key}
-                    className={`codex-continuous-verse ${v.key === activeVerse.key ? 'is-active' : ''}`}
-                    onClick={() => {
-                      const wd = v.words[0];
-                      if (wd) selectWord(wd, v, true);
-                    }}
-                  >
-                    <span className="codex-continuous-vnum" dir="ltr">
-                      {v.chapter}:{v.verse}
-                    </span>
-                    {v.words.map((wd) => {
-                      const wdScript = formatManuscriptWordScript(
-                        isRtl ? wd.orig : wd.ancient || wd.orig,
-                        codexId,
-                        languageLabel,
-                      );
-                      return (
-                        <button
-                          key={wd.id}
-                          type="button"
-                          className={`codex-passage-word-btn ${wd.id === activeWord?.id ? 'is-active' : ''}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            selectWord(wd, v, true);
-                          }}
-                        >
-                          {wdScript}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
+                {verses.map((v) => {
+                  const isActiveVerse = v.key === activeVerse.key;
+                  return (
+                    <div
+                      key={v.key}
+                      ref={(el) => {
+                        passageVerseRefs.current[v.key] = el;
+                      }}
+                      data-verse-key={v.key}
+                      className={`codex-continuous-verse ${isActiveVerse ? 'is-active' : ''}`}
+                      onClick={() => {
+                        const wd = v.words[0];
+                        if (wd) selectWord(wd, v, true);
+                      }}
+                    >
+                      <span className="codex-continuous-vnum" dir="ltr">
+                        {v.chapter}:{v.verse}
+                      </span>
+                      {v.words.map((wd) => {
+                        const wdScript = formatManuscriptWordScript(
+                          isRtl ? wd.orig : wd.ancient || wd.orig,
+                          codexId,
+                          languageLabel,
+                        );
+                        return (
+                          <button
+                            key={wd.id}
+                            ref={(el) => {
+                              passageWordRefs.current[wd.id] = el;
+                            }}
+                            type="button"
+                            className={`codex-passage-word-btn ${wd.id === activeWord?.id ? 'is-active' : ''}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectWord(wd, v, true);
+                            }}
+                          >
+                            {wdScript}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div>
-                {verses.map((v) => (
-                  <div
-                    key={v.key}
-                    className={`codex-continuous-verse ${v.key === activeVerse.key ? 'is-active' : ''}`}
-                    onClick={() => {
-                      const wd = v.words[0];
-                      if (wd) selectWord(wd, v, true);
-                    }}
-                  >
-                    <p className="codex-passage-english-line">
-                      <span className="codex-continuous-vnum">
-                        {v.chapter}:{v.verse}
-                      </span>
-                      {v.englishText}
-                      {v.englishSource === 'BSB' && (
-                        <span className="codex-bsb-pill">BSB</span>
-                      )}
-                    </p>
-                  </div>
-                ))}
+                {verses.map((v) => {
+                  const isActiveVerse = v.key === activeVerse.key;
+                  return (
+                    <div
+                      key={v.key}
+                      ref={(el) => {
+                        passageVerseRefs.current[v.key] = el;
+                      }}
+                      data-verse-key={v.key}
+                      className={`codex-continuous-verse ${isActiveVerse ? 'is-active' : ''}`}
+                      onClick={() => {
+                        const wd = v.words[0];
+                        if (wd) selectWord(wd, v, true);
+                      }}
+                    >
+                      <p className="codex-passage-english-line">
+                        <span className="codex-continuous-vnum">
+                          {v.chapter}:{v.verse}
+                        </span>
+                        {isActiveVerse
+                          ? renderHighlightedEnglish(v.englishText, activeWord, v.words)
+                          : v.englishText}
+                        {v.englishSource === 'BSB' && (
+                          <span className="codex-bsb-pill">BSB</span>
+                        )}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
