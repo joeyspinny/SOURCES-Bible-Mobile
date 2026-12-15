@@ -25,6 +25,7 @@ import { IntermediarySourcesSheet } from './components/IntermediarySourcesSheet'
 import { IntermediarySourceView } from './components/IntermediarySourceView';
 import { IntroJourneyOverlay } from './components/IntroJourneyOverlay';
 import { ReverseProvenanceSheet } from './components/ReverseProvenanceSheet';
+import { CodexReaderView } from './components/CodexReaderView';
 import { FeedbackComposer } from './components/FeedbackComposer';
 import { TopNavBar } from './components/TopNavBar';
 import { WordSearchSheet } from './components/WordSearchSheet';
@@ -40,6 +41,7 @@ import {
   INTERMEDIARY_SOURCES_BY_ID,
   getIntermediarySourceById,
 } from './data/intermediarySources';
+import type { SupportedCodexId } from './hooks/useCodexFolioData';
 import { parseDeepLink, syncDeepLink } from './utils/deepLink';
 import { hapticLight, hapticSelection } from './utils/haptics';
 import { normalizeScreenRotation } from './utils/screenRotation';
@@ -70,6 +72,37 @@ interface IntermediaryReturnContext {
   reopenProvenance?: boolean;
   selectedWord?: WordSearchQuery | null;
   journeyStep?: number;
+}
+
+interface CodexReaderState {
+  codexId: SupportedCodexId;
+  initialFolio?: string | null;
+  initialVerse?: {
+    bookId: string;
+    chapter: number;
+    verse: number;
+    wordIndex?: number;
+  } | null;
+  originLabel?: string;
+}
+
+function parseInitialCodexDeepLink(): CodexReaderState | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawCodex = (params.get('codex') || '').trim().toLowerCase();
+    if (rawCodex !== 'codex-vaticanus' && rawCodex !== 'leningrad-codex') {
+      return null;
+    }
+    const rawFolio = params.get('folio')?.trim() || null;
+    return {
+      codexId: rawCodex,
+      initialFolio: rawFolio,
+      originLabel: '3D Bible',
+    };
+  } catch {
+    return null;
+  }
 }
 
 const DEVICE_MODE_KEY = 'codexScroll.deviceMode';
@@ -185,6 +218,7 @@ function mapManuscriptOrSourceToIntermediaryId(idOrMs: string): string {
 export function App() {
   const isNative = useMemo(() => isNativePlatformSafe(), []);
   const initialDeepLink = useMemo(() => parseDeepLink(), []);
+  const initialCodexDeepLink = useMemo(() => parseInitialCodexDeepLink(), []);
   const initialBook = useMemo(() => {
     if (!initialDeepLink.book) return null;
     return (
@@ -262,12 +296,15 @@ export function App() {
   );
   const [intermediaryReturnContext, setIntermediaryReturnContext] =
     useState<IntermediaryReturnContext | null>(null);
+  const [codexReaderState, setCodexReaderState] = useState<CodexReaderState | null>(
+    () => initialCodexDeepLink,
+  );
   const [journeyOpen, setJourneyOpen] = useState<boolean>(
     () => initialDeepLink.view === 'story',
   );
   const [journeyStep, setJourneyStep] = useState<number>(readStoredJourneyStep);
   const [tourOpen, setTourOpen] = useState<boolean>(
-    () => Boolean(initialDeepLink.tour && !initialDeepLink.hasDeepLink),
+    () => Boolean(initialDeepLink.tour && !initialDeepLink.hasDeepLink && !initialCodexDeepLink),
   );
   const [tourStep, setTourStep] = useState<number>(0);
 
@@ -409,6 +446,7 @@ export function App() {
   }, [activeIntermediarySourceId, journeyOpen, sourcesListOpen]);
 
   const activeTelemetryScreen = useMemo(() => {
+    if (codexReaderState) return 'codex_reader';
     if (activeIntermediarySourceId) return 'codex';
     if (searchOpen || wordSearchQuery) return 'search';
     if (activeDailyGame) return activeDailyGame;
@@ -424,6 +462,7 @@ export function App() {
   }, [
     activeDailyGame,
     activeIntermediarySourceId,
+    codexReaderState,
     journeyOpen,
     provenanceOpen,
     scrollMode,
@@ -435,6 +474,7 @@ export function App() {
   ]);
 
   const feedbackPositionHint = useMemo(() => {
+    if (codexReaderState) return 'codex';
     if (activeIntermediarySourceId) return 'codex';
     if (searchOpen || wordSearchQuery) return 'search';
     if (activeDailyGame === 'campaign') return 'campaign';
@@ -448,6 +488,7 @@ export function App() {
   }, [
     activeDailyGame,
     activeIntermediarySourceId,
+    codexReaderState,
     journeyOpen,
     provenanceOpen,
     searchOpen,
@@ -467,7 +508,7 @@ export function App() {
       bookId: selectedBookId,
       chapter: stage === 'scroll' && scrollMode === 'read' ? chapter : null,
       verse: stage === 'scroll' && scrollMode === 'read' ? activeVerse : null,
-      sourceId: activeIntermediarySourceId,
+      sourceId: codexReaderState?.codexId ?? activeIntermediarySourceId,
       journeyStep: journeyOpen ? journeyStep + 1 : null,
     });
   }, [
@@ -475,6 +516,7 @@ export function App() {
     activeTelemetryScreen,
     activeVerse,
     chapter,
+    codexReaderState?.codexId,
     journeyOpen,
     journeyStep,
     scrollMode,
@@ -485,6 +527,25 @@ export function App() {
   // Deterministic URL deep-link sync (P6)
   useEffect(() => {
     if (activeDailyGame) return;
+    if (codexReaderState) {
+      if (typeof window !== 'undefined' && window.history?.replaceState) {
+        try {
+          const url = new URL(window.location.href);
+          const q = new URLSearchParams();
+          q.set('codex', codexReaderState.codexId);
+          if (codexReaderState.initialFolio) {
+            q.set('folio', codexReaderState.initialFolio);
+          }
+          url.search = `?${q.toString()}`;
+          if (window.location.href !== url.toString()) {
+            window.history.replaceState(window.history.state, '', url.toString());
+          }
+        } catch {
+          // Ignore history restrictions in sandboxed environments
+        }
+      }
+      return;
+    }
     const isScrollRead = stage === 'scroll' && scrollMode === 'read';
     const syncedView = sourcesListOpen
       ? 'sources'
@@ -523,6 +584,7 @@ export function App() {
     activeIntermediarySourceId,
     activeVerse,
     chapter,
+    codexReaderState,
     journeyOpen,
     provenanceOpen,
     scrollMode,
@@ -579,6 +641,7 @@ export function App() {
     setActiveDailyGame(null);
     setActiveDailyChallenge(null);
     setDailyFlight(null);
+    setCodexReaderState(null);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
     setProvenanceOpen(false);
@@ -649,6 +712,7 @@ export function App() {
     void hapticSelection();
     setJourneyOpen(false);
     setSourcesListOpen(false);
+    setCodexReaderState(null);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
     setSearchOpen(false);
@@ -1077,6 +1141,7 @@ export function App() {
       setSourcesListOpen(false);
       setActiveDailyGame(null);
       setActiveDailyChallenge(null);
+      setCodexReaderState(null);
       setActiveIntermediarySourceId(null);
       setIntermediaryReturnContext(null);
       setSearchOpen(false);
@@ -1114,6 +1179,7 @@ export function App() {
     setJourneyOpen(false);
     setTourOpen(false);
     setSourcesListOpen(false);
+    setCodexReaderState(null);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
     setSearchOpen(false);
@@ -1123,6 +1189,82 @@ export function App() {
     setDailyDay(getTodayDateStr());
     setActiveDailyGame(game);
   }, []);
+
+  const handleOpenCodexFromSource = useCallback(
+    (codexId: SupportedCodexId, initialFolio?: string | null) => {
+      const sourceObj = getIntermediarySourceById(codexId);
+      const label =
+        sourceObj?.shortTitle ||
+        sourceObj?.title ||
+        (codexId === 'codex-vaticanus' ? 'Codex Vaticanus' : 'Leningrad Codex');
+      setCodexReaderState({
+        codexId,
+        initialFolio: initialFolio ?? null,
+        initialVerse: null,
+        originLabel: label,
+      });
+    },
+    [],
+  );
+
+  const handleOpenCodexFromVerse = useCallback(
+    (params: {
+      codexId: SupportedCodexId;
+      folio: string;
+      verseRef: string;
+      wordIndex?: number;
+    }) => {
+      if (!selectedBook) return;
+      setCodexReaderState({
+        codexId: params.codexId,
+        initialFolio: params.folio,
+        initialVerse: {
+          bookId: selectedBook.id,
+          chapter,
+          verse: activeVerse,
+          wordIndex: params.wordIndex,
+        },
+        originLabel: params.verseRef || `${selectedBook.name} ${chapter}:${activeVerse}`,
+      });
+    },
+    [selectedBook, chapter, activeVerse],
+  );
+
+  const handleCloseCodexReader = useCallback(() => {
+    setCodexReaderState(null);
+  }, []);
+
+  const handleJumpToVerseFromCodex = useCallback(
+    (targetBookId: string, targetChapter: number, targetVerse: number) => {
+      setCodexReaderState(null);
+      handleJumpToVerse(targetBookId, targetChapter, targetVerse);
+    },
+    [handleJumpToVerse],
+  );
+
+  const handleOpenCampaignFromCodex = useCallback(
+    (_manuscriptId: string) => {
+      setCodexReaderState(null);
+      setProvenanceOpen(false);
+      setProvenanceFocusWord(null);
+      handleOpenDailyGame('campaign');
+    },
+    [handleOpenDailyGame],
+  );
+
+  const handleOpenWordSearchFromCodex = useCallback(
+    (payload: { query: string; strongs?: string }) => {
+      setCodexReaderState(null);
+      const trimmed = payload.query.trim();
+      const hasAncientChars = /[\u0370-\u03FF\u1F00-\u1FFF\u0590-\u05FF]/.test(trimmed);
+      handleClickWord({
+        strongs: payload.strongs || undefined,
+        originalWord: hasAncientChars && trimmed ? trimmed : undefined,
+        englishWord: !hasAncientChars && trimmed ? trimmed : undefined,
+      });
+    },
+    [handleClickWord],
+  );
 
   const handleCloseDailyGame = useCallback(() => {
     setDailyFlight(null);
@@ -1256,15 +1398,18 @@ export function App() {
   const appViewportContent = (
     <main className="mobile-app-shell" aria-label="SOURCES Bible">
       {/* Slim 48px 3-Destination Top Header (Explore | Sources | Story + Logo-as-Home + Search) */}
-      {stage !== 'scroll' && !activeIntermediarySourceId && !activeDailyGame && (
-        <TopNavBar
-          activeDestination={activeNavDestination}
-          stage={stage}
-          onGoHome={handleGoHome}
-          onSelectDestination={handleSelectNavDestination}
-          onOpenSearch={handleOpenUnifiedSearch}
-        />
-      )}
+      {stage !== 'scroll' &&
+        !activeIntermediarySourceId &&
+        !activeDailyGame &&
+        !codexReaderState && (
+          <TopNavBar
+            activeDestination={activeNavDestination}
+            stage={stage}
+            onGoHome={handleGoHome}
+            onSelectDestination={handleSelectNavDestination}
+            onOpenSearch={handleOpenUnifiedSearch}
+          />
+        )}
 
       {/* Persistent 3D Cosmos + Leather Bible + 66-Scroll Shelf + 3D Artifacts */}
       <CosmicBibleScene
@@ -1280,7 +1425,12 @@ export function App() {
         onOpenDailyGame={handleOpenDailyGame}
         dailyGamesSummary={dailyGamesSummary}
         featuredCampaign={featuredCampaign}
-        paused={Boolean((activeDailyGame && !dailyFlight?.active) || searchOpen || wordSearchQuery)}
+        paused={Boolean(
+          (activeDailyGame && !dailyFlight?.active) ||
+            searchOpen ||
+            wordSearchQuery ||
+            codexReaderState,
+        )}
         dailyFlight={dailyFlight}
         onDailyFlightComplete={handleCompleteDailyFlight}
       />
@@ -1388,12 +1538,14 @@ export function App() {
           onZoomOutToScroll={handleZoomOutFromProvenance}
           onClickWord={handleClickWord}
           onOpenIntermediarySource={handleOpenIntermediaryFromVerse}
+          onOpenCodexFolio={handleOpenCodexFromVerse}
+          codexReaderOpen={Boolean(codexReaderState)}
         />
       )}
 
       {/* Codices, Scrolls & Lexicons Sheet */}
       <IntermediarySourcesSheet
-        isOpen={sourcesListOpen && !activeIntermediarySourceId && !journeyOpen}
+        isOpen={sourcesListOpen && !activeIntermediarySourceId && !journeyOpen && !codexReaderState}
         onClose={handleCloseSourcesList}
         onSelectSource={handleSelectSourceFromList}
       />
@@ -1406,11 +1558,28 @@ export function App() {
         directReturnLabel={intermediaryDirectReturnLabel}
         onDirectReturn={handleDirectReturnFromIntermediary}
         onSelectSiblingSource={handleSelectSiblingIntermediary}
+        onOpenCodexReader={handleOpenCodexFromSource}
+        codexReaderOpen={Boolean(codexReaderState)}
       />
+
+      {/* Source-First Continuous Codex Reader (Codex Vaticanus + Leningrad Codex) */}
+      {codexReaderState && (
+        <CodexReaderView
+          isOpen={true}
+          codexId={codexReaderState.codexId}
+          initialFolio={codexReaderState.initialFolio}
+          initialVerse={codexReaderState.initialVerse}
+          originLabel={codexReaderState.originLabel}
+          onClose={handleCloseCodexReader}
+          onJumpToEnglishVerse={handleJumpToVerseFromCodex}
+          onOpenCampaign={handleOpenCampaignFromCodex}
+          onOpenWordSearch={handleOpenWordSearchFromCodex}
+        />
+      )}
 
       {/* Story: Continuous Literary Narrative ("How We Got the Bible") */}
       <IntroJourneyOverlay
-        isOpen={journeyOpen && !activeIntermediarySourceId}
+        isOpen={journeyOpen && !activeIntermediarySourceId && !codexReaderState}
         activeStepIndex={journeyStep}
         onStepChange={handleJourneyStepChange}
         onClose={handleCloseJourney}
@@ -1435,8 +1604,8 @@ export function App() {
 
       {/* Unified Search & Cross-Bible Concordance Sheet */}
       <WordSearchSheet
-        isOpen={searchOpen && !activeIntermediarySourceId}
-        query={activeIntermediarySourceId ? null : wordSearchQuery}
+        isOpen={searchOpen && !activeIntermediarySourceId && !codexReaderState}
+        query={activeIntermediarySourceId || codexReaderState ? null : wordSearchQuery}
         translationId={translationId}
         books={ALL_BOOKS}
         manuscripts={ALL_MANUSCRIPTS}
@@ -1452,10 +1621,11 @@ export function App() {
         captureRootSelector=".mobile-app-shell"
         openRequestNonce={feedbackOpenNonce}
         hideTrigger={
-          activeDailyGame === 'campaign' &&
-          !searchOpen &&
-          !wordSearchQuery &&
-          !activeIntermediarySourceId
+          Boolean(codexReaderState) ||
+          (activeDailyGame === 'campaign' &&
+            !searchOpen &&
+            !wordSearchQuery &&
+            !activeIntermediarySourceId)
         }
         triggerPosition={
           activeDailyGame === 'expedition' && !wordSearchQuery
@@ -1469,7 +1639,7 @@ export function App() {
           bookName: selectedBook?.name ?? null,
           chapter: stage === 'scroll' && scrollMode === 'read' ? chapter : null,
           verse: stage === 'scroll' && scrollMode === 'read' ? activeVerse : null,
-          sourceId: activeIntermediarySourceId,
+          sourceId: codexReaderState?.codexId ?? activeIntermediarySourceId,
           sourceName: activeIntermediarySource?.title ?? null,
           journeyStep: journeyOpen ? journeyStep : null,
         }}

@@ -282,6 +282,54 @@
   white-space: nowrap;
 }
 
+.rps-codex-pivot-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.rps-codex-pivot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.56);
+  background: linear-gradient(
+    115deg,
+    rgba(64, 48, 17, 0.88) 0%,
+    rgba(28, 21, 9, 0.94) 100%
+  );
+  color: #fde398;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.42),
+    0 0 14px rgba(246, 200, 95, 0.16);
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 110ms ease;
+}
+
+.rps-codex-pivot-btn:hover {
+  border-color: rgba(246, 200, 95, 0.9);
+  color: #fff2c4;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.52),
+    0 0 18px rgba(246, 200, 95, 0.28);
+}
+
+.rps-codex-pivot-btn:active {
+  transform: scale(0.97);
+}
+
 .rps-carousel-dots {
   display: flex;
   align-items: center;

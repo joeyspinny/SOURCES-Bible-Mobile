@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   ChevronDown,
   ChevronUp,
@@ -13,10 +14,27 @@ import {
   INTERMEDIARY_SOURCE_CATEGORY_LABELS,
   type IntermediarySourceBook,
 } from '../data/intermediarySources';
+import {
+  getLastReadCodexFolio,
+  type SupportedCodexId,
+} from '../hooks/useCodexFolioData';
 import { hapticLight, hapticSelection } from '../utils/haptics';
 import { getModalPortalRoot } from '../utils/portalRoot';
 import { getActiveScreenRotation, toRotatedDelta } from '../utils/screenRotation';
 import '../styles/intermediarySource.css';
+
+const CODEX_READER_META: Record<SupportedCodexId, { subtitle: string }> = {
+  'codex-vaticanus': {
+    subtitle: '284 NT folios · Matt–Heb 9:14',
+  },
+  'leningrad-codex': {
+    subtitle: '920 OT folios · Gen–Neh',
+  },
+};
+
+function isSupportedCodexId(id: string): id is SupportedCodexId {
+  return id === 'codex-vaticanus' || id === 'leningrad-codex';
+}
 
 export interface IntermediarySourceViewProps {
   source: IntermediarySourceBook | null;
@@ -25,6 +43,8 @@ export interface IntermediarySourceViewProps {
   directReturnLabel?: string;
   onDirectReturn?: () => void;
   onSelectSiblingSource?: (sourceId: string) => void;
+  onOpenCodexReader?: (codexId: SupportedCodexId, initialFolio?: string | null) => void;
+  codexReaderOpen?: boolean;
 }
 
 export function IntermediarySourceView({
@@ -34,6 +54,8 @@ export function IntermediarySourceView({
   directReturnLabel,
   onDirectReturn,
   onSelectSiblingSource,
+  onOpenCodexReader,
+  codexReaderOpen = false,
 }: IntermediarySourceViewProps) {
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
   const activeChipRef = useRef<HTMLButtonElement | null>(null);
@@ -87,8 +109,9 @@ export function IntermediarySourceView({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (
+          codexReaderOpen ||
           event.defaultPrevented ||
-          document.querySelector('.fb-backdrop, .gt-layer, .ws-backdrop')
+          document.querySelector('.fb-backdrop, .gt-layer, .ws-backdrop, .codex-reader-overlay')
         ) {
           return;
         }
@@ -100,7 +123,7 @@ export function IntermediarySourceView({
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [source, onBack]);
+  }, [source, onBack, codexReaderOpen]);
 
   // Reset expanded state & scroll position whenever switching sibling books or closing
   useEffect(() => {
@@ -312,6 +335,56 @@ export function IntermediarySourceView({
             className="isv-scroll-body no-scrollbar"
             onScroll={handleBodyScroll}
           >
+            {isSupportedCodexId(source.id) &&
+              onOpenCodexReader &&
+              (() => {
+                const codexId = source.id;
+                const codexMeta = CODEX_READER_META[codexId];
+                const savedFolio = getLastReadCodexFolio(codexId);
+                return (
+                  <div className="isv-codex-cta-bar" data-testid="source-codex-cta-bar">
+                    <button
+                      type="button"
+                      className="isv-codex-open-btn"
+                      data-testid="source-open-codex-btn"
+                      onClick={() => {
+                        void hapticLight();
+                        onOpenCodexReader(codexId, null);
+                      }}
+                    >
+                      <span className="isv-codex-open-icon" aria-hidden="true">
+                        <BookOpen size={17} />
+                      </span>
+                      <span className="isv-codex-open-copy">
+                        <span className="isv-codex-open-title">Open &amp; Read Codex</span>
+                        <span className="isv-codex-open-sub">{codexMeta.subtitle}</span>
+                      </span>
+                      <ArrowRight
+                        size={15}
+                        className="isv-codex-open-arrow"
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    {savedFolio && (
+                      <button
+                        type="button"
+                        className="isv-codex-resume-btn"
+                        data-testid="source-resume-codex-btn"
+                        onClick={() => {
+                          void hapticSelection();
+                          onOpenCodexReader(codexId, savedFolio);
+                        }}
+                        aria-label={`Resume reading at ${savedFolio}`}
+                      >
+                        <span>Resume {savedFolio}</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
             {/* Overview */}
             <section className="isv-section">
               <h3 className="isv-section-heading">Overview</h3>

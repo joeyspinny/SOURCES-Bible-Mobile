@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -51,6 +52,7 @@ import {
 } from '../hooks/usePixelLookup';
 import { useLexiconEntry, normalizeStrongs } from '../hooks/useLexicon';
 import { useHistoricalVerseExamples } from '../hooks/useHistoricalTranslations';
+import type { SupportedCodexId } from '../hooks/useCodexFolioData';
 import { hapticLight, hapticSelection } from '../utils/haptics';
 import { getPlaytestVoterUid, OPS_WORKER_URL } from '../utils/dailyGamesApi';
 import { getContributorName } from '../utils/campaignApi';
@@ -352,6 +354,13 @@ export interface ReverseProvenanceSheetProps {
   onZoomOutToScroll?: () => void;
   onClickWord: (query: WordSearchQuery) => void;
   onOpenIntermediarySource?: (sourceId: string) => void;
+  onOpenCodexFolio?: (params: {
+    codexId: SupportedCodexId;
+    folio: string;
+    verseRef: string;
+    wordIndex?: number;
+  }) => void;
+  codexReaderOpen?: boolean;
 }
 
 interface KeyWordBridgeItem {
@@ -1070,6 +1079,7 @@ type CarouselSlide =
       title: string;
       dateDisplay: string;
       folioLabel: string | null;
+      rawFolio?: string | null;
       imagePath: string;
       estimatedBox: { x: number; y: number; width: number; height: number };
       guideText: string;
@@ -1077,6 +1087,45 @@ type CarouselSlide =
       zoomAltText: string;
       imageCredit?: string;
     };
+
+function isSupportedCodexId(id?: string | null): id is SupportedCodexId {
+  return id === 'codex-vaticanus' || id === 'leningrad-codex';
+}
+
+function extractCodexFolioFromSlide(slide: CarouselSlide | null): {
+  codexId: SupportedCodexId;
+  folio: string;
+} | null {
+  if (!slide) return null;
+  const rawId = slide.manuscriptId.trim().toLowerCase();
+  if (!isSupportedCodexId(rawId)) return null;
+
+  let rawFolio: string | null = null;
+  if (slide.kind === 'pixel') {
+    rawFolio = slide.witness.folio?.trim() || null;
+  } else if (slide.kind === 'estimated-folio') {
+    rawFolio = slide.rawFolio?.trim() || null;
+  } else if (slide.kind === 'curated-folio') {
+    const label = slide.highlight.folioLabel || '';
+    if (rawId === 'codex-vaticanus') {
+      const m = label.match(/\bp\.?\s*(\d{3,4})\b/i);
+      if (m) rawFolio = `p.${m[1]}`;
+    } else {
+      const m = label.match(/\b(\d{1,3}[rv])\b/i);
+      if (m) rawFolio = m[1].toLowerCase();
+    }
+  }
+
+  if (!rawFolio || rawFolio === '—' || rawFolio === '-') return null;
+  if (rawId === 'codex-vaticanus') {
+    const m = rawFolio.match(/^p\.?\s*(\d{3,4})$/i);
+    if (!m) return null;
+    return { codexId: rawId, folio: `p.${m[1]}` };
+  }
+  const m = rawFolio.match(/^0*(\d{1,3}[rv])$/i);
+  if (!m) return null;
+  return { codexId: rawId, folio: m[1].toLowerCase() };
+}
 
 function getSlideMatchedWordIndices(
   witness: PixelWitnessEntry,
@@ -1341,6 +1390,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   onZoomOutToScroll,
   onClickWord,
   onOpenIntermediarySource,
+  onOpenCodexFolio,
+  codexReaderOpen = false,
 }) => {
   const isOT = book.testament === 'OT';
   const verseRef = `${book.name} ${chapter}:${verse}`;
@@ -1823,8 +1874,11 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (
+          codexReaderOpen ||
           e.defaultPrevented ||
-          document.querySelector('.fb-backdrop, .gt-layer, .ws-backdrop, .isv-overlay')
+          document.querySelector(
+            '.fb-backdrop, .gt-layer, .ws-backdrop, .isv-overlay, .codex-reader-overlay',
+          )
         ) {
           return;
         }
@@ -1842,7 +1896,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isOpen, onClose, qumranLightbox, editingBoxState]);
+  }, [isOpen, onClose, qumranLightbox, editingBoxState, codexReaderOpen]);
 
   // Global pointer drag/resize handling for inline box editor (zoom-compensated via live stage getBoundingClientRect)
   useEffect(() => {
@@ -2539,6 +2593,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
               undefined,
               resolvedHebrewFolio.manuscriptName,
             ),
+            rawFolio: resolvedHebrewFolio.folio,
             imagePath: resolvedHebrewFolio.imagePath,
             estimatedBox: resolvedHebrewFolio.estimatedBox,
             guideText: `${resolvedHebrewFolio.verseRangeLabel} in ${resolvedHebrewFolio.columns} right-to-left Hebrew columns.`,
@@ -2571,6 +2626,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
               undefined,
               resolvedGreekFolio.manuscriptName,
             ),
+            rawFolio: resolvedGreekFolio.folio,
             imagePath: resolvedGreekFolio.imagePath,
             estimatedBox: resolvedGreekFolio.estimatedBox,
             guideText: `Unspaced Greek majuscule text of ${resolvedGreekFolio.verseRangeLabel}.`,
@@ -5281,6 +5337,34 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                       );
                     })}
                   </div>
+
+                  {onOpenCodexFolio &&
+                    (() => {
+                      const codexTarget = extractCodexFolioFromSlide(activeSlide);
+                      if (!codexTarget) return null;
+                      return (
+                        <div className="rps-codex-pivot-row">
+                          <button
+                            type="button"
+                            className="rps-codex-pivot-btn"
+                            data-testid="rps-open-codex-folio-btn"
+                            onClick={() => {
+                              void hapticLight();
+                              onOpenCodexFolio({
+                                codexId: codexTarget.codexId,
+                                folio: codexTarget.folio,
+                                verseRef,
+                                wordIndex: activeWordIndex,
+                              });
+                            }}
+                          >
+                            <BookOpen size={13} aria-hidden="true" />
+                            <span>Read Full Folio ({codexTarget.folio})</span>
+                            <ArrowRight size={13} aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })()}
 
                   {carouselSlides.length > 1 && (
                     <div

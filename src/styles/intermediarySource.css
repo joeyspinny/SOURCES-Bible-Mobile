@@ -364,6 +364,164 @@
   user-select: text;
 }
 
+/* Primary Source-First Codex Reader CTA Bar (Journey B) */
+.isv-codex-cta-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+
+.isv-codex-open-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  border: 1px solid rgba(246, 200, 95, 0.78);
+  background: linear-gradient(
+    118deg,
+    rgba(72, 53, 18, 0.94) 0%,
+    rgba(32, 24, 10, 0.96) 100%
+  );
+  color: #fde8ab;
+  text-align: left;
+  cursor: pointer;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.5),
+    0 0 18px rgba(246, 200, 95, 0.22);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 110ms ease;
+}
+
+.isv-codex-open-btn:hover {
+  border-color: rgba(246, 200, 95, 0.98);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.58),
+    0 0 24px rgba(246, 200, 95, 0.34);
+}
+
+.isv-codex-open-btn:active {
+  transform: scale(0.98);
+}
+
+.isv-codex-open-icon {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(246, 200, 95, 0.16);
+  border: 1px solid rgba(246, 200, 95, 0.38);
+  color: #f6c85f;
+}
+
+.isv-codex-open-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.isv-codex-open-title {
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #fff2cc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.isv-codex-open-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: rgba(244, 236, 224, 0.76);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.isv-codex-open-arrow {
+  flex-shrink: 0;
+  color: #f6c85f;
+}
+
+.isv-codex-resume-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 12px;
+  min-height: 44px;
+  border-radius: 13px;
+  border: 1px solid rgba(126, 232, 250, 0.45);
+  background: linear-gradient(
+    180deg,
+    rgba(20, 44, 58, 0.92) 0%,
+    rgba(11, 24, 36, 0.96) 100%
+  );
+  color: #bdeeff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 110ms ease;
+}
+
+.isv-codex-resume-btn:hover {
+  border-color: rgba(126, 232, 250, 0.8);
+  color: #e4f8ff;
+}
+
+.isv-codex-resume-btn:active {
+  transform: scale(0.97);
+}
+
+@container app-shell (max-width: 390px) {
+  .isv-codex-cta-bar {
+    gap: 6px;
+  }
+
+  .isv-codex-open-btn {
+    padding: 9px 10px;
+    gap: 8px;
+  }
+
+  .isv-codex-open-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .isv-codex-open-title {
+    font-size: 12.5px;
+  }
+
+  .isv-codex-open-sub {
+    font-size: 10px;
+  }
+
+  .isv-codex-resume-btn {
+    padding: 0 10px;
+    font-size: 10.5px;
+  }
+}
+
 .isv-section {
   padding: 15px 0;
 }

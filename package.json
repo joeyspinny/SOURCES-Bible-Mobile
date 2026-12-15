@@ -10,7 +10,8 @@
     "cap:sync": "npx cap sync",
     "cap:android": "npm run build && npx cap sync android",
     "cap:ios": "npm run build && npx cap sync ios",
-    "qa:mobile-fold": "node scripts/qa_mobile_fold.mjs"
+    "qa:mobile-fold": "node scripts/qa_mobile_fold.mjs",
+    "qa:codex": "node scripts/qa_codex_reader.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.4",
