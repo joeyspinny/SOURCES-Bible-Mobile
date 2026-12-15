@@ -91,7 +91,11 @@ function parseInitialCodexDeepLink(): CodexReaderState | null {
   try {
     const params = new URLSearchParams(window.location.search);
     const rawCodex = (params.get('codex') || '').trim().toLowerCase();
-    if (rawCodex !== 'codex-vaticanus' && rawCodex !== 'leningrad-codex') {
+    if (
+      rawCodex !== 'codex-vaticanus' &&
+      rawCodex !== 'codex-sinaiticus' &&
+      rawCodex !== 'leningrad-codex'
+    ) {
       return null;
     }
     const rawFolio = params.get('folio')?.trim() || null;
@@ -1196,7 +1200,11 @@ export function App() {
       const label =
         sourceObj?.shortTitle ||
         sourceObj?.title ||
-        (codexId === 'codex-vaticanus' ? 'Codex Vaticanus' : 'Leningrad Codex');
+        (codexId === 'codex-vaticanus'
+          ? 'Codex Vaticanus'
+          : codexId === 'codex-sinaiticus'
+            ? 'Codex Sinaiticus'
+            : 'Leningrad Codex');
       setCodexReaderState({
         codexId,
         initialFolio: initialFolio ?? null,
@@ -1233,6 +1241,21 @@ export function App() {
   const handleCloseCodexReader = useCallback(() => {
     setCodexReaderState(null);
   }, []);
+
+  const handleSwitchCodex = useCallback(
+    (
+      nextCodexId: SupportedCodexId,
+      initialVerse?: { bookId: string; chapter: number; verse: number },
+    ) => {
+      setCodexReaderState((prev) => ({
+        codexId: nextCodexId,
+        initialFolio: null,
+        initialVerse: initialVerse ?? null,
+        originLabel: prev?.originLabel,
+      }));
+    },
+    [],
+  );
 
   const handleJumpToVerseFromCodex = useCallback(
     (targetBookId: string, targetChapter: number, targetVerse: number) => {
@@ -1562,7 +1585,7 @@ export function App() {
         codexReaderOpen={Boolean(codexReaderState)}
       />
 
-      {/* Source-First Continuous Codex Reader (Codex Vaticanus + Leningrad Codex) */}
+      {/* Source-First Continuous Codex Reader (Codex Vaticanus + Codex Sinaiticus + Leningrad Codex) */}
       {codexReaderState && (
         <CodexReaderView
           isOpen={true}
@@ -1571,6 +1594,7 @@ export function App() {
           initialVerse={codexReaderState.initialVerse}
           originLabel={codexReaderState.originLabel}
           onClose={handleCloseCodexReader}
+          onSwitchCodex={handleSwitchCodex}
           onJumpToEnglishVerse={handleJumpToVerseFromCodex}
           onOpenCampaign={handleOpenCampaignFromCodex}
           onOpenWordSearch={handleOpenWordSearchFromCodex}

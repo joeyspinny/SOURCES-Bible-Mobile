@@ -19,8 +19,6 @@
   font-family: var(--font-sans, 'Inter', sans-serif);
   padding-top: var(--safe-top, 0px);
   padding-bottom: var(--safe-bottom, 0px);
-  user-select: none;
-  -webkit-user-select: none;
   animation: codexFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
@@ -54,6 +52,8 @@
   background: rgba(8, 11, 20, 0.94);
   border-bottom: 1px solid rgba(246, 200, 95, 0.18);
   z-index: 4;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .codex-back-btn {
@@ -164,6 +164,8 @@
   width: 100%;
   overflow: hidden;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   background:
     radial-gradient(ellipse at 50% 45%, rgba(28, 24, 18, 0.52) 0%, rgba(7, 9, 16, 0.94) 72%),
     #060811;
@@ -319,7 +321,8 @@
   background: rgba(246, 200, 95, 0.09);
 }
 
-.codex-word-box.is-active {
+.codex-word-box.is-active,
+.codex-word-box.is-selected {
   border: 1.5px solid #ffd86b;
   background: rgba(246, 200, 95, 0.24);
   box-shadow:
@@ -578,6 +581,8 @@
   justify-content: center;
   padding: 2px 10px 4px;
   gap: 3px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .codex-drag-handle-bar {
@@ -635,6 +640,8 @@
   padding: 0 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .codex-tray-topbar-left {
@@ -806,6 +813,7 @@
   padding: 7px 12px 10px;
   user-select: text;
   -webkit-user-select: text;
+  -webkit-touch-callout: default;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -847,6 +855,23 @@
   line-height: 1.44;
   color: rgba(244, 236, 224, 0.92);
   margin: 0;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.codex-en-word {
+  display: inline;
+  cursor: pointer;
+  border-radius: 3px;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.codex-en-word:hover {
+  background: rgba(246, 200, 95, 0.14);
 }
 
 .codex-en-highlight {
@@ -854,8 +879,11 @@
   color: #fff3cc;
   border-bottom: 1.5px solid #f6c85f;
   border-radius: 3px;
-  padding: 0 3px;
+  padding: 0 2px;
   font-weight: 600;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 
 .codex-bsb-pill {
@@ -904,6 +932,9 @@
   border-radius: 6px;
   border-left: 2px solid transparent;
   cursor: pointer;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 
 .codex-continuous-verse.is-active {
@@ -917,6 +948,8 @@
   font-weight: 700;
   color: #f6c85f;
   margin-right: 6px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* Expanded Interlinear Sheet (Detent 3) */
@@ -930,6 +963,7 @@
   gap: 14px;
   user-select: text;
   -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 
 .codex-section-label {
@@ -1099,6 +1133,8 @@
   background: rgba(6, 9, 17, 0.98);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   z-index: 6;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .codex-flip-btn {

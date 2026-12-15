@@ -281,6 +281,9 @@ async function measureCodexReaderLayout(page, vw, vh) {
       imageNaturalWidth: imgEl ? imgEl.naturalWidth : 0,
       imageNaturalHeight: imgEl ? imgEl.naturalHeight : 0,
       wordBoxCount: document.querySelectorAll('.codex-word-box').length,
+      unselectedWordBoxCount: document.querySelectorAll('.codex-word-box:not(.is-selected)').length,
+      boxesTogglePressed: document.querySelector('[data-testid="codex-words-toggle"]')?.getAttribute('aria-pressed') || null,
+      colIndicatorText: document.querySelector('[data-testid="codex-col-indicator"]')?.textContent?.trim() || '',
       spotlightScript: spotlightScriptEl?.textContent?.trim() || '',
       spotlightPhonetic: spotlightPhoneticEl?.textContent?.trim() || '',
       spotlightGloss: spotlightGlossEl?.textContent?.trim() || '',
@@ -325,7 +328,12 @@ function assertAboveTheFoldGate(m, { minCanvasHeight = 240, isRtl = false } = {}
   }
 
   if (m.imageNaturalWidth <= 0) failures.push('Folio image naturalWidth <= 0');
-  if (m.wordBoxCount <= 0) failures.push('Expected > 0 .codex-word-box overlays');
+  if (m.wordBoxCount < 1 || m.wordBoxCount > 3) {
+    failures.push(`Expected selected-word-only default .codex-word-box count in [1..3], got ${m.wordBoxCount}`);
+  }
+  if (m.unselectedWordBoxCount !== 0) {
+    failures.push(`Expected 0 unselected .codex-word-box:not(.is-selected) by default, got ${m.unselectedWordBoxCount}`);
+  }
 
   if (!m.tray) {
     failures.push('Tray [data-testid="codex-tray"] not visible');
@@ -408,7 +416,16 @@ async function testWordTapAcrossVerseBoundaries(page) {
     english: document.querySelector('.codex-passage-english-line')?.textContent?.trim() || '',
   }));
 
-  // Find a .codex-word-box NOT in the active verse, strictly inside the unobscured canvas center area
+  // Temporarily toggle Boxes ON to locate a non-active-verse word's canvas coordinates, then toggle OFF so tap hits unboxed parchment
+  const boxesToggle = page.locator('[data-testid="codex-words-toggle"]');
+  await boxesToggle.click();
+  await page.waitForTimeout(120);
+
+  const boxesOnCount = await page.locator('.codex-word-box').count();
+  if (boxesOnCount <= 50) {
+    failures.push(`Toggling Boxes ON expected > 50 .codex-word-box elements, got ${boxesOnCount}`);
+  }
+
   const tapCandidate = await page.evaluate(() => {
     const canvas = document.querySelector('[data-testid="codex-canvas"]');
     if (!canvas) return null;
@@ -431,10 +448,21 @@ async function testWordTapAcrossVerseBoundaries(page) {
     return null;
   });
 
-  let method = 'canvas-word-box-tap';
+  await boxesToggle.click();
+  await page.waitForTimeout(120);
+
+  const boxesOffStats = await page.evaluate(() => ({
+    total: document.querySelectorAll('.codex-word-box').length,
+    unselected: document.querySelectorAll('.codex-word-box:not(.is-selected)').length,
+  }));
+  if (boxesOffStats.total < 1 || boxesOffStats.total > 3 || boxesOffStats.unselected !== 0) {
+    failures.push(`Toggling Boxes OFF failed to return to selected-word-only: ${JSON.stringify(boxesOffStats)}`);
+  }
+
+  let method = 'unboxed-canvas-word-tap';
   if (tapCandidate) {
     await page.mouse.click(tapCandidate.cx, tapCandidate.cy);
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(260);
   } else {
     // Fallback: click another verse button in tray nav if no non-active-verse box was in initial zoom window
     method = 'tray-next-verse-fallback';
@@ -444,7 +472,7 @@ async function testWordTapAcrossVerseBoundaries(page) {
       await page.waitForTimeout(250);
     } else {
       failures.push('No non-active-verse word box visible on canvas and no adjacent verse button found');
-      return { method, before, after: before, failures };
+      return { method, before, after: before, boxesOnCount, boxesOffStats, failures };
     }
   }
 
@@ -452,19 +480,24 @@ async function testWordTapAcrossVerseBoundaries(page) {
     ref: document.querySelector('.codex-tray-ref')?.textContent?.trim() || '',
     script: document.querySelector('.codex-spotlight-script')?.textContent?.trim() || '',
     english: document.querySelector('.codex-passage-english-line')?.textContent?.trim() || '',
+    wordBoxCount: document.querySelectorAll('.codex-word-box').length,
+    unselectedCount: document.querySelectorAll('.codex-word-box:not(.is-selected)').length,
   }));
 
   if (after.ref === before.ref) {
-    failures.push(`Cross-verse tap did not change verse reference (stayed "${before.ref}")`);
+    failures.push(`Cross-verse unboxed tap did not change verse reference (stayed "${before.ref}")`);
   }
   if (!after.script) {
-    failures.push('Cross-verse tap resulted in empty spotlight script');
+    failures.push('Cross-verse unboxed tap resulted in empty spotlight script');
   }
   if (!after.english || after.english === before.english) {
-    failures.push(`Cross-verse tap did not update English translation cleanly`);
+    failures.push('Cross-verse unboxed tap did not update English translation cleanly');
+  }
+  if (after.wordBoxCount < 1 || after.wordBoxCount > 3 || after.unselectedCount !== 0) {
+    failures.push(`After unboxed tap, expected only selected word boxed, got ${JSON.stringify(after)}`);
   }
 
-  return { method, tapCandidate, before, after, failures };
+  return { method, tapCandidate, boxesOnCount, boxesOffStats, before, after, failures };
 }
 
 async function testTrayDetents(page, vw, vh, whisperScreenshotPath = null) {
@@ -715,10 +748,50 @@ async function testVaticanusLacunaEndplate(browser, baseUrl, screenshotsDir) {
     const endplateCount = await page.locator('[data-testid="codex-lacuna-endplate"]').count();
     if (endplateCount > 0) failures.push('Escape did not dismiss lacuna endplate back to p.1518');
 
+    // Re-open Lacuna Endplate and test Live Vaticanus p.1518 -> Sinaiticus 291v Heb 9:15 Bridge
+    await page.locator('[data-testid="codex-next-btn"]').click();
+    await page.waitForSelector('[data-testid="codex-lacuna-sinaiticus-btn"]', { state: 'visible', timeout: 8000 });
+    await page.locator('[data-testid="codex-lacuna-sinaiticus-btn"]').click();
+
+    await waitForCodexReaderReady(page, '291v');
+    const bridgeState = await page.evaluate(() => {
+      const img = document.querySelector('[data-testid="codex-canvas"] img.codex-folio-img');
+      return {
+        codexId: document.querySelector('[data-testid="codex-reader-view"]')?.getAttribute('data-codex-id') || null,
+        counter: document.querySelector('[data-testid="codex-folio-counter"]')?.textContent?.trim() || '',
+        trayRef: document.querySelector('.codex-tray-ref')?.textContent?.trim() || '',
+        colIndicator: document.querySelector('[data-testid="codex-col-indicator"]')?.textContent?.trim() || '',
+        naturalWidth: img ? img.naturalWidth : 0,
+        overflowX: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+        wordBoxCount: document.querySelectorAll('.codex-word-box').length,
+        unselectedWordBoxCount: document.querySelectorAll('.codex-word-box:not(.is-selected)').length,
+      };
+    });
+
+    if (bridgeState.codexId !== 'codex-sinaiticus') {
+      failures.push(`Lacuna bridge expected codex-sinaiticus, got "${bridgeState.codexId}"`);
+    }
+    if (!bridgeState.counter.includes('291v')) {
+      failures.push(`Lacuna bridge expected folio 291v, got "${bridgeState.counter}"`);
+    }
+    if (!/Hebrews\s*9:15/i.test(bridgeState.trayRef)) {
+      failures.push(`Lacuna bridge expected Hebrews 9:15 in trayRef, got "${bridgeState.trayRef}"`);
+    }
+    if (bridgeState.naturalWidth <= 0) {
+      failures.push('Lacuna bridge Sinaiticus 291v image naturalWidth <= 0');
+    }
+    if (bridgeState.overflowX > 0) {
+      failures.push(`Lacuna bridge Sinaiticus 291v overflowX=${bridgeState.overflowX}px`);
+    }
+
+    if (screenshotsDir) {
+      await page.screenshot({ path: path.join(screenshotsDir, 'codex_11_sinaiticus_heb9_bridge_375x667.png') });
+    }
+
     if (pageErrors.length > 0) failures.push(`pageErrors: ${pageErrors.join(' | ')}`);
     if (consoleErrors.length > 0) failures.push(`consoleErrors: ${consoleErrors.join(' | ')}`);
 
-    return { endplate, pageErrors, consoleErrors, failures };
+    return { endplate, bridgeState, pageErrors, consoleErrors, failures };
   } finally {
     await ctx.close();
   }
@@ -1073,6 +1146,391 @@ async function runVaticanusViewportSuite(browser, baseUrl, vp, screenshotsDir) {
   }
 }
 
+async function testVaticanusCleanBoxesAndEnglish375x667(browser, baseUrl, screenshotsDir) {
+  const ctx = await browser.newContext({
+    viewport: { width: 375, height: 667 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await ctx.newPage();
+  const { pageErrors, consoleErrors } = attachErrorListeners(page);
+  const failures = [];
+
+  try {
+    await page.goto(`${baseUrl}/?codex=codex-vaticanus&folio=p.1235`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 30000,
+    });
+    await waitForCodexReaderReady(page, 'p.1235');
+
+    // 1. Selected-Word-Only Box Default (375x667)
+    const defaultBoxes = await page.evaluate(() => ({
+      total: document.querySelectorAll('.codex-word-box').length,
+      unselected: document.querySelectorAll('.codex-word-box:not(.is-selected)').length,
+      pressed: document.querySelector('[data-testid="codex-words-toggle"]')?.getAttribute('aria-pressed') || null,
+    }));
+    if (defaultBoxes.total < 1 || defaultBoxes.total > 3) {
+      failures.push(`p.1235 default .codex-word-box count expected in [1..3], got ${defaultBoxes.total}`);
+    }
+    if (defaultBoxes.unselected !== 0) {
+      failures.push(`p.1235 default unselected .codex-word-box count expected 0, got ${defaultBoxes.unselected}`);
+    }
+    if (defaultBoxes.pressed !== 'false') {
+      failures.push(`p.1235 Boxes toggle expected aria-pressed="false" by default, got "${defaultBoxes.pressed}"`);
+    }
+
+    const boxesToggle = page.locator('[data-testid="codex-words-toggle"]');
+    await boxesToggle.click();
+    await page.waitForTimeout(140);
+    const boxesOn = await page.evaluate(() => ({
+      total: document.querySelectorAll('.codex-word-box').length,
+      pressed: document.querySelector('[data-testid="codex-words-toggle"]')?.getAttribute('aria-pressed') || null,
+    }));
+    if (boxesOn.total <= 50) {
+      failures.push(`p.1235 Boxes ON expected > 50 .codex-word-box elements, got ${boxesOn.total}`);
+    }
+    if (boxesOn.pressed !== 'true') {
+      failures.push(`p.1235 Boxes ON expected aria-pressed="true", got "${boxesOn.pressed}"`);
+    }
+
+    await boxesToggle.click();
+    await page.waitForTimeout(140);
+    const boxesOff = await page.evaluate(() => ({
+      total: document.querySelectorAll('.codex-word-box').length,
+      unselected: document.querySelectorAll('.codex-word-box:not(.is-selected)').length,
+      pressed: document.querySelector('[data-testid="codex-words-toggle"]')?.getAttribute('aria-pressed') || null,
+    }));
+    if (boxesOff.total < 1 || boxesOff.total > 3 || boxesOff.unselected !== 0 || boxesOff.pressed !== 'false') {
+      failures.push(`p.1235 Boxes OFF did not return to selected-word-only: ${JSON.stringify(boxesOff)}`);
+    }
+
+    // 2. Selectable & Tappable English Text in Paired mode
+    const pairedBefore = await page.evaluate(() => {
+      const enLine = document.querySelector('.codex-passage-english-line');
+      const enStyle = enLine ? window.getComputedStyle(enLine) : null;
+      const words = Array.from(document.querySelectorAll('.codex-passage-english-line .codex-en-word')).map((el, idx) => ({
+        idx,
+        text: el.textContent?.trim() || '',
+        isHighlighted: el.classList.contains('codex-en-highlight'),
+      }));
+      const stopWords = new Set(['the', 'and', 'of', 'to', 'in', 'a', 'an', 'is', 'was', 'for', 'with', 'from', 'son', 'book']);
+      const candidate =
+        words.find((w) => !w.isHighlighted && w.text.length >= 5 && !stopWords.has(w.text.toLowerCase())) ||
+        words.find((w) => !w.isHighlighted && w.text.length >= 4) ||
+        words[words.length - 1] ||
+        null;
+      return {
+        userSelect: enStyle?.userSelect || '',
+        webkitUserSelect: enStyle?.webkitUserSelect || '',
+        script: document.querySelector('.codex-spotlight-script')?.textContent?.trim() || '',
+        gloss: document.querySelector('.codex-spotlight-gloss')?.textContent?.trim() || '',
+        highlightText: document.querySelector('[data-testid="codex-en-highlight"]')?.textContent?.trim() || '',
+        candidate,
+      };
+    });
+
+    if (pairedBefore.userSelect !== 'text') {
+      failures.push(`Expected .codex-passage-english-line userSelect === "text", got "${pairedBefore.userSelect}"`);
+    }
+    if (!pairedBefore.candidate) {
+      failures.push('No tappable .codex-en-word candidate found in Paired mode on p.1235');
+    } else {
+      await page.locator('.codex-passage-english-line .codex-en-word').nth(pairedBefore.candidate.idx).click();
+      await page.waitForTimeout(420);
+    }
+
+    const pairedAfter = await page.evaluate(() => ({
+      script: document.querySelector('.codex-spotlight-script')?.textContent?.trim() || '',
+      gloss: document.querySelector('.codex-spotlight-gloss')?.textContent?.trim() || '',
+      highlightText: document.querySelector('[data-testid="codex-en-highlight"]')?.textContent?.trim() || '',
+      wordBoxCount: document.querySelectorAll('.codex-word-box').length,
+      unselectedWordBoxCount: document.querySelectorAll('.codex-word-box:not(.is-selected)').length,
+    }));
+
+    if (!pairedAfter.script || pairedAfter.script === pairedBefore.script) {
+      failures.push(`Paired English word tap did not update spotlight script ("${pairedBefore.script}" -> "${pairedAfter.script}")`);
+    }
+    if (!pairedAfter.highlightText) {
+      failures.push('Paired English word tap resulted in missing [data-testid="codex-en-highlight"]');
+    } else if (
+      pairedBefore.candidate &&
+      pairedAfter.highlightText.toLowerCase() !== pairedBefore.candidate.text.toLowerCase() &&
+      pairedAfter.highlightText === pairedBefore.highlightText
+    ) {
+      failures.push(
+        `[data-testid="codex-en-highlight"] did not move to tapped word "${pairedBefore.candidate.text}" (stayed "${pairedAfter.highlightText}")`,
+      );
+    }
+    if (pairedAfter.wordBoxCount < 1 || pairedAfter.wordBoxCount > 3 || pairedAfter.unselectedWordBoxCount !== 0) {
+      failures.push(`Expected pure clean vellum (1..3 selected boxes only) after English tap, got ${JSON.stringify(pairedAfter)}`);
+    }
+
+    if (screenshotsDir) {
+      await page.screenshot({ path: path.join(screenshotsDir, 'codex_09_vaticanus_clean_375x667.png') });
+    }
+
+    // 3. Switch to ESV mode, tap an .codex-en-word in another verse
+    await page.locator('[data-testid="codex-tray-mode-toggle"] button', { hasText: 'ESV' }).click();
+    await page.waitForTimeout(320);
+
+    const esvBefore = await page.evaluate(() => {
+      const activeVerse = document.querySelector('.codex-continuous-verse.is-active');
+      const activeKey = activeVerse?.getAttribute('data-verse-key') || '';
+      const otherWords = Array.from(document.querySelectorAll('.codex-continuous-verse:not(.is-active) .codex-en-word'));
+      const stopWords = new Set(['the', 'and', 'of', 'to', 'in', 'a', 'an', 'was', 'for', 'with', 'from']);
+      const wordsMeta = otherWords.map((el, idx) => ({
+        idx,
+        text: el.textContent?.trim() || '',
+        verseKey: el.closest('.codex-continuous-verse')?.getAttribute('data-verse-key') || '',
+      }));
+      const candidate =
+        wordsMeta.find((w) => w.text.length >= 5 && !stopWords.has(w.text.toLowerCase())) ||
+        wordsMeta.find((w) => w.text.length >= 4) ||
+        wordsMeta[0] ||
+        null;
+      return {
+        activeKey,
+        ref: document.querySelector('.codex-tray-ref')?.textContent?.trim() || '',
+        script: document.querySelector('.codex-spotlight-script')?.textContent?.trim() || '',
+        candidate,
+      };
+    });
+
+    if (!esvBefore.candidate) {
+      failures.push('No .codex-en-word found in another verse in ESV mode');
+    } else {
+      await page.locator('.codex-continuous-verse:not(.is-active) .codex-en-word').nth(esvBefore.candidate.idx).click();
+      await page.waitForTimeout(440);
+    }
+
+    const esvAfter = await page.evaluate(() => {
+      const activeVerse = document.querySelector('.codex-continuous-verse.is-active');
+      const highlightEl = activeVerse?.querySelector('[data-testid="codex-en-highlight"]') || document.querySelector('[data-testid="codex-en-highlight"]');
+      return {
+        activeKey: activeVerse?.getAttribute('data-verse-key') || '',
+        ref: document.querySelector('.codex-tray-ref')?.textContent?.trim() || '',
+        script: document.querySelector('.codex-spotlight-script')?.textContent?.trim() || '',
+        gloss: document.querySelector('.codex-spotlight-gloss')?.textContent?.trim() || '',
+        highlightText: highlightEl?.textContent?.trim() || '',
+        highlightInActiveVerse: Boolean(activeVerse?.querySelector('[data-testid="codex-en-highlight"]')),
+      };
+    });
+
+    if (!esvAfter.activeKey || esvAfter.activeKey === esvBefore.activeKey) {
+      failures.push(`ESV English word tap did not switch active verse (stayed "${esvBefore.activeKey}")`);
+    }
+    if (esvBefore.candidate && esvAfter.activeKey !== esvBefore.candidate.verseKey) {
+      failures.push(`ESV drawer sync mismatch: expected "${esvBefore.candidate.verseKey}", got "${esvAfter.activeKey}"`);
+    }
+    if (!esvAfter.script || !esvAfter.gloss) {
+      failures.push('ESV English word tap resulted in empty spotlight script or gloss');
+    }
+    if (!esvAfter.highlightText || !esvAfter.highlightInActiveVerse) {
+      failures.push(`ESV English word tap missing [data-testid="codex-en-highlight"] inside active verse: ${JSON.stringify(esvAfter)}`);
+    }
+
+    if (pageErrors.length > 0) failures.push(`pageErrors: ${pageErrors.join(' | ')}`);
+    if (consoleErrors.length > 0) failures.push(`consoleErrors: ${consoleErrors.join(' | ')}`);
+
+    return {
+      defaultBoxes,
+      boxesOn,
+      boxesOff,
+      pairedBefore,
+      pairedAfter,
+      esvBefore,
+      esvAfter,
+      pageErrors,
+      consoleErrors,
+      failures,
+    };
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function testSinaiticusViewport(browser, baseUrl, vp, screenshotsDir) {
+  const ctx = await browser.newContext({
+    viewport: { width: vp.vw, height: vp.vh },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await ctx.newPage();
+  const { pageErrors, consoleErrors } = attachErrorListeners(page);
+  const failures = [];
+
+  try {
+    await page.goto(`${baseUrl}/?codex=codex-sinaiticus&folio=247r`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 30000,
+    });
+    await waitForCodexReaderReady(page, '247r');
+
+    const fold = await measureCodexReaderLayout(page, vp.vw, vp.vh);
+    failures.push(...assertAboveTheFoldGate(fold, { minCanvasHeight: 350, isRtl: false }));
+
+    if (fold.codexId !== 'codex-sinaiticus') {
+      failures.push(`Expected codexId="codex-sinaiticus", got "${fold.codexId}"`);
+    }
+    if (fold.colIndicatorText !== 'Col 1 / 4') {
+      failures.push(`Expected 4-column indicator "Col 1 / 4", got "${fold.colIndicatorText}"`);
+    }
+
+    if (screenshotsDir && vp.vw === 360 && vp.vh === 640) {
+      await page.screenshot({ path: path.join(screenshotsDir, 'codex_10_sinaiticus_john1_360x640.png') });
+    }
+
+    let jumpData = null;
+    if (vp.vw === 375 && vp.vh === 667) {
+      await page.locator('[data-testid="codex-jump-btn"]').click();
+      await page.waitForSelector('[data-testid="codex-jump-sheet"]', { state: 'visible', timeout: 8000 });
+      await page.waitForTimeout(240);
+
+      jumpData = await page.evaluate(() => {
+        const sheet = document.querySelector('[data-testid="codex-jump-sheet"]');
+        const sections = Array.from(sheet?.querySelectorAll('.codex-jump-section-title') || []).map((el) =>
+          el.textContent?.trim() || '',
+        );
+        const grids = Array.from(sheet?.querySelectorAll('.codex-jump-books-grid') || []);
+        const paulIdx = sections.findIndex((s) => /paul/i.test(s));
+        const paulBooks =
+          paulIdx >= 0 && grids[paulIdx]
+            ? Array.from(grids[paulIdx].querySelectorAll('.codex-jump-book-name')).map((el) =>
+                el.textContent?.trim() || '',
+              )
+            : [];
+        const lacunaCount = sheet?.querySelectorAll('.codex-jump-book-btn.is-lacuna').length ?? -1;
+        return { sections, paulBooks, lacunaCount };
+      });
+
+      const gIdx = jumpData.sections.findIndex((s) => /gospel/i.test(s));
+      const pIdx = jumpData.sections.findIndex((s) => /paul/i.test(s));
+      const aIdx = jumpData.sections.findIndex((s) => /acts/i.test(s));
+      const cIdx = jumpData.sections.findIndex((s) => /catholic/i.test(s));
+      const rIdx = jumpData.sections.findIndex((s) => /revelation/i.test(s));
+      if (!(gIdx === 0 && pIdx === 1 && aIdx === 2 && cIdx === 3 && rIdx === 4)) {
+        failures.push(`Sinaiticus physical section order mismatch: ${JSON.stringify(jumpData.sections)}`);
+      }
+      const hebIdx = jumpData.paulBooks.findIndex((b) => /^Hebrews$/i.test(b));
+      const tim1Idx = jumpData.paulBooks.findIndex((b) => /^1\s*Timothy$/i.test(b));
+      if (hebIdx < 0 || tim1Idx < 0 || !(hebIdx < tim1Idx)) {
+        failures.push(`Sinaiticus Pauline order expected Hebrews before 1 Timothy, got ${JSON.stringify(jumpData.paulBooks)}`);
+      }
+      if (jumpData.lacunaCount !== 0) {
+        failures.push(`Sinaiticus expected 0 lacuna books, got ${jumpData.lacunaCount}`);
+      }
+
+      if (screenshotsDir) {
+        await page.screenshot({ path: path.join(screenshotsDir, 'codex_12_sinaiticus_jump_375x667.png') });
+      }
+
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+      if ((await page.locator('[data-testid="codex-jump-sheet"]').count()) > 0) {
+        failures.push('Escape did not close Sinaiticus Jump Sheet');
+      }
+    }
+
+    if (pageErrors.length > 0) failures.push(`pageErrors: ${pageErrors.join(' | ')}`);
+    if (consoleErrors.length > 0) failures.push(`consoleErrors: ${consoleErrors.join(' | ')}`);
+
+    return {
+      viewport: `${vp.vw}x${vp.vh}`,
+      fold: {
+        header: roundRect(fold.header),
+        canvas: roundRect(fold.canvas),
+        tray: roundRect(fold.tray),
+        flipDock: roundRect(fold.flipDock),
+        feedbackBtn: roundRect(fold.feedbackBtn),
+        overflowX: fold.overflowX,
+        imageNaturalSize: `${fold.imageNaturalWidth}x${fold.imageNaturalHeight}`,
+        colIndicatorText: fold.colIndicatorText,
+        wordBoxCount: fold.wordBoxCount,
+        unselectedWordBoxCount: fold.unselectedWordBoxCount,
+        trayRefText: fold.trayRefText,
+      },
+      jumpData,
+      pageErrors,
+      consoleErrors,
+      failures,
+    };
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function testJourneyBSinaiticus375x667(browser, baseUrl) {
+  const ctx = await browser.newContext({
+    viewport: { width: 375, height: 667 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await ctx.newPage();
+  const { pageErrors, consoleErrors } = attachErrorListeners(page);
+  const failures = [];
+
+  try {
+    await page.goto(`${baseUrl}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.locator('[data-testid="nav-tab-sources"]').waitFor({ state: 'visible', timeout: 20000 });
+    await page.locator('[data-testid="nav-tab-sources"]').click();
+
+    const row = page.locator('[data-testid="intermediary-source-row-codex-sinaiticus"]');
+    await row.waitFor({ state: 'visible', timeout: 10000 });
+    await row.click();
+
+    await page.waitForSelector('[data-testid="isv-overlay"]', { state: 'visible', timeout: 10000 });
+    const openBtn = page.locator('[data-testid="source-open-codex-btn"]');
+    await openBtn.waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(550);
+
+    const overview = await page.evaluate(() => ({
+      title: document.querySelector('#isv-book-title')?.textContent?.trim() || '',
+      btnText: document.querySelector('[data-testid="source-open-codex-btn"]')?.textContent?.trim() || '',
+      overflowX: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+    }));
+
+    if (!/Open & Read Codex/i.test(overview.btnText) || !/266 NT folios/i.test(overview.btnText)) {
+      failures.push(`Sinaiticus Journey B CTA mismatch: "${overview.btnText}"`);
+    }
+    if (overview.overflowX > 0) {
+      failures.push(`Sinaiticus Journey B overview overflowX=${overview.overflowX}px`);
+    }
+
+    await openBtn.click();
+    await waitForCodexReaderReady(page, null);
+
+    const readerOpened = await page.evaluate(() => {
+      const img = document.querySelector('[data-testid="codex-canvas"] img.codex-folio-img');
+      return {
+        codexId: document.querySelector('[data-testid="codex-reader-view"]')?.getAttribute('data-codex-id') || null,
+        colIndicator: document.querySelector('[data-testid="codex-col-indicator"]')?.textContent?.trim() || '',
+        counter: document.querySelector('[data-testid="codex-folio-counter"]')?.textContent?.trim() || '',
+        naturalWidth: img ? img.naturalWidth : 0,
+      };
+    });
+
+    if (readerOpened.codexId !== 'codex-sinaiticus') {
+      failures.push(`Journey B Sinaiticus expected codex-sinaiticus, got "${readerOpened.codexId}"`);
+    }
+    if (readerOpened.naturalWidth <= 0) {
+      failures.push('Journey B Sinaiticus image naturalWidth <= 0');
+    }
+
+    await page.locator('[data-testid="codex-back-btn"]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="codex-reader-view"]'), { timeout: 8000 });
+
+    if (pageErrors.length > 0) failures.push(`pageErrors: ${pageErrors.join(' | ')}`);
+    if (consoleErrors.length > 0) failures.push(`consoleErrors: ${consoleErrors.join(' | ')}`);
+
+    return { overview, readerOpened, pageErrors, consoleErrors, failures };
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.screenshotsDir) {
@@ -1091,9 +1549,12 @@ async function main() {
     distDir: opts.distDir,
     screenshotsDir: opts.screenshotsDir,
     vaticanusViewports: [],
+    vaticanusCleanBoxesAndEnglish: null,
+    sinaiticusViewports: [],
     vaticanusLacunaEndplate: null,
     leningradRtl375x667: null,
     journeyBOverview: null,
+    journeyBSinaiticus: null,
     journeyAVersePivot: null,
     passed: true,
   };
@@ -1111,6 +1572,22 @@ async function main() {
       if (res.failures.length > 0) report.passed = false;
     }
 
+    report.vaticanusCleanBoxesAndEnglish = await testVaticanusCleanBoxesAndEnglish375x667(
+      browser,
+      baseUrl,
+      opts.screenshotsDir,
+    );
+    if (report.vaticanusCleanBoxesAndEnglish.failures.length > 0) report.passed = false;
+
+    for (const vp of [
+      { vw: 360, vh: 640 },
+      { vw: 375, vh: 667 },
+    ]) {
+      const res = await testSinaiticusViewport(browser, baseUrl, vp, opts.screenshotsDir);
+      report.sinaiticusViewports.push(res);
+      if (res.failures.length > 0) report.passed = false;
+    }
+
     report.vaticanusLacunaEndplate = await testVaticanusLacunaEndplate(browser, baseUrl, opts.screenshotsDir);
     if (report.vaticanusLacunaEndplate.failures.length > 0) report.passed = false;
 
@@ -1119,6 +1596,9 @@ async function main() {
 
     report.journeyBOverview = await testJourneyBCodexOverview(browser, baseUrl, opts.screenshotsDir);
     if (report.journeyBOverview.failures.length > 0) report.passed = false;
+
+    report.journeyBSinaiticus = await testJourneyBSinaiticus375x667(browser, baseUrl);
+    if (report.journeyBSinaiticus.failures.length > 0) report.passed = false;
 
     report.journeyAVersePivot = await testJourneyAVersePivot(browser, baseUrl);
     if (report.journeyAVersePivot.failures.length > 0) report.passed = false;
@@ -1137,6 +1617,7 @@ async function main() {
         `tray=${f.tray?.height}px [${f.tray?.top}..${f.tray?.bottom}], ` +
         `flipDock=${f.flipDock?.height}px [${f.flipDock?.top}..${f.flipDock?.bottom}], ` +
         `fbBtn=${f.feedbackBtn ? 'VISIBLE' : 'hidden'}, overflowX=${f.overflowX}px, ` +
+        `boxesDefault=${f.wordBoxCount}, boxesOn=${vp.crossVerseTap.boxesOnCount}, ` +
         `whisper(tray=${vp.detents.whisper.trayHeight}px, canvas=${vp.detents.whisper.canvasHeight}px), ` +
         `expanded(tray=${vp.detents.expanded.trayHeight}px, chips=${vp.detents.expanded.interlinearChips}), ` +
         `crossVerse=${vp.crossVerseTap.before.ref}->${vp.crossVerseTap.after.ref}`,
@@ -1144,9 +1625,33 @@ async function main() {
     for (const err of vp.failures) console.error(`   FAIL: ${err}`);
   }
 
+  const cln = report.vaticanusCleanBoxesAndEnglish;
+  console.log(
+    `[${cln.failures.length === 0 ? 'PASS' : 'FAIL'}] Vaticanus p.1235 Clean Boxes & Interactive English (375x667): ` +
+      `defaultBoxes=${cln.defaultBoxes.total} (unselected=${cln.defaultBoxes.unselected}), ` +
+      `boxesOn=${cln.boxesOn.total}, boxesOff=${cln.boxesOff.total}, userSelect=${cln.pairedBefore.userSelect}, ` +
+      `pairedTap="${cln.pairedBefore.candidate?.text}" (${cln.pairedBefore.script}->${cln.pairedAfter.script}, hl="${cln.pairedAfter.highlightText}"), ` +
+      `esvTap=${cln.esvBefore.activeKey}->${cln.esvAfter.activeKey} (hl="${cln.esvAfter.highlightText}")`,
+  );
+  for (const err of cln.failures) console.error(`   FAIL: ${err}`);
+
+  for (const sv of report.sinaiticusViewports) {
+    const f = sv.fold;
+    console.log(
+      `[${sv.failures.length === 0 ? 'PASS' : 'FAIL'}] Sinaiticus 247r John 1 (${sv.viewport}): ` +
+        `header=${f.header?.height}px, canvas=${f.canvas?.height}px, tray=${f.tray?.height}px, ` +
+        `flipDock=${f.flipDock?.height}px, col="${f.colIndicatorText}", img=${f.imageNaturalSize}, ` +
+        `fbBtn=${f.feedbackBtn ? 'VISIBLE' : 'hidden'}, overflowX=${f.overflowX}px` +
+        (sv.jumpData ? `, sections=${sv.jumpData.sections.join('->')}, lacunae=${sv.jumpData.lacunaCount}` : ''),
+    );
+    for (const err of sv.failures) console.error(`   FAIL: ${err}`);
+  }
+
   const lac = report.vaticanusLacunaEndplate;
   console.log(
-    `[${lac.failures.length === 0 ? 'PASS' : 'FAIL'}] Vaticanus p.1518 Lacuna Endplate (375x667): eyebrow="${lac.endplate.eyebrow}", overflowX=${lac.endplate.overflowX}px`,
+    `[${lac.failures.length === 0 ? 'PASS' : 'FAIL'}] Vaticanus p.1518 Lacuna & Sinaiticus Bridge (375x667): ` +
+      `eyebrow="${lac.endplate.eyebrow}", bridgeCodex=${lac.bridgeState?.codexId}, ` +
+      `bridgeFolio="${lac.bridgeState?.counter}", bridgeRef="${lac.bridgeState?.trayRef}", imgW=${lac.bridgeState?.naturalWidth}`,
   );
   for (const err of lac.failures) console.error(`   FAIL: ${err}`);
 
@@ -1162,9 +1667,15 @@ async function main() {
 
   const jb = report.journeyBOverview;
   console.log(
-    `[${jb.failures.length === 0 ? 'PASS' : 'FAIL'}] Journey B (3D Overview -> Open & Read Codex -> Back): cta="${jb.overviewMetrics.btnText}", codexId=${jb.readerOpened.codexId}, returned=${jb.returnedToOverview.isvVisible}`,
+    `[${jb.failures.length === 0 ? 'PASS' : 'FAIL'}] Journey B Vaticanus (3D Overview -> Open & Read Codex -> Back): cta="${jb.overviewMetrics.btnText}", codexId=${jb.readerOpened.codexId}, returned=${jb.returnedToOverview.isvVisible}`,
   );
   for (const err of jb.failures) console.error(`   FAIL: ${err}`);
+
+  const jbs = report.journeyBSinaiticus;
+  console.log(
+    `[${jbs.failures.length === 0 ? 'PASS' : 'FAIL'}] Journey B Sinaiticus (Sources -> Codex Sinaiticus -> Back): cta="${jbs.overview.btnText}", codexId=${jbs.readerOpened.codexId}, col="${jbs.readerOpened.colIndicator}", imgW=${jbs.readerOpened.naturalWidth}`,
+  );
+  for (const err of jbs.failures) console.error(`   FAIL: ${err}`);
 
   const ja = report.journeyAVersePivot;
   console.log(

@@ -11,8 +11,10 @@ const DATASET_PATH = path.join(ROOT, 'src/data/bibleDataset.json');
 const PIXEL_MAP_DIR = path.join(ROOT, 'public/pixel-map');
 const VAT_IMG_DIR = path.join(ROOT, 'public/images/vaticanus');
 const LEN_IMG_DIR = path.join(ROOT, 'public/images/leningrad');
+const SIN_IMG_DIR = path.join(ROOT, 'public/images/sinaiticus');
 const OUT_VAT_PATH = path.join(ROOT, 'public/bible-text/codex-vaticanus-folios.json');
 const OUT_LEN_PATH = path.join(ROOT, 'public/bible-text/leningrad-codex-folios.json');
+const OUT_SIN_PATH = path.join(ROOT, 'public/bible-text/codex-sinaiticus-folios.json');
 
 const dataset = JSON.parse(fs.readFileSync(DATASET_PATH, 'utf8'));
 const bookMetaById = new Map();
@@ -134,6 +136,49 @@ const LENINGRAD_SECTIONS = [
   },
 ];
 
+const SINAITICUS_SECTIONS = [
+  {
+    id: 'gospels',
+    label: 'Gospels',
+    books: ['matthew', 'mark', 'luke', 'john'],
+  },
+  {
+    id: 'pauline-epistles',
+    label: 'Pauline Epistles',
+    books: [
+      'romans',
+      '1-corinthians',
+      '2-corinthians',
+      'galatians',
+      'ephesians',
+      'philippians',
+      'colossians',
+      '1-thessalonians',
+      '2-thessalonians',
+      'hebrews',
+      '1-timothy',
+      '2-timothy',
+      'titus',
+      'philemon',
+    ],
+  },
+  {
+    id: 'acts',
+    label: 'Acts',
+    books: ['acts'],
+  },
+  {
+    id: 'catholic-epistles',
+    label: 'Catholic Epistles',
+    books: ['james', '1-peter', '2-peter', '1-john', '2-john', '3-john', 'jude'],
+  },
+  {
+    id: 'revelation',
+    label: 'Revelation',
+    books: ['revelation'],
+  },
+];
+
 const vatPhysicalBookOrder = new Map();
 {
   let idx = 0;
@@ -150,6 +195,16 @@ const lenPhysicalBookOrder = new Map();
   for (const sec of LENINGRAD_SECTIONS) {
     for (const b of sec.books) {
       lenPhysicalBookOrder.set(b, idx++);
+    }
+  }
+}
+
+const sinPhysicalBookOrder = new Map();
+{
+  let idx = 0;
+  for (const sec of SINAITICUS_SECTIONS) {
+    for (const b of sec.books) {
+      sinPhysicalBookOrder.set(b, idx++);
     }
   }
 }
@@ -250,14 +305,14 @@ function computeColBoundsPct(witnesses, isRtl) {
     const next = bounds[i + 1];
     if (isRtl) {
       // RTL: col 1 (right) has larger x than col 2 (left)
-      if (curr.xMin < next.xMax) {
+      if (curr.xMin <= next.xMax) {
         const mid = round1((curr.xMin + next.xMax) / 2);
         curr.xMin = round1(mid + 0.2);
         next.xMax = round1(mid - 0.2);
       }
     } else {
       // LTR: col 1 (left) has smaller x than col 2 (right)
-      if (curr.xMax > next.xMin) {
+      if (curr.xMax >= next.xMin) {
         const mid = round1((curr.xMax + next.xMin) / 2);
         curr.xMax = round1(mid - 0.2);
         next.xMin = round1(mid + 0.2);
@@ -468,6 +523,7 @@ function buildManifest({
 function main() {
   const vatFolios = new Map();
   const lenFolios = new Map();
+  const sinFolios = new Map();
 
   const bookDirs = fs
     .readdirSync(PIXEL_MAP_DIR)
@@ -492,6 +548,7 @@ function main() {
           let targetMap = null;
           if (w.manuscriptId === 'codex-vaticanus') targetMap = vatFolios;
           else if (w.manuscriptId === 'leningrad-codex') targetMap = lenFolios;
+          else if (w.manuscriptId === 'codex-sinaiticus') targetMap = sinFolios;
           else continue;
 
           if (!targetMap.has(w.folio)) {
@@ -519,6 +576,36 @@ function main() {
         }
       }
     }
+  }
+
+  // Derive Sinaiticus physical book order directly from sorted folios (folioOrder, minColumn)
+  const sinBookFirstPos = new Map();
+  const sortedSinEntries = [...sinFolios.entries()].sort(
+    (a, b) => parseLeningradFolioOrder(a[0]) - parseLeningradFolioOrder(b[0]),
+  );
+  for (const [folio, bucket] of sortedSinEntries) {
+    const fOrder = parseLeningradFolioOrder(folio);
+    for (let i = 0; i < bucket.verseRecords.length; i += 1) {
+      const rec = bucket.verseRecords[i];
+      const col = Number(bucket.witnesses[i]?.column ?? 99);
+      const prev = sinBookFirstPos.get(rec.bookId);
+      if (!prev || fOrder < prev.fOrder || (fOrder === prev.fOrder && col < prev.col)) {
+        sinBookFirstPos.set(rec.bookId, { fOrder, col });
+      }
+    }
+  }
+  const derivedSinBooks = [...sinBookFirstPos.entries()]
+    .sort((a, b) => a[1].fOrder - b[1].fOrder || a[1].col - b[1].col)
+    .map(([bookId]) => bookId);
+  const derivedSinBookOrder = new Map(derivedSinBooks.map((b, i) => [b, i]));
+  const expectedSinBooks = SINAITICUS_SECTIONS.flatMap((s) => s.books);
+  if (
+    derivedSinBooks.length !== expectedSinBooks.length ||
+    derivedSinBooks.some((b, i) => b !== expectedSinBooks[i])
+  ) {
+    throw new Error(
+      `Sinaiticus derived physical book order mismatch.\nDerived: ${derivedSinBooks.join(', ')}\nExpected: ${expectedSinBooks.join(', ')}`,
+    );
   }
 
   const vatManifest = buildManifest({
@@ -557,17 +644,38 @@ function main() {
     labelFn: (folio) => `f. ${folio}`,
   });
 
+  const sinManifest = buildManifest({
+    codexId: 'codex-sinaiticus',
+    title: 'Codex Sinaiticus',
+    subtitle: 'א / 01 · c. 330–360 CE',
+    direction: 'ltr',
+    language: 'greek',
+    sectionsSpec: SINAITICUS_SECTIONS,
+    lacunaNotes: {},
+    endLacuna: null,
+    bookOrderMap: derivedSinBookOrder,
+    imgDir: SIN_IMG_DIR,
+    folioMap: sinFolios,
+    folioSortFn: (a, b) => parseLeningradFolioOrder(a) - parseLeningradFolioOrder(b),
+    labelFn: (folio) => `f. ${folio}`,
+  });
+
   const vatJson = JSON.stringify(vatManifest);
   const lenJson = JSON.stringify(lenManifest);
+  const sinJson = JSON.stringify(sinManifest);
 
   fs.writeFileSync(OUT_VAT_PATH, vatJson, 'utf8');
   fs.writeFileSync(OUT_LEN_PATH, lenJson, 'utf8');
+  fs.writeFileSync(OUT_SIN_PATH, sinJson, 'utf8');
 
   console.log(
     `Generated ${OUT_VAT_PATH}: ${vatManifest.totalFolios} folios, ${(vatJson.length / 1024).toFixed(1)} KB`,
   );
   console.log(
     `Generated ${OUT_LEN_PATH}: ${lenManifest.totalFolios} folios, ${(lenJson.length / 1024).toFixed(1)} KB`,
+  );
+  console.log(
+    `Generated ${OUT_SIN_PATH}: ${sinManifest.totalFolios} folios, ${(sinJson.length / 1024).toFixed(1)} KB`,
   );
 }
 

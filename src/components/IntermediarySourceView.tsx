@@ -27,13 +27,20 @@ const CODEX_READER_META: Record<SupportedCodexId, { subtitle: string }> = {
   'codex-vaticanus': {
     subtitle: '284 NT folios · Matt–Heb 9:14',
   },
+  'codex-sinaiticus': {
+    subtitle: '266 NT folios · Complete NT (Matt–Rev)',
+  },
   'leningrad-codex': {
     subtitle: '920 OT folios · Gen–Neh',
   },
 };
 
 function isSupportedCodexId(id: string): id is SupportedCodexId {
-  return id === 'codex-vaticanus' || id === 'leningrad-codex';
+  return (
+    id === 'codex-vaticanus' ||
+    id === 'codex-sinaiticus' ||
+    id === 'leningrad-codex'
+  );
 }
 
 export interface IntermediarySourceViewProps {

@@ -5,7 +5,7 @@ import { greekToPhonetic } from '../utils/greekPhonetics';
 import { normalizeStrongs, type LexiconShard } from './useLexicon';
 import type { ChapterPixelMap, PixelBox, PixelWitnessEntry, PixelWordEntry } from './usePixelLookup';
 
-export type SupportedCodexId = 'codex-vaticanus' | 'leningrad-codex';
+export type SupportedCodexId = 'codex-vaticanus' | 'leningrad-codex' | 'codex-sinaiticus';
 
 export interface CodexFolioSpan {
   bookId: string;
@@ -436,7 +436,7 @@ function detectNomenSacrum(
 ): { isNomenSacrum: boolean; nomenSacrumNote?: string } {
   if (!isGreek) return { isNomenSacrum: false };
 
-  const ancientClean = String(wd.ancient || '')
+  const ancientClean = String(wd.fullAncient || wd.ancient || '')
     .toUpperCase()
     .replace(/[^Α-Ω]/g, '');
   const origNormLen = normalizeScriptForMatch(wd.orig || '').length;
@@ -708,6 +708,7 @@ function groupSplitSegments(
       const explicitPartSplit =
         prevRaw.entry.part !== undefined &&
         cur.entry.part !== undefined &&
+        cur.entry.part > prevRaw.entry.part &&
         prevRaw.entry.fullAncient &&
         prevRaw.entry.fullAncient === cur.entry.fullAncient;
 
@@ -772,7 +773,7 @@ export function useCodexFolioData(
     setLoading(true);
     setError(null);
 
-    const isGreek = codexId === 'codex-vaticanus';
+    const isGreek = codexId === 'codex-vaticanus' || codexId === 'codex-sinaiticus';
 
     async function hydrateFolio(): Promise<{
       verses: CodexFolioVerse[];
@@ -1003,7 +1004,7 @@ export function useCodexFolioData(
             wordIndex,
             column: gw.column,
             orig: wd.orig || matchedOrig?.orig || '',
-            ancient: wd.ancient || wd.fullAncient || matchedOrig?.ancient || '',
+            ancient: wd.fullAncient || wd.ancient || matchedOrig?.ancient || '',
             translit,
             pronunciation,
             gloss: wd.gloss || matchedOrig?.gloss || '',
@@ -1060,6 +1061,8 @@ export function useCodexFolioData(
             ? pv.witnesses[0].verseBoxPct
             : unionBoxes(verseWords.flatMap((w) => w.allSegmentsPct));
 
+        const verseCol = verseWords[0]?.column ?? defaultCol;
+
         outVerses.push({
           key: `${pv.bookId}:${pv.chapter}:${pv.verse}`,
           bookId: pv.bookId,
@@ -1067,7 +1070,7 @@ export function useCodexFolioData(
           chapter: pv.chapter,
           verse: pv.verse,
           ref: `${pv.bookName} ${pv.chapter}:${pv.verse}`,
-          column: defaultCol,
+          column: verseCol,
           verseBoxPct,
           ...(continuesOnNextFolio ? { continuesOnNextFolio } : {}),
           ...(continuedFromPrevFolio ? { continuedFromPrevFolio } : {}),

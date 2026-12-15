@@ -1089,7 +1089,11 @@ type CarouselSlide =
     };
 
 function isSupportedCodexId(id?: string | null): id is SupportedCodexId {
-  return id === 'codex-vaticanus' || id === 'leningrad-codex';
+  return (
+    id === 'codex-vaticanus' ||
+    id === 'codex-sinaiticus' ||
+    id === 'leningrad-codex'
+  );
 }
 
 function extractCodexFolioFromSlide(slide: CarouselSlide | null): {
@@ -1122,7 +1126,7 @@ function extractCodexFolioFromSlide(slide: CarouselSlide | null): {
     if (!m) return null;
     return { codexId: rawId, folio: `p.${m[1]}` };
   }
-  const m = rawFolio.match(/^0*(\d{1,3}[rv])$/i);
+  const m = rawFolio.match(/^(?:fol\.?\s*|f\.?\s*)?0*(\d{1,3}[rv])$/i);
   if (!m) return null;
   return { codexId: rawId, folio: m[1].toLowerCase() };
 }
