@@ -437,6 +437,7 @@ export function App() {
   const feedbackPositionHint = useMemo(() => {
     if (activeIntermediarySourceId) return 'codex';
     if (searchOpen || wordSearchQuery) return 'search';
+    if (activeDailyGame === 'campaign') return 'campaign';
     if (activeDailyGame) return 'daily_game';
     if (journeyOpen) return 'journey';
     if (sourcesListOpen) return 'codices_list';
@@ -1450,6 +1451,12 @@ export function App() {
         app="mobile"
         captureRootSelector=".mobile-app-shell"
         openRequestNonce={feedbackOpenNonce}
+        hideTrigger={
+          activeDailyGame === 'campaign' &&
+          !searchOpen &&
+          !wordSearchQuery &&
+          !activeIntermediarySourceId
+        }
         triggerPosition={
           activeDailyGame === 'expedition' && !wordSearchQuery
             ? 'expedition'

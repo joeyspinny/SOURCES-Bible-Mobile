@@ -11,6 +11,7 @@ import {
   Eye,
   Maximize2,
   Pencil,
+  RotateCcw,
   Search,
   Sparkles,
   ThumbsDown,
@@ -76,6 +77,7 @@ interface ToastState {
   id: number;
   tone: 'confirmed' | 'proposal' | 'flagged';
   text: string;
+  actionLabel?: string;
 }
 
 const DEFAULT_ZOOM: ZoomState = { zoom: 1, panX: 0, panY: 0 };
@@ -183,12 +185,13 @@ function computeCampaignCrop(
   focusBox: BoxPct,
   compareBox: BoxPct | null,
   viewMode: 'zoomed' | 'full',
+  targetAspect = 1.45,
 ): {
   cropX: number;
   cropY: number;
   cropW: number;
   cropH: number;
-  viewportAspect: number;
+  stageAspect: number;
 } {
   const imgAspect =
     item.imageWidth > 0 && item.imageHeight > 0
@@ -201,24 +204,31 @@ function computeCampaignCrop(
       cropY: 0,
       cropW: 100,
       cropH: 100,
-      viewportAspect: clamp(imgAspect, 0.55, 2.2),
+      stageAspect: clamp(imgAspect, 0.45, 2.5),
     };
   }
 
   const combined = unionBoxes([focusBox, compareBox]) ?? focusBox;
-  const cropW = clamp(Math.max(combined.w + 18, 28), 24, 92);
-  const targetAspect = 1.48;
-  const naturalCropH = (cropW * imgAspect) / targetAspect;
-  const minNeededH = Math.min(72, Math.max(combined.h + 10, 14));
-  const cropH = clamp(Math.max(naturalCropH, minNeededH), 12, 96);
-  const viewportAspect = clamp((cropW * imgAspect) / cropH, 0.85, 2.25);
+  const vpAspect = clamp(targetAspect, 0.7, 2.5);
+  let cropW = clamp(Math.max(combined.w + 18, 28), 24, 100);
+  let cropH = (cropW * imgAspect) / vpAspect;
+  const minNeededH = Math.min(82, Math.max(combined.h + 10, 14));
+  if (cropH < minNeededH) {
+    cropH = minNeededH;
+    cropW = clamp((cropH * vpAspect) / imgAspect, 24, 100);
+  }
+  if (cropH > 100) {
+    cropH = 100;
+    cropW = clamp((cropH * vpAspect) / imgAspect, 24, 100);
+  }
 
   const cx = combined.x + combined.w / 2;
   const cy = combined.y + combined.h / 2;
   const cropX = clamp(cx - cropW / 2, 0, 100 - cropW);
   const cropY = clamp(cy - cropH / 2, 0, 100 - cropH);
+  const stageAspect = (cropW * imgAspect) / cropH;
 
-  return { cropX, cropY, cropW, cropH, viewportAspect };
+  return { cropX, cropY, cropW, cropH, stageAspect };
 }
 
 function computeZoomPreviewCrop(
@@ -547,6 +557,77 @@ function buildDiagnosticBadge(item: CampaignWordItem): {
   return null;
 }
 
+function buildCompactStatusPill(
+  item: CampaignWordItem,
+  boxKind: BoxVisualKind,
+  isForeignProposal: boolean,
+  isProposingFix: boolean,
+  diagnosticBadge: { label: string; tone: 'warning' | 'dss' | 'clean' | 'verified' } | null,
+): { label: string; tone: 'proposal' | 'confirmed' | 'warning' | 'dss' | 'clean' } {
+  if (isProposingFix) {
+    return { label: '✎ Drag or resize box', tone: 'proposal' };
+  }
+  if (boxKind === 'confirmed') {
+    const names = item.confirmedByNames?.length
+      ? item.confirmedByNames.join(' & ')
+      : 'Consensus';
+    return { label: `✓ Confirmed · ${names}`, tone: 'confirmed' };
+  }
+  if (isForeignProposal) {
+    return {
+      label: `Proposal · ${item.proposedByName || 'Steward'}`,
+      tone: 'proposal',
+    };
+  }
+  if (item.status === 'proposed') {
+    return { label: 'Your proposal · Needs 2nd', tone: 'proposal' };
+  }
+  if (item.status === 'pending_consensus' && item.yesVotes >= 1) {
+    return { label: '1st witness · Needs 2nd', tone: 'clean' };
+  }
+  if (boxKind === 'flagged') {
+    const reason = (item.exceptionReason || '').trim();
+    return {
+      label: reason ? `⚠ Flagged · ${reason}` : '⚠ Flagged · Needs eyes',
+      tone: 'warning',
+    };
+  }
+  const tier = item.moeTier ?? null;
+  const conf =
+    typeof item.neuralConfidence === 'number' && Number.isFinite(item.neuralConfidence)
+      ? item.neuralConfidence.toFixed(2)
+      : null;
+  if (tier === 'dss_cv_ocr' || item.manuscriptId === '1qisa-a') {
+    return { label: '📜 DSS OCR', tone: 'dss' };
+  }
+  if (tier === 'tier2_needs_review' || tier === 'tier3_approximate') {
+    const reason = (item.exceptionReason || '').trim();
+    if (reason) {
+      return {
+        label: diagnosticBadge?.label ?? `⚠ ${reason}`,
+        tone: 'warning',
+      };
+    }
+    return {
+      label: conf ? `⚠ Low conf ${conf}` : '⚠ Needs review',
+      tone: 'warning',
+    };
+  }
+  if (tier === 'tier1_consensus') {
+    return {
+      label: conf ? `✓ Kraken ${conf}` : '✓ Kraken CTC',
+      tone: 'clean',
+    };
+  }
+  if (diagnosticBadge) {
+    return {
+      label: diagnosticBadge.label,
+      tone: diagnosticBadge.tone === 'verified' ? 'confirmed' : diagnosticBadge.tone,
+    };
+  }
+  return { label: 'Needs eyes', tone: 'clean' };
+}
+
 function formatRelativeTime(ts: number): string {
   if (!ts) return '';
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -624,12 +705,6 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   const [hasCustomName, setHasCustomName] = useState<boolean>(() =>
     Boolean(getStoredContributorName()),
   );
-  const [showInlinePrompt, setShowInlinePrompt] = useState<boolean>(
-    () => !hasPromptedContributorName(),
-  );
-  const [inlineNameDraft, setInlineNameDraft] = useState<string>(
-    () => getStoredContributorName() ?? '',
-  );
 
   const [activeSlug, setActiveSlug] = useState<string>(initialCampaignSlug);
   useEffect(() => {
@@ -679,6 +754,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   const [zoomState, setZoomState] = useState<ZoomState>(DEFAULT_ZOOM);
   const zoomStateRef = useRef<ZoomState>(DEFAULT_ZOOM);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 340, h: 240 });
   const stageRef = useRef<HTMLDivElement | null>(null);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const suppressNextClickUntilRef = useRef<number>(0);
@@ -1119,12 +1195,33 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     };
   };
 
+  // Observe Zone B manuscript viewport dimensions so crop fills available height without stretching
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'verify') return;
+    const el = viewportRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 20 && r.height > 20) {
+        setViewportSize((prev) =>
+          Math.abs(prev.w - r.width) < 1 && Math.abs(prev.h - r.height) < 1
+            ? prev
+            : { w: r.width, h: r.height },
+        );
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isOpen, activeTab, activeItem?.wordKey, isProposingFix]);
+
   const handleSaveInlineName = async (rawName: string) => {
     const res = await saveContributorProfile(rawName, activeSlug);
     if (res.displayName && res.displayName.length >= 2) {
       setDisplayName(res.displayName);
       setHasCustomName(true);
-      setShowInlinePrompt(false);
       setIdentityOpen(false);
       setIdentityError(null);
       if (res.profile) setMyProfile(res.profile);
@@ -1138,7 +1235,6 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     markContributorPromptSeen();
     setDisplayName(scholarHandle);
     setHasCustomName(false);
-    setShowInlinePrompt(false);
   };
 
   const handleVote = async (verdict: CampaignVerdict, proposedBox?: BoxPct | null) => {
@@ -1171,17 +1267,29 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
         setMyProfile(res.contributor);
       }
 
+      const shouldOfferName = !hasCustomName && !hasPromptedContributorName();
+      if (shouldOfferName) {
+        markContributorPromptSeen();
+      }
+      const actionLabel = shouldOfferName ? 'Set your name →' : undefined;
+
       if (verdict === 'fix') {
         setToast({
           id: Date.now(),
           tone: 'proposal',
-          text: `Proposal live! Shown by default for the next witness to confirm.`,
+          text: shouldOfferName
+            ? `Saved as ${displayName} · Proposal live for 2nd witness.`
+            : `Proposal live! Shown for the next witness to confirm.`,
+          actionLabel,
         });
       } else if (verdict === 'down') {
         setToast({
           id: Date.now(),
           tone: 'flagged',
-          text: `Flagged ${refLabel} (${wordScript}) for review — moved up for community inspection.`,
+          text: shouldOfferName
+            ? `Saved as ${displayName} · Flagged ${refLabel} for review.`
+            : `Flagged ${refLabel} (${wordScript}) for community inspection.`,
+          actionLabel,
         });
       } else if (res.promoted || isSecondWitnessOnProposal) {
         const partner =
@@ -1191,13 +1299,19 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
         setToast({
           id: Date.now(),
           tone: 'confirmed',
-          text: `Confirmed! You & ${partner} verified ${refLabel} (${wordScript}) — officially updated in the app.`,
+          text: shouldOfferName
+            ? `Saved as ${displayName} · Confirmed ${refLabel} with ${partner}!`
+            : `Confirmed! You & ${partner} verified ${refLabel} (${wordScript}).`,
+          actionLabel,
         });
       } else {
         setToast({
           id: Date.now(),
           tone: 'confirmed',
-          text: `Witness recorded on ${refLabel} (${wordScript}) · 1 more witness makes it official.`,
+          text: shouldOfferName
+            ? `Saved as ${displayName} · 1 more witness makes it official.`
+            : `Witness recorded on ${refLabel} (${wordScript}) · 1 more makes it official.`,
+          actionLabel,
         });
       }
 
@@ -1297,6 +1411,9 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     return activeItem.displayBoxPct ?? activeItem.latestProposalBoxPct ?? activeItem.aiBoxPct;
   }, [activeItem]);
 
+  const measuredViewportAspect =
+    viewportSize.w > 20 && viewportSize.h > 20 ? viewportSize.w / viewportSize.h : 1.45;
+
   const crop = useMemo(() => {
     if (!activeItem || !activeDisplayBox) return null;
     return computeCampaignCrop(
@@ -1304,14 +1421,15 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
       activeDisplayBox,
       compareAiBox ? activeItem.aiBoxPct : null,
       folioViewMode,
+      measuredViewportAspect,
     );
-  }, [activeDisplayBox, activeItem, compareAiBox, folioViewMode]);
+  }, [activeDisplayBox, activeItem, compareAiBox, folioViewMode, measuredViewportAspect]);
 
   const previewGeometry = useMemo(() => {
     if (!activeItem) return null;
     const box = (isProposingFix && draftBox) || activeDisplayBox;
     if (!box) return null;
-    return computeZoomPreviewCrop(box, activeItem.imageWidth, activeItem.imageHeight);
+    return computeZoomPreviewCrop(box, activeItem.imageWidth, activeItem.imageHeight, 56 / 44);
   }, [activeDisplayBox, activeItem, draftBox, isProposingFix]);
 
   const wordInsights = useMemo<WordInsightBundle | null>(() => {
@@ -1390,13 +1508,42 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
         Math.abs(activeItem.aiBoxPct.y - activeDisplayBox.y) > 0.2),
   );
 
+  const statusPill = activeItem
+    ? buildCompactStatusPill(
+        activeItem,
+        activeBoxKind,
+        isForeignProposal,
+        isProposingFix,
+        diagnosticBadge,
+      )
+    : null;
+
+  const vpW = Math.max(1, viewportSize.w);
+  const vpH = Math.max(1, viewportSize.h);
+  const vpRatio = vpW / vpH;
+  const stageRatio = crop?.stageAspect ?? vpRatio;
+  let cropFrameW = vpW;
+  let cropFrameH = vpH;
+  if (Math.abs(vpRatio - stageRatio) > 0.01) {
+    if (vpRatio > stageRatio) {
+      cropFrameH = vpH;
+      cropFrameW = vpH * stageRatio;
+    } else {
+      cropFrameW = vpW;
+      cropFrameH = vpW / stageRatio;
+    }
+  }
+
+  const shortCampaignTitle =
+    activeCampaign?.title.replace(/\s*·.*$/, '') || 'Advent & Nativity';
+
   return (
     <section
       className="ch-shell"
       data-testid="campaign-hub"
       aria-label="Manuscript Validation Campaign Hub"
     >
-      {/* 1. Slim Top Header (54px) */}
+      {/* 1. Slim Unified Top Header (<= 46px + integrated 3px 3-layer coverage hairline) */}
       <header className="ch-header">
         <button
           type="button"
@@ -1408,8 +1555,8 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           }}
           aria-label="Back to 3D Bible"
         >
-          <ChevronLeft size={16} aria-hidden="true" />
-          <span>Bible</span>
+          <ChevronLeft size={15} aria-hidden="true" />
+          <span className="ch-back-label">Bible</span>
         </button>
 
         <button
@@ -1422,10 +1569,13 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           }}
           aria-label="Switch active campaign"
         >
-          <span className="ch-campaign-pill-label">
-            {activeCampaign?.title.replace(/\s*·.*$/, '') || 'Advent & Nativity'}
-          </span>
-          <ChevronDown size={14} aria-hidden="true" />
+          <span className="ch-campaign-pill-label">{shortCampaignTitle}</span>
+          {activeCampaign && (
+            <span className="ch-campaign-pill-pct">
+              · {Math.round(coverage.pctAlignedOrConfirmed)}%
+            </span>
+          )}
+          <ChevronDown size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
         </button>
 
         <button
@@ -1440,26 +1590,13 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           }}
           aria-label="Edit your display name on the witness ledger"
         >
+          <Pencil size={10} aria-hidden="true" />
           <span className="ch-identity-pill-name">{displayName}</span>
-          <Pencil size={11} aria-hidden="true" />
         </button>
-      </header>
 
-      {/* 2. 3-Layer Transparent Coverage Hero Strip */}
-      <div className="ch-hero-strip" data-testid="ch-hero-strip">
-        <div className="ch-hero-top">
-          <span className="ch-season-tag">
-            {activeCampaign ? getCampaignFocusPill(activeCampaign) : 'ADVENT · DEC 2026'}
-          </span>
-          <span className="ch-hero-progress-label" data-testid="ch-hero-progress-label">
-            {activeCampaign
-              ? `${coverage.pctAlignedOrConfirmed}% aligned · ${coverage.confirmed}/${coverage.total} confirmed`
-              : 'Loading campaign progress…'}
-          </span>
-        </div>
-
+        {/* Integrated 3px bottom hairline progress bar (zero extra vertical pixels) */}
         <div
-          className="ch-progress-track"
+          className="ch-header-coverage-bar"
           data-testid="ch-hero-progress-track"
           role="progressbar"
           aria-valuenow={Math.round(coverage.pctAlignedOrConfirmed)}
@@ -1478,94 +1615,9 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
             }}
           />
         </div>
+      </header>
 
-        <div className="ch-hero-legend-row" data-testid="ch-coverage-legend">
-          <span className="ch-legend-item">
-            <span className="ch-legend-dot is-confirmed" aria-hidden="true" />
-            <span>{coverage.confirmed} Human Confirmed</span>
-          </span>
-          <span className="ch-legend-item">
-            <span className="ch-legend-dot is-neural" aria-hidden="true" />
-            <span>{coverage.neuralAligned} Neural-Aligned (Kraken CTC)</span>
-          </span>
-          <span className="ch-legend-item">
-            <span className="ch-legend-dot is-needs-eyes" aria-hidden="true" />
-            <span>{coverage.needsHuman} Needs Human Eyes</span>
-          </span>
-        </div>
-
-        <div className="ch-hero-counters">
-          <button
-            type="button"
-            className="ch-awaiting-pill"
-            data-testid="ch-awaiting-pill"
-            onClick={() => {
-              void hapticSelection();
-              setFocusedWordKey(null);
-              setQueueCursor(0);
-              setQueueMode('exceptions');
-              setActiveTab('verify');
-            }}
-          >
-            <span className="ch-awaiting-dot" aria-hidden="true" />
-            <span>
-              {awaitingSecondCount}{' '}
-              {awaitingSecondCount === 1
-                ? 'proposal awaiting a 2nd witness'
-                : 'proposals awaiting a 2nd witness'}
-            </span>
-          </button>
-
-          <span className="ch-contrib-stat">
-            <Users size={11} style={{ verticalAlign: '-1px', marginRight: 4 }} aria-hidden="true" />
-            {activeCampaign?.contributorCount ?? 0} contributors
-          </span>
-        </div>
-      </div>
-
-      {/* Non-blocking 1-tap inline identity bar (first visit before saving/skipping) */}
-      {showInlinePrompt && (
-        <form
-          className="ch-inline-name-bar"
-          data-testid="ch-inline-name-bar"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSaveInlineName(inlineNameDraft);
-          }}
-        >
-          <label htmlFor="ch-inline-name-input" className="ch-inline-name-label">
-            Your name on the ledger
-          </label>
-          <input
-            id="ch-inline-name-input"
-            type="text"
-            className="ch-inline-name-input"
-            data-testid="ch-inline-name-input"
-            placeholder="e.g. Joey S."
-            maxLength={32}
-            value={inlineNameDraft}
-            onChange={(e) => setInlineNameDraft(e.target.value)}
-          />
-          <button
-            type="submit"
-            className="ch-inline-name-save"
-            data-testid="ch-inline-name-save"
-            disabled={inlineNameDraft.trim().length < 2}
-          >
-            Save
-          </button>
-          <button
-            type="button"
-            className="ch-inline-name-skip"
-            data-testid="ch-inline-name-skip"
-            onClick={handleSkipInlineName}
-          >
-            Skip for now
-          </button>
-        </form>
-      )}
-
-      {/* 3. Three Clean Tabs */}
+      {/* 2. Slim 3-Tab Bar (~36px) */}
       <nav className="ch-tabs" data-testid="ch-tabs" aria-label="Campaign views">
         <button
           type="button"
@@ -1624,7 +1676,24 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
             role="status"
             data-testid="ch-toast"
           >
-            <span>{toast.text}</span>
+            <span className="ch-toast-text">{toast.text}</span>
+            {toast.actionLabel && (
+              <button
+                type="button"
+                className="ch-toast-action"
+                data-testid="ch-toast-set-name-btn"
+                onClick={() => {
+                  void hapticSelection();
+                  markContributorPromptSeen();
+                  setToast(null);
+                  setIdentityDraft(getStoredContributorName() ?? '');
+                  setIdentityError(null);
+                  setIdentityOpen(true);
+                }}
+              >
+                {toast.actionLabel}
+              </button>
+            )}
             <button
               type="button"
               className="ch-toast-close"
@@ -1657,137 +1726,111 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           </div>
         ) : null}
 
-        {/* ================= TAB 1: VERIFY ================= */}
+        {/* ================= TAB 1: ZERO-SCROLL VERIFY WORKSPACE ================= */}
         {activeTab === 'verify' && detail && (
-          <>
-            <div className="ch-verify-mode-bar" data-testid="ch-verify-mode-bar">
-              <div className="ch-seg-toggle" role="group" aria-label="Verification queue mode">
-                <button
-                  type="button"
-                  className={`ch-seg-btn${queueMode === 'exceptions' ? ' is-active' : ''}`}
-                  data-testid="ch-mode-exceptions"
-                  onClick={() => {
-                    if (queueMode === 'exceptions') return;
-                    void hapticSelection();
-                    setFocusedWordKey(null);
-                    setQueueCursor(0);
-                    setSkippedKeys({});
-                    setQueueMode('exceptions');
-                  }}
-                >
-                  Needs Eyes ({exceptionQueueCount})
-                </button>
-                <button
-                  type="button"
-                  className={`ch-seg-btn${queueMode === 'all' ? ' is-active' : ''}`}
-                  data-testid="ch-mode-all"
-                  onClick={() => {
-                    if (queueMode === 'all') return;
-                    void hapticSelection();
-                    setFocusedWordKey(null);
-                    setQueueCursor(0);
-                    setSkippedKeys({});
-                    setQueueMode('all');
-                  }}
-                >
-                  All Words ({allQueueCount})
-                </button>
-              </div>
-              {queueSwitching && (
-                <span className="ch-verify-mode-status">Updating…</span>
-              )}
-            </div>
-
+          <div className="ch-verify-viewport" data-testid="ch-verify-viewport">
             {!activeItem || !crop || !activeDisplayBox ? (
-              <div className="ch-empty-queue-card" data-testid="ch-empty-queue">
-                <h2 className="ch-empty-queue-title">
-                  {queueMode === 'exceptions'
-                    ? 'All Exceptions Reviewed'
-                    : 'All Queued Words Reviewed'}
-                </h2>
-                <p className="ch-empty-queue-body">
-                  Thank you, {displayName}. You have reviewed every{' '}
-                  {queueMode === 'exceptions' ? 'exception and scroll item' : 'open word'} in{' '}
-                  <strong>{activeCampaign?.title}</strong>.
-                </p>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-                  {queueMode === 'exceptions' && allQueueCount > 0 && (
+              <>
+                <div className="ch-verify-status-strip" data-testid="ch-verify-mode-bar">
+                  <span className="ch-status-pill is-clean">
+                    <span className="ch-status-pill-text">
+                      {queueSwitching ? 'Updating…' : 'Queue complete'}
+                    </span>
+                  </span>
+                  <div className="ch-seg-toggle ch-seg-toggle--compact" role="group" aria-label="Verification queue mode">
                     <button
                       type="button"
-                      className="ch-dock-btn ch-dock-btn--primary"
+                      className={`ch-seg-btn${queueMode === 'exceptions' ? ' is-active' : ''}`}
+                      data-testid="ch-mode-exceptions"
                       onClick={() => {
+                        if (queueMode === 'exceptions') return;
+                        void hapticSelection();
                         setFocusedWordKey(null);
                         setQueueCursor(0);
+                        setSkippedKeys({});
+                        setQueueMode('exceptions');
+                      }}
+                    >
+                      Needs Eyes {exceptionQueueCount}
+                    </button>
+                    <button
+                      type="button"
+                      className={`ch-seg-btn${queueMode === 'all' ? ' is-active' : ''}`}
+                      data-testid="ch-mode-all"
+                      onClick={() => {
+                        if (queueMode === 'all') return;
+                        void hapticSelection();
+                        setFocusedWordKey(null);
+                        setQueueCursor(0);
+                        setSkippedKeys({});
                         setQueueMode('all');
                       }}
                     >
-                      Review All Words ({allQueueCount})
+                      All {allQueueCount}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="ch-dock-btn ch-dock-btn--fix"
-                    onClick={() => setActiveTab('verses')}
-                  >
-                    Browse Verses
-                  </button>
-                  <button
-                    type="button"
-                    className="ch-dock-btn"
-                    onClick={() => setSwitcherOpen(true)}
-                  >
-                    Switch Campaign
-                  </button>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div className="ch-verify-grid">
-                {/* Left / Top Column on Desktop: Canvas + Zoom */}
-                <div className="ch-verify-canvas-col">
-                  {/* Context Banner */}
-                  <div
-                    className={`ch-context-banner is-${
-                      activeBoxKind === 'confirmed'
-                        ? 'confirmed'
-                        : activeItem.status === 'proposed'
-                          ? 'proposed'
-                          : activeBoxKind === 'flagged'
-                            ? 'flagged'
-                            : activeItem.status === 'pending_consensus'
-                              ? 'pending_consensus'
-                              : 'ai'
-                    }`}
-                    data-testid="ch-context-banner"
-                  >
-                    <span className="ch-context-banner-text">
-                      {activeBoxKind === 'confirmed' ? (
-                        <>
-                          Confirmed by{' '}
-                          {activeItem.confirmedByNames?.length
-                            ? activeItem.confirmedByNames.join(' & ')
-                            : 'Community Consensus'}
-                        </>
-                      ) : isForeignProposal ? (
-                        <>
-                          Proposed by {activeItem.proposedByName || 'a fellow steward'} · Confirm as
-                          2nd witness to finalize
-                        </>
-                      ) : activeItem.status === 'proposed' ? (
-                        <>Your proposal is live · Awaiting a 2nd witness to finalize</>
-                      ) : activeItem.status === 'pending_consensus' && activeItem.yesVotes >= 1 ? (
-                        <>1 witness confirmed · Your confirmation makes it official</>
-                      ) : activeBoxKind === 'flagged' ? (
-                        <>Flagged for review · Confirm or propose the exact spot</>
-                      ) : activeItem.moeTier === 'dss_cv_ocr' ||
-                        activeItem.manuscriptId === '1qisa-a' ? (
-                        <>Dead Sea Scroll OCR · Needs 2 human witnesses</>
-                      ) : activeItem.moeTier === 'tier1_consensus' ? (
-                        <>Kraken CTC aligned · Confirm or batch-approve in Verses</>
-                      ) : (
-                        <>Kraken exception · Needs human eyes &amp; 2 witnesses</>
-                      )}
-                    </span>
 
+                <div className="ch-empty-queue-wrap">
+                  <div className="ch-empty-queue-card" data-testid="ch-empty-queue">
+                    <h2 className="ch-empty-queue-title">
+                      {queueMode === 'exceptions'
+                        ? 'All Exceptions Reviewed'
+                        : 'All Queued Words Reviewed'}
+                    </h2>
+                    <p className="ch-empty-queue-body">
+                      Thank you, {displayName}. You have reviewed every{' '}
+                      {queueMode === 'exceptions' ? 'exception and scroll item' : 'open word'} in{' '}
+                      <strong>{activeCampaign?.title}</strong>.
+                    </p>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                      {queueMode === 'exceptions' && allQueueCount > 0 && (
+                        <button
+                          type="button"
+                          className="ch-dock-btn ch-dock-btn--primary"
+                          onClick={() => {
+                            setFocusedWordKey(null);
+                            setQueueCursor(0);
+                            setQueueMode('all');
+                          }}
+                        >
+                          Review All Words ({allQueueCount})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="ch-dock-btn ch-dock-btn--fix"
+                        onClick={() => setActiveTab('verses')}
+                      >
+                        Browse Verses
+                      </button>
+                      <button
+                        type="button"
+                        className="ch-dock-btn"
+                        onClick={() => setSwitcherOpen(true)}
+                      >
+                        Switch Campaign
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Zone A: Single-Line Slim Status + Mode Strip (~28-30px) */}
+                <div className="ch-verify-status-strip" data-testid="ch-verify-mode-bar">
+                  <div className="ch-status-left">
+                    {statusPill && (
+                      <span
+                        className={`ch-status-pill is-${statusPill.tone}`}
+                        data-testid="ch-context-banner"
+                        title={statusPill.label}
+                      >
+                        <span className="ch-status-pill-text">
+                          {queueSwitching ? 'Updating…' : statusPill.label}
+                        </span>
+                      </span>
+                    )}
                     {canCompareAi && !isProposingFix && (
                       <button
                         type="button"
@@ -1797,14 +1840,55 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                           void hapticSelection();
                           setCompareAiBox((prev) => !prev);
                         }}
+                        aria-label={compareAiBox ? 'Hide AI bounding box' : 'Compare AI bounding box'}
                       >
                         <Eye size={11} aria-hidden="true" />
-                        <span>{compareAiBox ? 'Hide AI box' : 'Compare AI box'}</span>
+                        <span>{compareAiBox ? 'Hide AI' : 'AI'}</span>
                       </button>
                     )}
                   </div>
 
-                  {/* Interactive Pinch-Zoomable Manuscript Canvas */}
+                  <div
+                    className="ch-seg-toggle ch-seg-toggle--compact"
+                    role="group"
+                    aria-label="Verification queue mode"
+                  >
+                    <button
+                      type="button"
+                      className={`ch-seg-btn${queueMode === 'exceptions' ? ' is-active' : ''}`}
+                      data-testid="ch-mode-exceptions"
+                      onClick={() => {
+                        if (queueMode === 'exceptions') return;
+                        void hapticSelection();
+                        setFocusedWordKey(null);
+                        setQueueCursor(0);
+                        setSkippedKeys({});
+                        setQueueMode('exceptions');
+                      }}
+                    >
+                      Needs Eyes {exceptionQueueCount}
+                    </button>
+                    <button
+                      type="button"
+                      className={`ch-seg-btn${queueMode === 'all' ? ' is-active' : ''}`}
+                      data-testid="ch-mode-all"
+                      onClick={() => {
+                        if (queueMode === 'all') return;
+                        void hapticSelection();
+                        setFocusedWordKey(null);
+                        setQueueCursor(0);
+                        setSkippedKeys({});
+                        setQueueMode('all');
+                      }}
+                    >
+                      All {allQueueCount}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Responsive Verify Workspace Grid (1-col zero-scroll on mobile, 2-col on desktop) */}
+                <div className="ch-verify-grid">
+                  {/* Zone B: Flexible Manuscript Scan Canvas */}
                   <div
                     ref={viewportRef}
                     className={`ch-manuscript-viewport${
@@ -1813,7 +1897,6 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                     data-testid="ch-manuscript-viewport"
                     data-zoom-level={zoomState.zoom.toFixed(2)}
                     data-validation-state={activeBoxKind}
-                    style={{ aspectRatio: String(crop.viewportAspect) }}
                     onPointerDown={handleViewportPointerDown}
                   >
                     <div
@@ -1823,112 +1906,120 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                       }}
                     >
                       <div
-                        ref={stageRef}
-                        className="ch-pixel-stage"
+                        className="ch-crop-frame"
                         style={{
-                          width: `${(100 / crop.cropW) * 100}%`,
-                          height: `${(100 / crop.cropH) * 100}%`,
-                          left: `${(-crop.cropX / crop.cropW) * 100}%`,
-                          top: `${(-crop.cropY / crop.cropH) * 100}%`,
+                          width: `${cropFrameW}px`,
+                          height: `${cropFrameH}px`,
                         }}
                       >
-                        <img
-                          src={assetUrl(activeItem.imagePath)}
-                          alt={`${activeItem.manuscriptName} · ${activeItem.bookName} ${activeItem.chapter}:${activeItem.verse}`}
-                          className="ch-pixel-img"
-                          draggable={false}
-                        />
+                        <div
+                          ref={stageRef}
+                          className="ch-pixel-stage"
+                          style={{
+                            width: `${(100 / crop.cropW) * 100}%`,
+                            height: `${(100 / crop.cropH) * 100}%`,
+                            left: `${(-crop.cropX / crop.cropW) * 100}%`,
+                            top: `${(-crop.cropY / crop.cropH) * 100}%`,
+                          }}
+                        >
+                          <img
+                            src={assetUrl(activeItem.imagePath)}
+                            alt={`${activeItem.manuscriptName} · ${activeItem.bookName} ${activeItem.chapter}:${activeItem.verse}`}
+                            className="ch-pixel-img"
+                            draggable={false}
+                          />
 
-                        {!isProposingFix && (
-                          <>
-                            {compareAiBox && activeItem.aiBoxPct && (
+                          {!isProposingFix && (
+                            <>
+                              {compareAiBox && activeItem.aiBoxPct && (
+                                <div
+                                  className="ch-box-ai-compare"
+                                  data-testid="ch-ai-compare-box"
+                                  style={{
+                                    left: `${activeItem.aiBoxPct.x}%`,
+                                    top: `${activeItem.aiBoxPct.y}%`,
+                                    width: `${activeItem.aiBoxPct.w}%`,
+                                    height: `${activeItem.aiBoxPct.h}%`,
+                                  }}
+                                >
+                                  <span className="ch-box-ai-compare-tag">AI</span>
+                                </div>
+                              )}
+
                               <div
-                                className="ch-box-ai-compare"
-                                data-testid="ch-ai-compare-box"
+                                className={`ch-word-box ${getBoxClassName(activeBoxKind)}`}
+                                data-testid="ch-active-word-box"
+                                data-box-state={activeBoxKind}
                                 style={{
-                                  left: `${activeItem.aiBoxPct.x}%`,
-                                  top: `${activeItem.aiBoxPct.y}%`,
-                                  width: `${activeItem.aiBoxPct.w}%`,
-                                  height: `${activeItem.aiBoxPct.h}%`,
+                                  left: `${activeDisplayBox.x}%`,
+                                  top: `${activeDisplayBox.y}%`,
+                                  width: `${activeDisplayBox.w}%`,
+                                  height: `${activeDisplayBox.h}%`,
                                 }}
-                              >
-                                <span className="ch-box-ai-compare-tag">AI</span>
-                              </div>
-                            )}
+                              />
+                            </>
+                          )}
 
+                          {isProposingFix && draftBox && (
                             <div
-                              className={`ch-word-box ${getBoxClassName(activeBoxKind)}`}
-                              data-testid="ch-active-word-box"
-                              data-box-state={activeBoxKind}
-                              style={{
-                                left: `${activeDisplayBox.x}%`,
-                                top: `${activeDisplayBox.y}%`,
-                                width: `${activeDisplayBox.w}%`,
-                                height: `${activeDisplayBox.h}%`,
+                              className="ch-edit-overlay"
+                              data-testid="ch-edit-overlay"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (
+                                  boxDragRef.current ||
+                                  suppressNextClickUntilRef.current > performance.now()
+                                ) {
+                                  return;
+                                }
+                                const rect = stageRef.current?.getBoundingClientRect();
+                                if (!rect || !rect.width || !rect.height) return;
+                                const fullX = ((e.clientX - rect.left) / rect.width) * 100;
+                                const fullY = ((e.clientY - rect.top) / rect.height) * 100;
+                                setDraftBox((prev) =>
+                                  prev
+                                    ? clampBoxPct({
+                                        x: fullX - prev.w / 2,
+                                        y: fullY - prev.h / 2,
+                                        w: prev.w,
+                                        h: prev.h,
+                                      })
+                                    : prev,
+                                );
                               }}
-                            />
-                          </>
-                        )}
-
-                        {isProposingFix && draftBox && (
-                          <div
-                            className="ch-edit-overlay"
-                            data-testid="ch-edit-overlay"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (
-                                boxDragRef.current ||
-                                suppressNextClickUntilRef.current > performance.now()
-                              ) {
-                                return;
-                              }
-                              const rect = stageRef.current?.getBoundingClientRect();
-                              if (!rect || !rect.width || !rect.height) return;
-                              const fullX = ((e.clientX - rect.left) / rect.width) * 100;
-                              const fullY = ((e.clientY - rect.top) / rect.height) * 100;
-                              setDraftBox((prev) =>
-                                prev
-                                  ? clampBoxPct({
-                                      x: fullX - prev.w / 2,
-                                      y: fullY - prev.h / 2,
-                                      w: prev.w,
-                                      h: prev.h,
-                                    })
-                                  : prev,
-                              );
-                            }}
-                          >
-                            <div
-                              className="ch-edit-box"
-                              data-testid="ch-edit-box"
-                              style={{
-                                left: `${draftBox.x}%`,
-                                top: `${draftBox.y}%`,
-                                width: `${draftBox.w}%`,
-                                height: `${draftBox.h}%`,
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                              onPointerDown={(e) => startBoxDrag(e, 'move')}
                             >
                               <div
-                                className="ch-edit-corner is-nw"
-                                onPointerDown={(e) => startBoxDrag(e, 'nw')}
-                              />
-                              <div
-                                className="ch-edit-corner is-ne"
-                                onPointerDown={(e) => startBoxDrag(e, 'ne')}
-                              />
-                              <div
-                                className="ch-edit-corner is-sw"
-                                onPointerDown={(e) => startBoxDrag(e, 'sw')}
-                              />
-                              <div
-                                className="ch-edit-corner is-se"
-                                onPointerDown={(e) => startBoxDrag(e, 'se')}
-                              />
+                                className="ch-edit-box"
+                                data-testid="ch-edit-box"
+                                style={{
+                                  left: `${draftBox.x}%`,
+                                  top: `${draftBox.y}%`,
+                                  width: `${draftBox.w}%`,
+                                  height: `${draftBox.h}%`,
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                                onPointerDown={(e) => startBoxDrag(e, 'move')}
+                              >
+                                <div
+                                  className="ch-edit-corner is-nw"
+                                  onPointerDown={(e) => startBoxDrag(e, 'nw')}
+                                />
+                                <div
+                                  className="ch-edit-corner is-ne"
+                                  onPointerDown={(e) => startBoxDrag(e, 'ne')}
+                                />
+                                <div
+                                  className="ch-edit-corner is-sw"
+                                  onPointerDown={(e) => startBoxDrag(e, 'sw')}
+                                />
+                                <div
+                                  className="ch-edit-corner is-se"
+                                  onPointerDown={(e) => startBoxDrag(e, 'se')}
+                                />
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -1967,8 +2058,8 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                           }}
                         >
                           {zoomState.zoom > 1.02
-                            ? `${zoomState.zoom.toFixed(1)}× Reset`
-                            : '1.0×'}
+                            ? `${zoomState.zoom.toFixed(1)}×`
+                            : '1×'}
                         </button>
                         <button
                           type="button"
@@ -1999,270 +2090,398 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                     >
                       {folioViewMode === 'zoomed' ? (
                         <>
-                          <Maximize2 size={11} aria-hidden="true" />
+                          <Maximize2 size={10} aria-hidden="true" />
                           <span>Full Folio</span>
                         </>
                       ) : (
                         <>
-                          <ZoomIn size={11} aria-hidden="true" />
+                          <ZoomIn size={10} aria-hidden="true" />
                           <span>Focus</span>
                         </>
                       )}
                     </button>
                   </div>
-                </div>
 
-                {/* Right / Bottom Column: Verse + Target Word + 2.2x Preview + Action Dock */}
-                <div className="ch-verify-info-col">
-                  {/* English Verse & Target Word Header */}
-                  <div className="ch-verse-card" data-testid="ch-verse-header">
-                    <div className="ch-verse-meta-row">
-                      <span className="ch-verse-ref" data-testid="ch-verse-ref">
-                        {activeItem.bookName} {activeItem.chapter}:{activeItem.verse} ·{' '}
-                        {activeItem.manuscriptName}
-                      </span>
-                      <span className="ch-verse-folio">
-                        {activeItem.folio}
-                        {activeItem.dateDisplay ? ` · ${activeItem.dateDisplay}` : ''}
-                      </span>
-                    </div>
-
-                    <p className="ch-english-verse">
-                      {renderHighlightedEnglishVerse(
-                        activeItem.fullVerseEn,
-                        activeItem.englishPhrase,
-                        activeItem.gloss,
-                      )}
-                    </p>
-
-                    {diagnosticBadge && (
-                      <div className="ch-diagnostic-row">
-                        <span
-                          className={`ch-exception-badge is-${diagnosticBadge.tone}`}
-                          data-testid="ch-exception-badge"
-                        >
-                          {diagnosticBadge.label}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="ch-target-row">
-                      <div className="ch-target-script-group">
-                        {isHebrewWord(activeItem) ? (
-                          <bdi dir="rtl" lang="he" className="ch-target-script is-hebrew">
-                            {activeItem.ancientWord || activeItem.origWord}
-                          </bdi>
-                        ) : (
-                          <span className="ch-target-script is-greek">
-                            {formatManuscriptScript(
-                              activeItem.ancientWord || activeItem.origWord,
-                              activeItem.manuscriptId,
-                              activeItem.language,
-                            )}
-                          </span>
-                        )}
-                        {activeItem.translit && (
-                          <span className="ch-target-translit">{activeItem.translit}</span>
-                        )}
-                        {activeItem.gloss && (
-                          <span className="ch-target-gloss">“{activeItem.gloss}”</span>
-                        )}
-                      </div>
-
-                      {wordInsights && insightChipLabel && (
-                        <button
-                          type="button"
-                          className="ch-insight-chip"
-                          data-testid="ch-insight-chip"
-                          onClick={() => {
-                            void hapticSelection();
-                            setInsightOpen(true);
-                          }}
-                        >
-                          <Sparkles size={11} aria-hidden="true" />
-                          <span>{insightChipLabel}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Live 2.2x Zoomed Word Preview */}
-                  {previewGeometry && (
-                    <div className="ch-preview-strip" data-testid="ch-zoom-preview">
-                      <div className="ch-preview-frame" aria-hidden="true">
-                        <div
-                          className="ch-preview-stage"
-                          style={{
-                            width: `${(100 / previewGeometry.cropW) * 100}%`,
-                            height: `${(100 / previewGeometry.cropH) * 100}%`,
-                            left: `${(-previewGeometry.cropX / previewGeometry.cropW) * 100}%`,
-                            top: `${(-previewGeometry.cropY / previewGeometry.cropH) * 100}%`,
-                          }}
-                        >
-                          <img
-                            src={assetUrl(activeItem.imagePath)}
-                            alt=""
-                            className="ch-pixel-img"
-                            draggable={false}
-                          />
+                  {/* Right / Bottom Info Column: Zone C (Target Word + Context) + Zone D (Pinned Action Dock) */}
+                  <div className="ch-verify-info-col">
+                    {/* Zone C: Compact Target Word + Context Strip */}
+                    <div
+                      className={`ch-word-context-card${isProposingFix ? ' is-editing' : ''}`}
+                      data-testid="ch-verse-header"
+                    >
+                      {isProposingFix ? (
+                        <div className="ch-edit-hint-row">
+                          <div className="ch-edit-hint-copy">
+                            <span className="ch-edit-hint-label">
+                              Drag or resize the box around{' '}
+                              {isHebrewWord(activeItem) ? (
+                                <bdi dir="rtl" lang="he" className="ch-target-script is-hebrew is-inline">
+                                  {activeItem.ancientWord || activeItem.origWord}
+                                </bdi>
+                              ) : (
+                                <span className="ch-target-script is-greek is-inline">
+                                  {formatManuscriptScript(
+                                    activeItem.ancientWord || activeItem.origWord,
+                                    activeItem.manuscriptId,
+                                    activeItem.language,
+                                  )}
+                                </span>
+                              )}
+                              {activeItem.gloss ? ` (“${activeItem.gloss}”)` : ''}
+                            </span>
+                          </div>
+                          {previewGeometry && (
+                            <div className="ch-preview-frame-mini" data-testid="ch-zoom-preview" aria-hidden="true">
+                              <div
+                                className="ch-preview-stage"
+                                style={{
+                                  width: `${(100 / previewGeometry.cropW) * 100}%`,
+                                  height: `${(100 / previewGeometry.cropH) * 100}%`,
+                                  left: `${(-previewGeometry.cropX / previewGeometry.cropW) * 100}%`,
+                                  top: `${(-previewGeometry.cropY / previewGeometry.cropH) * 100}%`,
+                                }}
+                              >
+                                <img
+                                  src={assetUrl(activeItem.imagePath)}
+                                  alt=""
+                                  className="ch-pixel-img"
+                                  draggable={false}
+                                />
+                              </div>
+                              <div
+                                className="ch-preview-box-guide"
+                                style={{
+                                  left: `${previewGeometry.guideLeftPct}%`,
+                                  top: `${previewGeometry.guideTopPct}%`,
+                                  width: `${previewGeometry.guideWidthPct}%`,
+                                  height: `${previewGeometry.guideHeightPct}%`,
+                                }}
+                              />
+                            </div>
+                          )}
                         </div>
-                        <div
-                          className="ch-preview-box-guide"
-                          style={{
-                            left: `${previewGeometry.guideLeftPct}%`,
-                            top: `${previewGeometry.guideTopPct}%`,
-                            width: `${previewGeometry.guideWidthPct}%`,
-                            height: `${previewGeometry.guideHeightPct}%`,
-                          }}
-                        />
-                      </div>
-                      <div className="ch-preview-meta">
-                        <span className="ch-preview-kicker">2.2× Word Preview</span>
-                        <span className="ch-preview-caption">
-                          {isProposingFix
-                            ? 'Drag box or corners on the scroll — live magnification updates here.'
-                            : isForeignProposal
-                              ? `Showing ${activeItem.proposedByName || 'proposed'} box. Pinch to zoom scroll 1×–5×.`
-                              : 'Pinch or scroll to zoom 1×–5× to inspect letter strokes.'}
-                        </span>
-                      </div>
-                    </div>
-                  )}
+                      ) : (
+                        <div className="ch-context-row">
+                          <div className="ch-context-main">
+                            <div className="ch-verse-meta-row">
+                              <span className="ch-verse-ref" data-testid="ch-verse-ref">
+                                {activeItem.bookName} {activeItem.chapter}:{activeItem.verse} ·{' '}
+                                {activeItem.manuscriptName}
+                              </span>
+                              {wordInsights && insightChipLabel && (
+                                <button
+                                  type="button"
+                                  className="ch-insight-chip"
+                                  data-testid="ch-insight-chip"
+                                  onClick={() => {
+                                    void hapticSelection();
+                                    setInsightOpen(true);
+                                  }}
+                                >
+                                  <Sparkles size={10} aria-hidden="true" />
+                                  <span>Insight</span>
+                                </button>
+                              )}
+                            </div>
 
-                  {/* Dignified Action Dock (0.0px layout shift) */}
-                  <div className="ch-action-dock" data-testid="ch-action-dock">
-                    {isProposingFix ? (
-                      <>
-                        <button
-                          type="button"
-                          className="ch-dock-btn ch-dock-btn--proposal-save"
-                          data-testid="ch-save-proposal-btn"
-                          disabled={submitting}
-                          onClick={() => {
-                            void hapticMedium();
-                            void handleVote('fix', draftBox);
-                          }}
-                        >
-                          <Check size={14} aria-hidden="true" />
-                          <span>{submitting ? 'Saving…' : 'Save Proposal'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ch-dock-btn"
-                          data-testid="ch-cancel-proposal-btn"
-                          disabled={submitting}
-                          onClick={() => {
-                            void hapticLight();
-                            setIsProposingFix(false);
-                            setDraftBox(null);
-                          }}
-                        >
-                          Cancel
-                        </button>
-                      </>
-                    ) : isForeignProposal ? (
-                      <>
-                        <button
-                          type="button"
-                          className="ch-dock-btn ch-dock-btn--primary"
-                          data-testid="ch-confirm-proposal-btn"
-                          disabled={submitting}
-                          onClick={() => {
-                            void hapticMedium();
-                            void handleVote('yes');
-                          }}
-                        >
-                          <Check size={14} aria-hidden="true" />
-                          <span>Confirm as 2nd Witness</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ch-dock-btn ch-dock-btn--fix"
-                          data-testid="ch-adjust-proposal-btn"
-                          disabled={submitting}
-                          onClick={() => {
-                            void hapticSelection();
-                            setDraftBox(clampBoxPct(activeDisplayBox));
-                            setIsProposingFix(true);
-                          }}
-                        >
-                          <Pencil size={13} aria-hidden="true" />
-                          <span>Adjust Proposal</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ch-dock-btn ch-dock-btn--skip"
-                          data-testid="ch-skip-btn"
-                          disabled={submitting}
-                          onClick={handleSkipItem}
-                        >
-                          Skip
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          className="ch-dock-btn ch-dock-btn--primary"
-                          data-testid="ch-accurate-btn"
-                          disabled={submitting}
-                          onClick={() => {
-                            void hapticMedium();
-                            void handleVote('yes');
-                          }}
-                        >
-                          <Check size={14} aria-hidden="true" />
-                          <span>Box is Accurate</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ch-dock-btn ch-dock-btn--flag"
-                          data-testid="ch-flag-btn"
-                          disabled={submitting}
-                          aria-label="Flag box as inaccurate"
-                          onClick={() => {
-                            void hapticSelection();
-                            void handleVote('down');
-                          }}
-                        >
-                          <ThumbsDown size={13} aria-hidden="true" />
-                          <span>Flag</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ch-dock-btn ch-dock-btn--fix"
-                          data-testid="ch-propose-fix-btn"
-                          disabled={submitting}
-                          onClick={() => {
-                            void hapticSelection();
-                            setDraftBox(clampBoxPct(activeDisplayBox));
-                            setIsProposingFix(true);
-                          }}
-                        >
-                          <Pencil size={13} aria-hidden="true" />
-                          <span>Propose Fix</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ch-dock-btn ch-dock-btn--skip"
-                          data-testid="ch-skip-btn"
-                          disabled={submitting}
-                          onClick={handleSkipItem}
-                        >
-                          Skip
-                        </button>
-                      </>
-                    )}
+                            <div className="ch-target-row">
+                              <div className="ch-target-script-group">
+                                {isHebrewWord(activeItem) ? (
+                                  <bdi dir="rtl" lang="he" className="ch-target-script is-hebrew">
+                                    {activeItem.ancientWord || activeItem.origWord}
+                                  </bdi>
+                                ) : (
+                                  <span className="ch-target-script is-greek">
+                                    {formatManuscriptScript(
+                                      activeItem.ancientWord || activeItem.origWord,
+                                      activeItem.manuscriptId,
+                                      activeItem.language,
+                                    )}
+                                  </span>
+                                )}
+                                {activeItem.translit && (
+                                  <span className="ch-target-translit">{activeItem.translit}</span>
+                                )}
+                                {activeItem.gloss && (
+                                  <span className="ch-target-gloss">“{activeItem.gloss}”</span>
+                                )}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              className="ch-english-verse-btn"
+                              data-testid="ch-open-verse-insight-btn"
+                              onClick={() => {
+                                void hapticSelection();
+                                setInsightOpen(true);
+                              }}
+                              aria-label="Open full verse and word insight"
+                            >
+                              <span className="ch-english-verse ch-english-verse--clamped">
+                                {renderHighlightedEnglishVerse(
+                                  activeItem.fullVerseEn,
+                                  activeItem.englishPhrase,
+                                  activeItem.gloss,
+                                )}
+                              </span>
+                            </button>
+                          </div>
+
+                          {previewGeometry && (
+                            <div
+                              className="ch-preview-frame-mini"
+                              data-testid="ch-zoom-preview"
+                              aria-hidden="true"
+                            >
+                              <div
+                                className="ch-preview-stage"
+                                style={{
+                                  width: `${(100 / previewGeometry.cropW) * 100}%`,
+                                  height: `${(100 / previewGeometry.cropH) * 100}%`,
+                                  left: `${(-previewGeometry.cropX / previewGeometry.cropW) * 100}%`,
+                                  top: `${(-previewGeometry.cropY / previewGeometry.cropH) * 100}%`,
+                                }}
+                              >
+                                <img
+                                  src={assetUrl(activeItem.imagePath)}
+                                  alt=""
+                                  className="ch-pixel-img"
+                                  draggable={false}
+                                />
+                              </div>
+                              <div
+                                className="ch-preview-box-guide"
+                                style={{
+                                  left: `${previewGeometry.guideLeftPct}%`,
+                                  top: `${previewGeometry.guideTopPct}%`,
+                                  width: `${previewGeometry.guideWidthPct}%`,
+                                  height: `${previewGeometry.guideHeightPct}%`,
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Zone D: Pinned Bottom Action Dock (0.0px layout shift) */}
+                    <div className="ch-action-dock" data-testid="ch-action-dock">
+                      {isProposingFix ? (
+                        <>
+                          <button
+                            type="button"
+                            className="ch-dock-btn ch-dock-btn--proposal-save"
+                            data-testid="ch-save-proposal-btn"
+                            disabled={submitting}
+                            onClick={() => {
+                              void hapticMedium();
+                              void handleVote('fix', draftBox);
+                            }}
+                          >
+                            <Check size={14} aria-hidden="true" />
+                            <span>{submitting ? 'Saving…' : 'Save Fix'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ch-dock-btn"
+                            data-testid="ch-reset-proposal-btn"
+                            disabled={submitting}
+                            onClick={() => {
+                              void hapticSelection();
+                              setDraftBox(clampBoxPct(activeDisplayBox));
+                            }}
+                          >
+                            <RotateCcw size={13} aria-hidden="true" />
+                            <span>Reset</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ch-dock-btn ch-dock-btn--skip"
+                            data-testid="ch-cancel-proposal-btn"
+                            disabled={submitting}
+                            onClick={() => {
+                              void hapticLight();
+                              setIsProposingFix(false);
+                              setDraftBox(null);
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : isForeignProposal ? (
+                        <>
+                          <button
+                            type="button"
+                            className="ch-dock-btn ch-dock-btn--primary"
+                            data-testid="ch-confirm-proposal-btn"
+                            disabled={submitting}
+                            onClick={() => {
+                              void hapticMedium();
+                              void handleVote('yes');
+                            }}
+                          >
+                            <Check size={14} aria-hidden="true" />
+                            <span>Confirm 2nd</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ch-dock-btn ch-dock-btn--fix"
+                            data-testid="ch-adjust-proposal-btn"
+                            disabled={submitting}
+                            onClick={() => {
+                              void hapticSelection();
+                              setDraftBox(clampBoxPct(activeDisplayBox));
+                              setIsProposingFix(true);
+                            }}
+                          >
+                            <Pencil size={13} aria-hidden="true" />
+                            <span>Adjust</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ch-dock-btn ch-dock-btn--skip"
+                            data-testid="ch-skip-btn"
+                            disabled={submitting}
+                            onClick={handleSkipItem}
+                          >
+                            Skip
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="ch-dock-btn ch-dock-btn--primary"
+                            data-testid="ch-accurate-btn"
+                            disabled={submitting}
+                            onClick={() => {
+                              void hapticMedium();
+                              void handleVote('yes');
+                            }}
+                          >
+                            <Check size={14} aria-hidden="true" />
+                            <span>Accurate</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ch-dock-btn ch-dock-btn--flag"
+                            data-testid="ch-flag-btn"
+                            disabled={submitting}
+                            aria-label="Flag box as inaccurate"
+                            onClick={() => {
+                              void hapticSelection();
+                              void handleVote('down');
+                            }}
+                          >
+                            <ThumbsDown size={13} aria-hidden="true" />
+                            <span>Flag</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ch-dock-btn ch-dock-btn--fix"
+                            data-testid="ch-propose-fix-btn"
+                            disabled={submitting}
+                            onClick={() => {
+                              void hapticSelection();
+                              setDraftBox(clampBoxPct(activeDisplayBox));
+                              setIsProposingFix(true);
+                            }}
+                          >
+                            <Pencil size={13} aria-hidden="true" />
+                            <span>Fix</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ch-dock-btn ch-dock-btn--skip"
+                            data-testid="ch-skip-btn"
+                            disabled={submitting}
+                            onClick={handleSkipItem}
+                          >
+                            Skip
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              </>
             )}
-          </>
+          </div>
         )}
 
         {/* ================= TAB 2: VERSES ================= */}
         {activeTab === 'verses' && detail && (
           <div className="ch-verses-wrap" data-testid="ch-verses-board">
+            {/* Full 3-Layer Coverage Summary Card (scrolls cleanly inside Verses tab) */}
+            <section className="ch-coverage-card" data-testid="ch-hero-strip">
+              <div className="ch-hero-top">
+                <span className="ch-season-tag">
+                  {activeCampaign ? getCampaignFocusPill(activeCampaign) : 'ADVENT · DEC 2026'}
+                </span>
+                <span className="ch-hero-progress-label" data-testid="ch-hero-progress-label">
+                  {activeCampaign
+                    ? `${coverage.pctAlignedOrConfirmed}% aligned · ${coverage.confirmed}/${coverage.total} confirmed`
+                    : 'Loading campaign progress…'}
+                </span>
+              </div>
+
+              <div className="ch-progress-track">
+                <div
+                  className="ch-progress-fill-confirmed"
+                  style={{ width: `${Math.min(100, coverage.confirmedPct)}%` }}
+                />
+                <div
+                  className="ch-progress-fill-neural"
+                  style={{
+                    width: `${Math.min(Math.max(0, 100 - coverage.confirmedPct), coverage.neuralPct)}%`,
+                  }}
+                />
+              </div>
+
+              <div className="ch-hero-legend-row" data-testid="ch-coverage-legend">
+                <span className="ch-legend-item">
+                  <span className="ch-legend-dot is-confirmed" aria-hidden="true" />
+                  <span>{coverage.confirmed} Human Confirmed</span>
+                </span>
+                <span className="ch-legend-item">
+                  <span className="ch-legend-dot is-neural" aria-hidden="true" />
+                  <span>{coverage.neuralAligned} Neural-Aligned (Kraken CTC)</span>
+                </span>
+                <span className="ch-legend-item">
+                  <span className="ch-legend-dot is-needs-eyes" aria-hidden="true" />
+                  <span>{coverage.needsHuman} Needs Human Eyes</span>
+                </span>
+              </div>
+
+              <div className="ch-hero-counters">
+                <button
+                  type="button"
+                  className="ch-awaiting-pill"
+                  data-testid="ch-awaiting-pill"
+                  onClick={() => {
+                    void hapticSelection();
+                    setFocusedWordKey(null);
+                    setQueueCursor(0);
+                    setQueueMode('exceptions');
+                    setActiveTab('verify');
+                  }}
+                >
+                  <span className="ch-awaiting-dot" aria-hidden="true" />
+                  <span>
+                    {awaitingSecondCount}{' '}
+                    {awaitingSecondCount === 1
+                      ? 'proposal awaiting a 2nd witness'
+                      : 'proposals awaiting a 2nd witness'}
+                  </span>
+                </button>
+
+                <span className="ch-contrib-stat">
+                  <Users size={11} style={{ verticalAlign: '-1px', marginRight: 4 }} aria-hidden="true" />
+                  {activeCampaign?.contributorCount ?? 0} contributors
+                </span>
+              </div>
+            </section>
             <div className="ch-filter-row" role="group" aria-label="Filter verses">
               <button
                 type="button"
@@ -2421,6 +2640,40 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
         {/* ================= TAB 3: STEWARDS ================= */}
         {activeTab === 'stewards' && (
           <div className="ch-stewards-wrap" data-testid="ch-stewards-board">
+            {/* Concise Campaign Coverage Summary */}
+            <section className="ch-coverage-card ch-coverage-card--compact" data-testid="ch-stewards-coverage">
+              <div className="ch-hero-top">
+                <span className="ch-season-tag">
+                  {activeCampaign ? getCampaignFocusPill(activeCampaign) : 'Active Campaign'}
+                </span>
+                <span className="ch-hero-progress-label">
+                  {coverage.pctAlignedOrConfirmed}% aligned · {coverage.confirmed}/{coverage.total}
+                </span>
+              </div>
+              <div className="ch-progress-track">
+                <div
+                  className="ch-progress-fill-confirmed"
+                  style={{ width: `${Math.min(100, coverage.confirmedPct)}%` }}
+                />
+                <div
+                  className="ch-progress-fill-neural"
+                  style={{
+                    width: `${Math.min(Math.max(0, 100 - coverage.confirmedPct), coverage.neuralPct)}%`,
+                  }}
+                />
+              </div>
+              <div className="ch-hero-counters">
+                <span className="ch-switcher-desc">
+                  {coverage.confirmed} confirmed · {coverage.neuralAligned} neural-aligned ·{' '}
+                  {coverage.needsHuman} need eyes
+                </span>
+                <span className="ch-contrib-stat">
+                  <Users size={11} style={{ verticalAlign: '-1px', marginRight: 4 }} aria-hidden="true" />
+                  {activeCampaign?.contributorCount ?? 0} contributors
+                </span>
+              </div>
+            </section>
+
             {/* Leaderboard */}
             <section className="ch-card" data-testid="ch-leaderboard">
               <div className="ch-card-head">
@@ -2627,6 +2880,21 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                 </button>
               </div>
 
+              <div className="ch-hero-legend-row" aria-label="Coverage progress legend">
+                <span className="ch-legend-item">
+                  <span className="ch-legend-dot is-confirmed" aria-hidden="true" />
+                  <span>Human Confirmed</span>
+                </span>
+                <span className="ch-legend-item">
+                  <span className="ch-legend-dot is-neural" aria-hidden="true" />
+                  <span>Neural-Aligned (Kraken CTC)</span>
+                </span>
+                <span className="ch-legend-item">
+                  <span className="ch-legend-dot is-needs-eyes" aria-hidden="true" />
+                  <span>Needs Human Eyes</span>
+                </span>
+              </div>
+
               {campaigns.map((camp) => {
                 const isSelected = camp.slug === activeSlug;
                 const cCov = getCampaignCoverageMetrics(camp);
@@ -2667,7 +2935,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                     </div>
                     <p className="ch-switcher-desc">
                       {cCov.confirmed} confirmed · {cCov.neuralAligned} neural-aligned ·{' '}
-                      {cCov.needsHuman} need eyes
+                      {cCov.needsHuman} need eyes · {camp.contributorCount} contributors
                       {camp.awaitingSecondWitnessCount > 0
                         ? ` · ${camp.awaitingSecondWitnessCount} awaiting 2nd witness`
                         : ''}
@@ -2773,9 +3041,8 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           portalRoot,
         )}
 
-      {/* ================= PORTALED WORD & SCRIBAL INSIGHT POPOVER ================= */}
+      {/* ================= PORTALED VERSE & WORD INSIGHT DRAWER ================= */}
       {insightOpen &&
-        wordInsights &&
         activeItem &&
         portalRoot &&
         createPortal(
@@ -2788,11 +3055,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
               className="ch-modal-sheet"
               role="dialog"
               aria-modal="true"
-              aria-label="Word and scribal insights"
+              aria-label="Verse and word insights"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="ch-modal-head">
-                <h2 className="ch-modal-title">Word &amp; Scribal Insight</h2>
+                <h2 className="ch-modal-title">Verse &amp; Word Insight</h2>
                 <button
                   type="button"
                   className="ch-modal-close"
@@ -2803,15 +3070,70 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                 </button>
               </div>
 
-              {wordInsights.scribalNotes.map((note) => (
-                <div key={note.id} className="ch-insight-note-block">
-                  <span className="ch-insight-note-badge">{note.badge}</span>
-                  <h3 className="ch-insight-note-title">{note.title}</h3>
-                  <p className="ch-insight-note-body">{note.body}</p>
+              <div className="ch-insight-verse-block">
+                <div className="ch-verse-meta-row">
+                  <span className="ch-verse-ref">
+                    {activeItem.bookName} {activeItem.chapter}:{activeItem.verse} ·{' '}
+                    {activeItem.manuscriptName}
+                  </span>
+                  <span className="ch-verse-folio">
+                    {activeItem.folio}
+                    {activeItem.dateDisplay ? ` · ${activeItem.dateDisplay}` : ''}
+                  </span>
                 </div>
-              ))}
 
-              {wordInsights.wordFamily && (
+                <div className="ch-target-script-group" style={{ marginTop: 4 }}>
+                  {isHebrewWord(activeItem) ? (
+                    <bdi dir="rtl" lang="he" className="ch-target-script is-hebrew">
+                      {activeItem.ancientWord || activeItem.origWord}
+                    </bdi>
+                  ) : (
+                    <span className="ch-target-script is-greek">
+                      {formatManuscriptScript(
+                        activeItem.ancientWord || activeItem.origWord,
+                        activeItem.manuscriptId,
+                        activeItem.language,
+                      )}
+                    </span>
+                  )}
+                  {activeItem.translit && (
+                    <span className="ch-target-translit">{activeItem.translit}</span>
+                  )}
+                  {activeItem.gloss && (
+                    <span className="ch-target-gloss">“{activeItem.gloss}”</span>
+                  )}
+                </div>
+
+                <p className="ch-insight-full-verse">
+                  {renderHighlightedEnglishVerse(
+                    activeItem.fullVerseEn,
+                    activeItem.englishPhrase,
+                    activeItem.gloss,
+                  )}
+                </p>
+
+                {diagnosticBadge && (
+                  <div className="ch-diagnostic-row">
+                    <span
+                      className={`ch-exception-badge is-${diagnosticBadge.tone}`}
+                      data-testid="ch-exception-badge"
+                    >
+                      {diagnosticBadge.label}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {wordInsights &&
+                wordInsights.scribalNotes.map((note) => (
+                  <div key={note.id} className="ch-insight-note-block">
+                    <span className="ch-insight-note-badge">{note.badge}</span>
+                    <h3 className="ch-insight-note-title">{note.title}</h3>
+                    <p className="ch-insight-note-body">{note.body}</p>
+                  </div>
+                ))}
+
+              {wordInsights?.wordFamily && (
                 <div className="ch-insight-note-block">
                   <span className="ch-insight-note-badge">
                     {wordInsights.wordFamily.badge}

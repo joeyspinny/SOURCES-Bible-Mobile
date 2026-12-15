@@ -39,6 +39,7 @@ export interface FeedbackComposerProps {
   captureRootSelector?: string;
   triggerPosition?: string;
   openRequestNonce?: number;
+  hideTrigger?: boolean;
 }
 
 interface CapturedScreenshot {
@@ -1241,6 +1242,7 @@ export function FeedbackComposer({
   captureRootSelector,
   triggerPosition,
   openRequestNonce,
+  hideTrigger = false,
 }: FeedbackComposerProps) {
   const [isCapturing, setIsCapturing] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -1829,7 +1831,7 @@ export function FeedbackComposer({
 
   return (
     <>
-      {!isOpen && (
+      {!isOpen && !hideTrigger && (
         <button
           type="button"
           className={`fb-trigger-btn${isCapturing ? ' fb-trigger-btn--busy' : ''}`}

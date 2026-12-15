@@ -84,7 +84,8 @@
   pointer-events: none;
 }
 
-.fb-trigger-btn[data-pos='expedition'] {
+.fb-trigger-btn[data-pos='expedition'],
+.fb-trigger-btn[data-pos='campaign'] {
   opacity: 0;
   pointer-events: none;
 }
