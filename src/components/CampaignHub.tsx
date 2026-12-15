@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -9,6 +10,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  Layers,
   Maximize2,
   Pencil,
   RotateCcw,
@@ -271,6 +273,10 @@ function computeZoomPreviewCrop(
   };
 }
 
+function getWordDisplayBox(item: CampaignWordItem): BoxPct | null {
+  return item.displayBoxPct ?? item.latestProposalBoxPct ?? item.aiBoxPct;
+}
+
 function resolveBoxVisualKind(item: CampaignWordItem, voterUid: string): BoxVisualKind {
   const isConfirmed =
     item.status === 'validated' &&
@@ -287,10 +293,48 @@ function resolveBoxVisualKind(item: CampaignWordItem, voterUid: string): BoxVisu
   if (item.userVerdict === 'yes' || item.userVerdict === 'fix') {
     return 'user-validated';
   }
-  if (item.userVerdict === 'down' || item.flagged || item.noVotes > 0) {
+  if (
+    item.userVerdict === 'down' ||
+    item.userVerdict === 'unreadable' ||
+    item.flagged ||
+    item.noVotes > 0
+  ) {
     return 'flagged';
   }
   return 'ai';
+}
+
+function getPeekStatusInfo(
+  item: CampaignWordItem,
+  voterUid: string,
+): { label: string; tone: 'confirmed' | 'yours' | 'proposed' | 'flagged' | 'ai' } {
+  if (item.exceptionReason === 'illegible_scroll') {
+    return { label: '🌫 Hard to read', tone: 'flagged' };
+  }
+  const kind = resolveBoxVisualKind(item, voterUid);
+  switch (kind) {
+    case 'confirmed':
+      return { label: 'Confirmed', tone: 'confirmed' };
+    case 'user-validated':
+      return { label: 'Your witness', tone: 'yours' };
+    case 'proposed':
+      return { label: 'Proposed', tone: 'proposed' };
+    case 'flagged':
+      return { label: 'Needs eyes', tone: 'flagged' };
+    case 'ai':
+    default:
+      if (item.moeTier === 'tier1_consensus') {
+        return { label: 'Kraken CTC', tone: 'ai' };
+      }
+      if (
+        item.moeTier === 'tier2_needs_review' ||
+        item.moeTier === 'tier3_approximate' ||
+        item.moeTier === 'dss_cv_ocr'
+      ) {
+        return { label: 'Needs eyes', tone: 'flagged' };
+      }
+      return { label: 'AI aligned', tone: 'ai' };
+  }
 }
 
 function getBoxClassName(kind: BoxVisualKind): string {
@@ -468,6 +512,13 @@ function buildDiagnosticBadge(item: CampaignWordItem): {
     };
   }
 
+  if (reason === 'illegible_scroll') {
+    return {
+      label: '🌫 Marked hard to read',
+      tone: 'warning',
+    };
+  }
+
   if (tier === 'dss_cv_ocr') {
     const detail =
       reason && !/^dead sea scroll/i.test(reason) ? ` (${reason})` : '';
@@ -566,6 +617,9 @@ function buildCompactStatusPill(
 ): { label: string; tone: 'proposal' | 'confirmed' | 'warning' | 'dss' | 'clean' } {
   if (isProposingFix) {
     return { label: '✎ Drag or resize box', tone: 'proposal' };
+  }
+  if (item.exceptionReason === 'illegible_scroll') {
+    return { label: '🌫 Marked hard to read', tone: 'warning' };
   }
   if (boxKind === 'confirmed') {
     const names = item.confirmedByNames?.length
@@ -734,10 +788,14 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   const [focusedWordKey, setFocusedWordKey] = useState<string | null>(null);
   const [skippedKeys, setSkippedKeys] = useState<Record<string, true>>({});
   const [compareAiBox, setCompareAiBox] = useState<boolean>(false);
+  const [showNeighborBoxes, setShowNeighborBoxes] = useState<boolean>(true);
+  const [peekWordKey, setPeekWordKey] = useState<string | null>(null);
   const [folioViewMode, setFolioViewMode] = useState<'zoomed' | 'full'>('zoomed');
 
   const [isProposingFix, setIsProposingFix] = useState<boolean>(false);
   const [draftBox, setDraftBox] = useState<BoxPct | null>(null);
+  const [flagMenuOpen, setFlagMenuOpen] = useState<boolean>(false);
+  const [flagMenuPos, setFlagMenuPos] = useState<{ bottom: number; left: number } | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -756,6 +814,8 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 340, h: 240 });
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const flagBtnRef = useRef<HTMLButtonElement | null>(null);
+  const ribbonRef = useRef<HTMLDivElement | null>(null);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const suppressNextClickUntilRef = useRef<number>(0);
   const gestureRef = useRef<{
@@ -773,7 +833,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   } | null>(null);
   const boxDragRef = useRef<{
     pointerId: number;
-    mode: 'move' | 'nw' | 'ne' | 'sw' | 'se';
+    mode: 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
     startX: number;
     startY: number;
     startBox: BoxPct;
@@ -874,6 +934,10 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       e.preventDefault();
+      if (flagMenuOpen) {
+        setFlagMenuOpen(false);
+        return;
+      }
       if (insightOpen) {
         setInsightOpen(false);
         return;
@@ -891,12 +955,25 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
         setDraftBox(null);
         return;
       }
+      if (peekWordKey) {
+        setPeekWordKey(null);
+        return;
+      }
       void hapticLight();
       onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [identityOpen, insightOpen, isOpen, isProposingFix, onClose, switcherOpen]);
+  }, [
+    flagMenuOpen,
+    identityOpen,
+    insightOpen,
+    isOpen,
+    isProposingFix,
+    onClose,
+    peekWordKey,
+    switcherOpen,
+  ]);
 
   const activeCampaign = useMemo<CampaignSummary | null>(() => {
     if (detail?.campaign) return detail.campaign;
@@ -932,17 +1009,25 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     return visibleQueue[safeIdx] ?? null;
   }, [allVerseWordsByKey, focusedWordKey, queueCursor, visibleQueue]);
 
-  // Reset zoom, edit state, and compare toggle when switching active word or folio view mode
+  // Reset zoom, edit state, peek, flag menu, and compare toggle when switching active word or folio view mode
   useEffect(() => {
     updateZoomState(DEFAULT_ZOOM);
     setIsProposingFix(false);
     setDraftBox(null);
     setCompareAiBox(false);
+    setPeekWordKey(null);
+    setFlagMenuOpen(false);
     setInsightOpen(false);
     activePointersRef.current.clear();
     gestureRef.current = null;
     boxDragRef.current = null;
   }, [activeItem?.wordKey, folioViewMode, updateZoomState]);
+
+  useEffect(() => {
+    if (activeTab !== 'verify' || isProposingFix) {
+      setFlagMenuOpen(false);
+    }
+  }, [activeTab, isProposingFix]);
 
   // Auto-dismiss toast quietly after 5.5s
   useEffect(() => {
@@ -956,6 +1041,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     if (!isOpen || activeTab !== 'verify') return;
 
     const onWindowPointerMove = (e: PointerEvent) => {
+      const ptrMap = activePointersRef.current;
+      if (ptrMap.has(e.pointerId)) {
+        ptrMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
       if (boxDragRef.current && boxDragRef.current.pointerId === e.pointerId) {
         const drag = boxDragRef.current;
         const dxPx = e.clientX - drag.startX;
@@ -968,7 +1058,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
         const dyPct = (dyPx / Math.max(20, drag.stageH)) * 100;
         const sb = drag.startBox;
         let next: BoxPct = { ...sb };
-        const minSize = 1.2;
+        const minSize = 0.35;
 
         if (drag.mode === 'move') {
           next.x = clamp(sb.x + dxPct, 0, 100 - sb.w);
@@ -978,16 +1068,16 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           let top = sb.y;
           let right = sb.x + sb.w;
           let bottom = sb.y + sb.h;
-          if (drag.mode === 'nw' || drag.mode === 'sw') {
+          if (drag.mode === 'nw' || drag.mode === 'sw' || drag.mode === 'w') {
             left = clamp(sb.x + dxPct, 0, right - minSize);
           }
-          if (drag.mode === 'ne' || drag.mode === 'se') {
+          if (drag.mode === 'ne' || drag.mode === 'se' || drag.mode === 'e') {
             right = clamp(sb.x + sb.w + dxPct, left + minSize, 100);
           }
-          if (drag.mode === 'nw' || drag.mode === 'ne') {
+          if (drag.mode === 'nw' || drag.mode === 'ne' || drag.mode === 'n') {
             top = clamp(sb.y + dyPct, 0, bottom - minSize);
           }
-          if (drag.mode === 'sw' || drag.mode === 'se') {
+          if (drag.mode === 'sw' || drag.mode === 'se' || drag.mode === 's') {
             bottom = clamp(sb.y + sb.h + dyPct, top + minSize, 100);
           }
           next = {
@@ -1001,9 +1091,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
         return;
       }
 
-      const ptrMap = activePointersRef.current;
       if (!ptrMap.has(e.pointerId)) return;
-      ptrMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const sess = gestureRef.current;
       const vpEl = viewportRef.current;
       if (!sess || !vpEl) return;
@@ -1116,7 +1204,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
 
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if ((e.target as HTMLElement | null)?.closest('.ch-zoom-controls, .ch-folio-toggle')) {
+    if (
+      (e.target as HTMLElement | null)?.closest(
+        '.ch-zoom-controls, .ch-folio-toggle, .ch-neighbors-toggle',
+      )
+    ) {
       return;
     }
     const ptrMap = activePointersRef.current;
@@ -1173,13 +1265,19 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
 
   const startBoxDrag = (
     e: React.PointerEvent<HTMLElement>,
-    mode: 'move' | 'nw' | 'ne' | 'sw' | 'se',
+    mode: 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w',
   ) => {
     if (!draftBox) return;
-    if (activePointersRef.current.size >= 1) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (activePointersRef.current.size >= 1 || boxDragRef.current) {
       return;
     }
     e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // ignore synthetic pointer capture errors
+    }
     const stageRect = stageRef.current?.getBoundingClientRect();
     if (!stageRect || !stageRect.width || !stageRect.height) return;
     boxDragRef.current = {
@@ -1239,6 +1337,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
 
   const handleVote = async (verdict: CampaignVerdict, proposedBox?: BoxPct | null) => {
     if (!activeItem || submitting) return;
+    setFlagMenuOpen(false);
     setSubmitting(true);
     const targetItem = activeItem;
     const isSecondWitnessOnProposal =
@@ -1280,6 +1379,16 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           text: shouldOfferName
             ? `Saved as ${displayName} · Proposal live for 2nd witness.`
             : `Proposal live! Shown for the next witness to confirm.`,
+          actionLabel,
+        });
+      } else if (verdict === 'unreadable') {
+        setSkippedKeys((prev) => ({ ...prev, [targetItem.wordKey]: true }));
+        setToast({
+          id: Date.now(),
+          tone: 'flagged',
+          text: shouldOfferName
+            ? `Saved as ${displayName} · Marked too hard to read · Skipped to next word`
+            : `Marked too hard to read · Skipped to next word`,
           actionLabel,
         });
       } else if (verdict === 'down') {
@@ -1408,29 +1517,122 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
 
   const activeDisplayBox = useMemo<BoxPct | null>(() => {
     if (!activeItem) return null;
-    return activeItem.displayBoxPct ?? activeItem.latestProposalBoxPct ?? activeItem.aiBoxPct;
+    return getWordDisplayBox(activeItem);
   }, [activeItem]);
+
+  const verseSiblingWords = useMemo<CampaignWordItem[]>(() => {
+    if (!activeItem || !detail?.verses) return [];
+    const matchingVerses = detail.verses.filter(
+      (v) =>
+        v.bookId === activeItem.bookId &&
+        v.chapter === activeItem.chapter &&
+        v.verse === activeItem.verse,
+    );
+    const fallbackVerses =
+      matchingVerses.length > 0
+        ? matchingVerses
+        : detail.verses.filter(
+            (v) => v.ref === `${activeItem.bookName} ${activeItem.chapter}:${activeItem.verse}`,
+          );
+    const allWords = fallbackVerses.flatMap((v) => v.words ?? []);
+    const msWords = allWords.filter((w) => w.manuscriptId === activeItem.manuscriptId);
+    const chosen = msWords.length > 0 ? msWords : allWords;
+    const seen = new Set<string>();
+    const deduped: CampaignWordItem[] = [];
+    for (const w of chosen) {
+      if (seen.has(w.wordKey)) continue;
+      seen.add(w.wordKey);
+      deduped.push(w);
+    }
+    if (!seen.has(activeItem.wordKey)) {
+      deduped.push(activeItem);
+    }
+    deduped.sort((a, b) => (a.wordIdx ?? 0) - (b.wordIdx ?? 0));
+    return deduped;
+  }, [activeItem, detail?.verses]);
+
+  const sameFolioSiblingWords = useMemo<CampaignWordItem[]>(() => {
+    if (!activeItem) return [];
+    return verseSiblingWords.filter((w) => {
+      if (w.wordKey === activeItem.wordKey) return false;
+      if (w.imagePath && activeItem.imagePath && w.imagePath !== activeItem.imagePath) {
+        return false;
+      }
+      return Boolean(getWordDisplayBox(w));
+    });
+  }, [activeItem, verseSiblingWords]);
+
+  const peekedWord = useMemo<CampaignWordItem | null>(() => {
+    if (!peekWordKey) return null;
+    return verseSiblingWords.find((w) => w.wordKey === peekWordKey) ?? null;
+  }, [peekWordKey, verseSiblingWords]);
+
+  const peekedBoxForCrop = useMemo<BoxPct | null>(() => {
+    if (!peekedWord || !activeItem) return null;
+    if (
+      peekedWord.imagePath &&
+      activeItem.imagePath &&
+      peekedWord.imagePath !== activeItem.imagePath
+    ) {
+      return null;
+    }
+    return getWordDisplayBox(peekedWord);
+  }, [activeItem, peekedWord]);
+
+  // Auto-center active target word pill inside horizontal verse ribbon without scrolling the page vertically
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'verify' || isProposingFix) return;
+    const container = ribbonRef.current;
+    if (!container) return;
+    const targetEl = container.querySelector<HTMLElement>('[data-ribbon-target="true"]');
+    if (!targetEl) return;
+    const raf = window.requestAnimationFrame(() => {
+      const cRect = container.getBoundingClientRect();
+      const tRect = targetEl.getBoundingClientRect();
+      if (!cRect.width || !tRect.width) return;
+      const delta = tRect.left + tRect.width / 2 - (cRect.left + cRect.width / 2);
+      if (Math.abs(delta) > 2) {
+        container.scrollLeft += delta;
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeItem?.wordKey, activeTab, isOpen, isProposingFix, verseSiblingWords.length]);
 
   const measuredViewportAspect =
     viewportSize.w > 20 && viewportSize.h > 20 ? viewportSize.w / viewportSize.h : 1.45;
 
   const crop = useMemo(() => {
     if (!activeItem || !activeDisplayBox) return null;
+    const extraCompareBox = unionBoxes([
+      compareAiBox ? activeItem.aiBoxPct : null,
+      !isProposingFix ? peekedBoxForCrop : null,
+    ]);
     return computeCampaignCrop(
       activeItem,
       activeDisplayBox,
-      compareAiBox ? activeItem.aiBoxPct : null,
+      extraCompareBox,
       folioViewMode,
       measuredViewportAspect,
     );
-  }, [activeDisplayBox, activeItem, compareAiBox, folioViewMode, measuredViewportAspect]);
+  }, [
+    activeDisplayBox,
+    activeItem,
+    compareAiBox,
+    folioViewMode,
+    isProposingFix,
+    measuredViewportAspect,
+    peekedBoxForCrop,
+  ]);
 
   const previewGeometry = useMemo(() => {
     if (!activeItem) return null;
-    const box = (isProposingFix && draftBox) || activeDisplayBox;
+    const box =
+      (isProposingFix && draftBox) ||
+      (!isProposingFix && peekedBoxForCrop) ||
+      activeDisplayBox;
     if (!box) return null;
     return computeZoomPreviewCrop(box, activeItem.imageWidth, activeItem.imageHeight, 56 / 44);
-  }, [activeDisplayBox, activeItem, draftBox, isProposingFix]);
+  }, [activeDisplayBox, activeItem, draftBox, isProposingFix, peekedBoxForCrop]);
 
   const wordInsights = useMemo<WordInsightBundle | null>(() => {
     if (!activeItem) return null;
@@ -1929,6 +2131,91 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                             draggable={false}
                           />
 
+                          {showNeighborBoxes &&
+                            sameFolioSiblingWords.map((w) => {
+                              const nBox = getWordDisplayBox(w);
+                              if (!nBox) return null;
+                              const nKind = resolveBoxVisualKind(w, voterUid);
+                              const isPeeked = !isProposingFix && peekWordKey === w.wordKey;
+                              const nScript = formatManuscriptScript(
+                                w.ancientWord || w.origWord,
+                                w.manuscriptId,
+                                w.language,
+                              );
+                              return (
+                                <div
+                                  key={w.wordKey}
+                                  role={isProposingFix ? undefined : 'button'}
+                                  tabIndex={isProposingFix ? undefined : 0}
+                                  aria-label={
+                                    isProposingFix
+                                      ? undefined
+                                      : `Inspect ${nScript}${w.gloss ? ` (${w.gloss})` : ''}`
+                                  }
+                                  className={`ch-neighbor-box ${getBoxClassName(nKind)}${
+                                    isPeeked ? ' is-peeked' : ''
+                                  }${isProposingFix ? ' is-editing-bg' : ''}`}
+                                  data-testid="ch-neighbor-box"
+                                  data-word-key={w.wordKey}
+                                  data-box-state={nKind}
+                                  style={{
+                                    left: `${nBox.x}%`,
+                                    top: `${nBox.y}%`,
+                                    width: `${nBox.w}%`,
+                                    height: `${nBox.h}%`,
+                                  }}
+                                  onClick={
+                                    isProposingFix
+                                      ? undefined
+                                      : (e) => {
+                                          e.stopPropagation();
+                                          if (
+                                            suppressNextClickUntilRef.current > performance.now()
+                                          ) {
+                                            return;
+                                          }
+                                          void hapticSelection();
+                                          setPeekWordKey((prev) =>
+                                            prev === w.wordKey ? null : w.wordKey,
+                                          );
+                                        }
+                                  }
+                                  onKeyDown={
+                                    isProposingFix
+                                      ? undefined
+                                      : (e) => {
+                                          if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            void hapticSelection();
+                                            setPeekWordKey((prev) =>
+                                              prev === w.wordKey ? null : w.wordKey,
+                                            );
+                                          }
+                                        }
+                                  }
+                                >
+                                  {isPeeked && (
+                                    <span
+                                      className={`ch-neighbor-peek-label${
+                                        nBox.y < 10 ? ' is-below' : ''
+                                      }`}
+                                      data-testid="ch-neighbor-peek-label"
+                                    >
+                                      {isHebrewWord(w) ? (
+                                        <bdi dir="rtl" lang="he">
+                                          {nScript}
+                                        </bdi>
+                                      ) : (
+                                        <span>{nScript}</span>
+                                      )}
+                                      {w.gloss ? ` · ${w.gloss}` : ''}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+
                           {!isProposingFix && (
                             <>
                               {compareAiBox && activeItem.aiBoxPct && (
@@ -1998,22 +2285,55 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                                   height: `${draftBox.h}%`,
                                 }}
                                 onClick={(e) => e.stopPropagation()}
-                                onPointerDown={(e) => startBoxDrag(e, 'move')}
+                                onPointerDown={(e) => {
+                                  if (
+                                    (e.target as HTMLElement | null)?.closest(
+                                      '.ch-edit-corner, .ch-edit-edge',
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  startBoxDrag(e, 'move');
+                                }}
                               >
                                 <div
+                                  className="ch-edit-edge is-n"
+                                  data-testid="ch-edit-edge-n"
+                                  onPointerDown={(e) => startBoxDrag(e, 'n')}
+                                />
+                                <div
+                                  className="ch-edit-edge is-s"
+                                  data-testid="ch-edit-edge-s"
+                                  onPointerDown={(e) => startBoxDrag(e, 's')}
+                                />
+                                <div
+                                  className="ch-edit-edge is-e"
+                                  data-testid="ch-edit-edge-e"
+                                  onPointerDown={(e) => startBoxDrag(e, 'e')}
+                                />
+                                <div
+                                  className="ch-edit-edge is-w"
+                                  data-testid="ch-edit-edge-w"
+                                  onPointerDown={(e) => startBoxDrag(e, 'w')}
+                                />
+                                <div
                                   className="ch-edit-corner is-nw"
+                                  data-testid="ch-edit-corner-nw"
                                   onPointerDown={(e) => startBoxDrag(e, 'nw')}
                                 />
                                 <div
                                   className="ch-edit-corner is-ne"
+                                  data-testid="ch-edit-corner-ne"
                                   onPointerDown={(e) => startBoxDrag(e, 'ne')}
                                 />
                                 <div
                                   className="ch-edit-corner is-sw"
+                                  data-testid="ch-edit-corner-sw"
                                   onPointerDown={(e) => startBoxDrag(e, 'sw')}
                                 />
                                 <div
                                   className="ch-edit-corner is-se"
+                                  data-testid="ch-edit-corner-se"
                                   onPointerDown={(e) => startBoxDrag(e, 'se')}
                                 />
                               </div>
@@ -2078,33 +2398,55 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      className="ch-folio-toggle"
-                      data-testid="ch-folio-mode-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void hapticSelection();
-                        setFolioViewMode((m) => (m === 'zoomed' ? 'full' : 'zoomed'));
-                      }}
-                    >
-                      {folioViewMode === 'zoomed' ? (
-                        <>
-                          <Maximize2 size={10} aria-hidden="true" />
-                          <span>Full Folio</span>
-                        </>
-                      ) : (
-                        <>
-                          <ZoomIn size={10} aria-hidden="true" />
-                          <span>Focus</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="ch-canvas-right-hud">
+                      <button
+                        type="button"
+                        className={`ch-neighbors-toggle${showNeighborBoxes ? ' is-active' : ''}`}
+                        data-testid="ch-neighbors-toggle"
+                        aria-pressed={showNeighborBoxes}
+                        aria-label={
+                          showNeighborBoxes
+                            ? 'Hide surrounding verse words'
+                            : 'Show surrounding verse words'
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void hapticSelection();
+                          setShowNeighborBoxes((prev) => !prev);
+                        }}
+                      >
+                        <Layers size={10} aria-hidden="true" />
+                        <span>Words</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="ch-folio-toggle"
+                        data-testid="ch-folio-mode-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void hapticSelection();
+                          setFolioViewMode((m) => (m === 'zoomed' ? 'full' : 'zoomed'));
+                        }}
+                      >
+                        {folioViewMode === 'zoomed' ? (
+                          <>
+                            <Maximize2 size={10} aria-hidden="true" />
+                            <span>Full Folio</span>
+                          </>
+                        ) : (
+                          <>
+                            <ZoomIn size={10} aria-hidden="true" />
+                            <span>Focus</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Right / Bottom Info Column: Zone C (Target Word + Context) + Zone D (Pinned Action Dock) */}
                   <div className="ch-verify-info-col">
-                    {/* Zone C: Compact Target Word + Context Strip */}
+                    {/* Zone C: Compact Target Word + Context Strip + Interactive Verse Ribbon */}
                     <div
                       className={`ch-word-context-card${isProposingFix ? ' is-editing' : ''}`}
                       data-testid="ch-verse-header"
@@ -2129,6 +2471,18 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                               )}
                               {activeItem.gloss ? ` (“${activeItem.gloss}”)` : ''}
                             </span>
+                            <button
+                              type="button"
+                              className="ch-edit-unreadable-btn"
+                              data-testid="ch-edit-unreadable-btn"
+                              disabled={submitting}
+                              onClick={() => {
+                                void hapticSelection();
+                                void handleVote('unreadable');
+                              }}
+                            >
+                              Too hard to read?
+                            </button>
                           </div>
                           {previewGeometry && (
                             <div className="ch-preview-frame-mini" data-testid="ch-zoom-preview" aria-hidden="true">
@@ -2161,57 +2515,200 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                           )}
                         </div>
                       ) : (
-                        <div className="ch-context-row">
-                          <div className="ch-context-main">
-                            <div className="ch-verse-meta-row">
-                              <span className="ch-verse-ref" data-testid="ch-verse-ref">
-                                {activeItem.bookName} {activeItem.chapter}:{activeItem.verse} ·{' '}
-                                {activeItem.manuscriptName}
-                              </span>
-                              {wordInsights && insightChipLabel && (
-                                <button
-                                  type="button"
-                                  className="ch-insight-chip"
-                                  data-testid="ch-insight-chip"
-                                  onClick={() => {
-                                    void hapticSelection();
-                                    setInsightOpen(true);
-                                  }}
-                                >
-                                  <Sparkles size={10} aria-hidden="true" />
-                                  <span>Insight</span>
-                                </button>
+                        <>
+                          <div className="ch-context-row">
+                            <div className="ch-context-main">
+                              {peekedWord ? (
+                                <>
+                                  {(() => {
+                                    const peekStatus = getPeekStatusInfo(peekedWord, voterUid);
+                                    const peekOnOtherFolio = Boolean(
+                                      peekedWord.imagePath &&
+                                        activeItem.imagePath &&
+                                        peekedWord.imagePath !== activeItem.imagePath,
+                                    );
+                                    return (
+                                      <>
+                                        <div className="ch-verse-meta-row">
+                                          <span className="ch-peek-meta-left">
+                                            <span
+                                              className={`ch-peek-status-badge is-${peekStatus.tone}`}
+                                              data-testid="ch-peek-status"
+                                            >
+                                              {peekStatus.label}
+                                            </span>
+                                            {peekOnOtherFolio && (
+                                              <span className="ch-peek-folio-note">
+                                                Other folio
+                                              </span>
+                                            )}
+                                          </span>
+                                          <span className="ch-verse-meta-actions">
+                                            <button
+                                              type="button"
+                                              className="ch-peek-action-btn"
+                                              data-testid="ch-peek-clear-btn"
+                                              onClick={() => {
+                                                void hapticSelection();
+                                                setPeekWordKey(null);
+                                              }}
+                                            >
+                                              ← Target
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="ch-peek-action-btn is-primary"
+                                              data-testid="ch-peek-verify-btn"
+                                              onClick={() => {
+                                                void hapticSelection();
+                                                setPeekWordKey(null);
+                                                setFocusedWordKey(peekedWord.wordKey);
+                                              }}
+                                            >
+                                              Verify this
+                                            </button>
+                                          </span>
+                                        </div>
+
+                                        <div className="ch-target-row">
+                                          <div className="ch-target-script-group">
+                                            {isHebrewWord(peekedWord) ? (
+                                              <bdi
+                                                dir="rtl"
+                                                lang="he"
+                                                className="ch-target-script is-hebrew"
+                                              >
+                                                {peekedWord.ancientWord || peekedWord.origWord}
+                                              </bdi>
+                                            ) : (
+                                              <span className="ch-target-script is-greek">
+                                                {formatManuscriptScript(
+                                                  peekedWord.ancientWord || peekedWord.origWord,
+                                                  peekedWord.manuscriptId,
+                                                  peekedWord.language,
+                                                )}
+                                              </span>
+                                            )}
+                                            {peekedWord.translit && (
+                                              <span className="ch-target-translit">
+                                                {peekedWord.translit}
+                                              </span>
+                                            )}
+                                            {peekedWord.gloss && (
+                                              <span className="ch-target-gloss">
+                                                “{peekedWord.gloss}”
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </>
+                                    );
+                                  })()}
+                                </>
+                              ) : (
+                                <>
+                                  <div className="ch-verse-meta-row">
+                                    <span className="ch-verse-ref" data-testid="ch-verse-ref">
+                                      {activeItem.bookName} {activeItem.chapter}:{activeItem.verse} ·{' '}
+                                      {activeItem.manuscriptName}
+                                    </span>
+                                    <span className="ch-verse-meta-actions">
+                                      <button
+                                        type="button"
+                                        className="ch-verse-drawer-btn"
+                                        data-testid="ch-open-verse-insight-btn"
+                                        onClick={() => {
+                                          void hapticSelection();
+                                          setInsightOpen(true);
+                                        }}
+                                        aria-label="Open full verse and word insight"
+                                      >
+                                        <BookOpen size={10} aria-hidden="true" />
+                                        <span>Verse</span>
+                                      </button>
+                                      {wordInsights && insightChipLabel && (
+                                        <button
+                                          type="button"
+                                          className="ch-insight-chip"
+                                          data-testid="ch-insight-chip"
+                                          onClick={() => {
+                                            void hapticSelection();
+                                            setInsightOpen(true);
+                                          }}
+                                        >
+                                          <Sparkles size={10} aria-hidden="true" />
+                                          <span>Insight</span>
+                                        </button>
+                                      )}
+                                    </span>
+                                  </div>
+
+                                  <div className="ch-target-row">
+                                    <div className="ch-target-script-group">
+                                      {isHebrewWord(activeItem) ? (
+                                        <bdi dir="rtl" lang="he" className="ch-target-script is-hebrew">
+                                          {activeItem.ancientWord || activeItem.origWord}
+                                        </bdi>
+                                      ) : (
+                                        <span className="ch-target-script is-greek">
+                                          {formatManuscriptScript(
+                                            activeItem.ancientWord || activeItem.origWord,
+                                            activeItem.manuscriptId,
+                                            activeItem.language,
+                                          )}
+                                        </span>
+                                      )}
+                                      {activeItem.translit && (
+                                        <span className="ch-target-translit">{activeItem.translit}</span>
+                                      )}
+                                      {activeItem.gloss && (
+                                        <span className="ch-target-gloss">“{activeItem.gloss}”</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </>
                               )}
                             </div>
 
-                            <div className="ch-target-row">
-                              <div className="ch-target-script-group">
-                                {isHebrewWord(activeItem) ? (
-                                  <bdi dir="rtl" lang="he" className="ch-target-script is-hebrew">
-                                    {activeItem.ancientWord || activeItem.origWord}
-                                  </bdi>
-                                ) : (
-                                  <span className="ch-target-script is-greek">
-                                    {formatManuscriptScript(
-                                      activeItem.ancientWord || activeItem.origWord,
-                                      activeItem.manuscriptId,
-                                      activeItem.language,
-                                    )}
-                                  </span>
-                                )}
-                                {activeItem.translit && (
-                                  <span className="ch-target-translit">{activeItem.translit}</span>
-                                )}
-                                {activeItem.gloss && (
-                                  <span className="ch-target-gloss">“{activeItem.gloss}”</span>
-                                )}
+                            {previewGeometry && (
+                              <div
+                                className="ch-preview-frame-mini"
+                                data-testid="ch-zoom-preview"
+                                aria-hidden="true"
+                              >
+                                <div
+                                  className="ch-preview-stage"
+                                  style={{
+                                    width: `${(100 / previewGeometry.cropW) * 100}%`,
+                                    height: `${(100 / previewGeometry.cropH) * 100}%`,
+                                    left: `${(-previewGeometry.cropX / previewGeometry.cropW) * 100}%`,
+                                    top: `${(-previewGeometry.cropY / previewGeometry.cropH) * 100}%`,
+                                  }}
+                                >
+                                  <img
+                                    src={assetUrl(activeItem.imagePath)}
+                                    alt=""
+                                    className="ch-pixel-img"
+                                    draggable={false}
+                                  />
+                                </div>
+                                <div
+                                  className="ch-preview-box-guide"
+                                  style={{
+                                    left: `${previewGeometry.guideLeftPct}%`,
+                                    top: `${previewGeometry.guideTopPct}%`,
+                                    width: `${previewGeometry.guideWidthPct}%`,
+                                    height: `${previewGeometry.guideHeightPct}%`,
+                                  }}
+                                />
                               </div>
-                            </div>
+                            )}
+                          </div>
 
+                          {activeItem.fullVerseEn && (
                             <button
                               type="button"
                               className="ch-english-verse-btn"
-                              data-testid="ch-open-verse-insight-btn"
                               onClick={() => {
                                 void hapticSelection();
                                 setInsightOpen(true);
@@ -2226,42 +2723,60 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                                 )}
                               </span>
                             </button>
-                          </div>
+                          )}
 
-                          {previewGeometry && (
+                          {verseSiblingWords.length > 0 && (
                             <div
-                              className="ch-preview-frame-mini"
-                              data-testid="ch-zoom-preview"
-                              aria-hidden="true"
+                              ref={ribbonRef}
+                              className="ch-verse-ribbon"
+                              data-testid="ch-verse-ribbon"
+                              dir={isHebrewWord(activeItem) ? 'rtl' : 'ltr'}
+                              role="group"
+                              aria-label="Verse word order"
                             >
-                              <div
-                                className="ch-preview-stage"
-                                style={{
-                                  width: `${(100 / previewGeometry.cropW) * 100}%`,
-                                  height: `${(100 / previewGeometry.cropH) * 100}%`,
-                                  left: `${(-previewGeometry.cropX / previewGeometry.cropW) * 100}%`,
-                                  top: `${(-previewGeometry.cropY / previewGeometry.cropH) * 100}%`,
-                                }}
-                              >
-                                <img
-                                  src={assetUrl(activeItem.imagePath)}
-                                  alt=""
-                                  className="ch-pixel-img"
-                                  draggable={false}
-                                />
-                              </div>
-                              <div
-                                className="ch-preview-box-guide"
-                                style={{
-                                  left: `${previewGeometry.guideLeftPct}%`,
-                                  top: `${previewGeometry.guideTopPct}%`,
-                                  width: `${previewGeometry.guideWidthPct}%`,
-                                  height: `${previewGeometry.guideHeightPct}%`,
-                                }}
-                              />
+                              {verseSiblingWords.map((w) => {
+                                const isTarget = w.wordKey === activeItem.wordKey;
+                                const isPeeked = !isTarget && peekWordKey === w.wordKey;
+                                const rKind = resolveBoxVisualKind(w, voterUid);
+                                const rScript = formatManuscriptScript(
+                                  w.ancientWord || w.origWord,
+                                  w.manuscriptId,
+                                  w.language,
+                                );
+                                return (
+                                  <button
+                                    key={w.wordKey}
+                                    type="button"
+                                    data-testid="ch-ribbon-pill"
+                                    data-word-key={w.wordKey}
+                                    data-ribbon-target={isTarget ? 'true' : undefined}
+                                    aria-current={isTarget ? 'true' : undefined}
+                                    aria-label={`${rScript}${w.gloss ? ` (${w.gloss})` : ''}`}
+                                    className={`ch-ribbon-pill${isTarget ? ' is-target' : ''}${
+                                      isPeeked ? ' is-peeked' : ''
+                                    }`}
+                                    onClick={() => {
+                                      void hapticSelection();
+                                      if (isTarget) {
+                                        setPeekWordKey(null);
+                                      } else {
+                                        setPeekWordKey((prev) =>
+                                          prev === w.wordKey ? null : w.wordKey,
+                                        );
+                                      }
+                                    }}
+                                  >
+                                    <span
+                                      className={`ch-ribbon-dot is-${rKind}`}
+                                      aria-hidden="true"
+                                    />
+                                    <span className="ch-ribbon-script">{rScript}</span>
+                                  </button>
+                                );
+                              })}
                             </div>
                           )}
-                        </div>
+                        </>
                       )}
                     </div>
 
@@ -2325,12 +2840,61 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                             <span>Confirm 2nd</span>
                           </button>
                           <button
+                            ref={flagBtnRef}
+                            type="button"
+                            className={`ch-dock-btn ch-dock-btn--flag${
+                              flagMenuOpen ? ' is-open' : ''
+                            }`}
+                            data-testid="ch-flag-btn"
+                            disabled={submitting}
+                            aria-haspopup="menu"
+                            aria-expanded={flagMenuOpen}
+                            aria-label="Flag box or mark scroll hard to read"
+                            onClick={() => {
+                              void hapticSelection();
+                              if (flagMenuOpen) {
+                                setFlagMenuOpen(false);
+                                return;
+                              }
+                              const btnRect = flagBtnRef.current?.getBoundingClientRect();
+                              const isBody = !portalRoot || portalRoot === document.body;
+                              const rootRect = isBody
+                                ? {
+                                    left: 0,
+                                    width:
+                                      typeof window !== 'undefined' ? window.innerWidth : 375,
+                                    bottom:
+                                      typeof window !== 'undefined' ? window.innerHeight : 667,
+                                  }
+                                : portalRoot.getBoundingClientRect();
+                              if (btnRect) {
+                                const menuW = Math.min(286, rootRect.width - 20);
+                                const rawLeft =
+                                  btnRect.left - rootRect.left + btnRect.width / 2 - menuW / 2;
+                                const left = clamp(
+                                  rawLeft,
+                                  10,
+                                  Math.max(10, rootRect.width - menuW - 10),
+                                );
+                                const bottom = Math.max(64, rootRect.bottom - btnRect.top + 8);
+                                setFlagMenuPos({ bottom, left });
+                              } else {
+                                setFlagMenuPos({ bottom: 68, left: 10 });
+                              }
+                              setFlagMenuOpen(true);
+                            }}
+                          >
+                            <ThumbsDown size={13} aria-hidden="true" />
+                            <span>Flag</span>
+                          </button>
+                          <button
                             type="button"
                             className="ch-dock-btn ch-dock-btn--fix"
                             data-testid="ch-adjust-proposal-btn"
                             disabled={submitting}
                             onClick={() => {
                               void hapticSelection();
+                              setFlagMenuOpen(false);
                               setDraftBox(clampBoxPct(activeDisplayBox));
                               setIsProposingFix(true);
                             }}
@@ -2364,14 +2928,48 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                             <span>Accurate</span>
                           </button>
                           <button
+                            ref={flagBtnRef}
                             type="button"
-                            className="ch-dock-btn ch-dock-btn--flag"
+                            className={`ch-dock-btn ch-dock-btn--flag${
+                              flagMenuOpen ? ' is-open' : ''
+                            }`}
                             data-testid="ch-flag-btn"
                             disabled={submitting}
-                            aria-label="Flag box as inaccurate"
+                            aria-haspopup="menu"
+                            aria-expanded={flagMenuOpen}
+                            aria-label="Flag box or mark scroll hard to read"
                             onClick={() => {
                               void hapticSelection();
-                              void handleVote('down');
+                              if (flagMenuOpen) {
+                                setFlagMenuOpen(false);
+                                return;
+                              }
+                              const btnRect = flagBtnRef.current?.getBoundingClientRect();
+                              const isBody = !portalRoot || portalRoot === document.body;
+                              const rootRect = isBody
+                                ? {
+                                    left: 0,
+                                    width:
+                                      typeof window !== 'undefined' ? window.innerWidth : 375,
+                                    bottom:
+                                      typeof window !== 'undefined' ? window.innerHeight : 667,
+                                  }
+                                : portalRoot.getBoundingClientRect();
+                              if (btnRect) {
+                                const menuW = Math.min(286, rootRect.width - 20);
+                                const rawLeft =
+                                  btnRect.left - rootRect.left + btnRect.width / 2 - menuW / 2;
+                                const left = clamp(
+                                  rawLeft,
+                                  10,
+                                  Math.max(10, rootRect.width - menuW - 10),
+                                );
+                                const bottom = Math.max(64, rootRect.bottom - btnRect.top + 8);
+                                setFlagMenuPos({ bottom, left });
+                              } else {
+                                setFlagMenuPos({ bottom: 68, left: 10 });
+                              }
+                              setFlagMenuOpen(true);
                             }}
                           >
                             <ThumbsDown size={13} aria-hidden="true" />
@@ -2384,6 +2982,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                             disabled={submitting}
                             onClick={() => {
                               void hapticSelection();
+                              setFlagMenuOpen(false);
                               setDraftBox(clampBoxPct(activeDisplayBox));
                               setIsProposingFix(true);
                             }}
@@ -3172,6 +3771,65 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
               )}
             </div>
           </div>,
+          portalRoot,
+        )}
+      {/* ================= PORTALED 2-OPTION FLAG MENU ================= */}
+      {flagMenuOpen &&
+        activeItem &&
+        !isProposingFix &&
+        portalRoot &&
+        createPortal(
+          <>
+            <div
+              className="ch-flag-backdrop"
+              data-testid="ch-flag-backdrop"
+              onClick={() => setFlagMenuOpen(false)}
+            />
+            <div
+              className="ch-flag-menu"
+              data-testid="ch-flag-menu"
+              role="menu"
+              aria-label="Flag word options"
+              style={
+                flagMenuPos
+                  ? { bottom: `${flagMenuPos.bottom}px`, left: `${flagMenuPos.left}px` }
+                  : { bottom: '68px', left: '10px' }
+              }
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="ch-flag-menu-item"
+                data-testid="ch-flag-misplaced"
+                disabled={submitting}
+                onClick={() => {
+                  void hapticSelection();
+                  void handleVote('down');
+                }}
+              >
+                <span className="ch-flag-menu-title">⚠ Box is misplaced</span>
+                <span className="ch-flag-menu-sub">
+                  Highlighting the wrong word or split region
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ch-flag-menu-item"
+                data-testid="ch-flag-unreadable"
+                disabled={submitting}
+                onClick={() => {
+                  void hapticSelection();
+                  void handleVote('unreadable');
+                }}
+              >
+                <span className="ch-flag-menu-title">🌫 Scroll too hard to read</span>
+                <span className="ch-flag-menu-sub">
+                  Faded ink, damaged scroll, or dense script (e.g. Sinaiticus)
+                </span>
+              </button>
+            </div>
+          </>,
           portalRoot,
         )}
     </section>

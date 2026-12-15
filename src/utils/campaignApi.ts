@@ -12,7 +12,7 @@ export interface BoxPct {
   h: number;
 }
 
-export type CampaignVerdict = 'yes' | 'down' | 'fix';
+export type CampaignVerdict = 'yes' | 'down' | 'fix' | 'unreadable';
 
 export type CampaignDisplayState =
   | 'validated'
@@ -368,8 +368,8 @@ export function setStoredContributorName(name: string): string | null {
 }
 
 export function clampBoxPct(box: BoxPct): BoxPct {
-  const w = Math.max(0.8, Math.min(96, Number(box.w) || 4));
-  const h = Math.max(0.8, Math.min(96, Number(box.h) || 2.5));
+  const w = Math.max(0.35, Math.min(96, Number(box.w) || 4));
+  const h = Math.max(0.35, Math.min(96, Number(box.h) || 2.5));
   const x = Math.max(0, Math.min(100 - w, Number(box.x) || 0));
   const y = Math.max(0, Math.min(100 - h, Number(box.y) || 0));
   return {

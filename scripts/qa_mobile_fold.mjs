@@ -249,6 +249,8 @@ async function measureVerifyFold(page, appKind, vw, vh) {
     const zoneAEl = document.querySelector('.ch-verify-status-strip, .ch-verify-zone-a');
     const canvasEl = document.querySelector('[data-testid="ch-manuscript-viewport"]');
     const wordCardEl = document.querySelector('[data-testid="ch-verse-header"]');
+    const verseRibbonEl = document.querySelector('[data-testid="ch-verse-ribbon"]');
+    const neighborBoxCount = document.querySelectorAll('[data-testid="ch-neighbor-box"]').length;
     const targetScriptEl = document.querySelector('[data-testid="ch-verse-header"] .ch-target-script');
     const dockEl = document.querySelector('[data-testid="ch-action-dock"]');
     const wordBoxEl = document.querySelector('[data-testid="ch-active-word-box"]');
@@ -261,6 +263,7 @@ async function measureVerifyFold(page, appKind, vw, vh) {
     const zoneARect = isVisibleRect(zoneAEl);
     const canvasRect = isVisibleRect(canvasEl);
     const wordCardRect = isVisibleRect(wordCardEl);
+    const verseRibbonRect = isVisibleRect(verseRibbonEl);
     const targetScriptRect = isVisibleRect(targetScriptEl);
     const dockRect = isVisibleRect(dockEl);
     const wordBoxRect = isVisibleRect(wordBoxEl);
@@ -291,6 +294,8 @@ async function measureVerifyFold(page, appKind, vw, vh) {
       zoneA: zoneARect,
       canvas: canvasRect,
       wordCard: wordCardRect,
+      verseRibbon: verseRibbonRect,
+      neighborBoxCount,
       targetScript: targetScriptRect,
       dock: dockRect,
       wordBox: wordBoxRect,
@@ -333,6 +338,10 @@ function evaluateVerifyAssertions(m, { isDesktop = false } = {}) {
     }
   }
 
+  if (m.neighborBoxCount < 1) {
+    failures.push(`Expected >= 1 surrounding neighbor box ([data-testid="ch-neighbor-box"]), got ${m.neighborBoxCount}`);
+  }
+
   if (!m.wordCard || !m.targetScript) {
     failures.push('Target Hebrew/Greek word card or .ch-target-script not visible');
   } else {
@@ -342,6 +351,12 @@ function evaluateVerifyAssertions(m, { isDesktop = false } = {}) {
     if (m.targetScript.top < -0.5 || m.targetScript.bottom > vh + 0.5) {
       failures.push(`Target script out of fold [${m.targetScript.top.toFixed(1)}, ${m.targetScript.bottom.toFixed(1)}] vs [0, ${vh}]`);
     }
+  }
+
+  if (!m.verseRibbon) {
+    failures.push('Interactive verse word-ribbon ([data-testid="ch-verse-ribbon"]) not visible');
+  } else if (m.verseRibbon.top < -0.5 || m.verseRibbon.bottom > vh + 0.5) {
+    failures.push(`Verse ribbon out of fold [${m.verseRibbon.top.toFixed(1)}, ${m.verseRibbon.bottom.toFixed(1)}] vs [0, ${vh}]`);
   }
 
   if (!m.dock) {
@@ -374,7 +389,12 @@ function evaluateVerifyAssertions(m, { isDesktop = false } = {}) {
   return failures;
 }
 
-async function checkFixMode(page, vw, vh, screenshotPath) {
+async function checkFixMode(
+  page,
+  vw,
+  vh,
+  { isDesktop = false, screenshotPath = null, testDragResize = false, resizedScreenshotPath = null } = {},
+) {
   const fixBtn = page.locator('[data-testid="ch-propose-fix-btn"], [data-testid="ch-adjust-proposal-btn"]').first();
   await fixBtn.waitFor({ state: 'visible', timeout: 8000 });
   await fixBtn.click();
@@ -387,8 +407,9 @@ async function checkFixMode(page, vw, vh, screenshotPath) {
       const el = document.querySelector(sel);
       if (!el) return null;
       const st = window.getComputedStyle(el);
-      if (st.display === 'none' || st.visibility === 'hidden') return null;
+      if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return null;
       const r = el.getBoundingClientRect();
+      if (r.width <= 0.5 || r.height <= 0.5) return null;
       return { top: r.top, left: r.left, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
     };
     return {
@@ -398,6 +419,7 @@ async function checkFixMode(page, vw, vh, screenshotPath) {
       canvas: rectOf('[data-testid="ch-manuscript-viewport"]'),
       editBox: rectOf('[data-testid="ch-edit-box"]'),
       saveBtn: rectOf('[data-testid="ch-save-proposal-btn"]'),
+      unreadableBtn: rectOf('[data-testid="ch-edit-unreadable-btn"]'),
       dock: rectOf('[data-testid="ch-action-dock"]'),
     };
   }, { vh });
@@ -415,12 +437,117 @@ async function checkFixMode(page, vw, vh, screenshotPath) {
   } else if (metrics.saveBtn.top < -0.5 || metrics.saveBtn.bottom > vh + 0.5) {
     failures.push(`FixMode Save button out of fold [${metrics.saveBtn.top.toFixed(1)}, ${metrics.saveBtn.bottom.toFixed(1)}] vs [0, ${vh}]`);
   }
-  if (metrics.editBox && metrics.dock && metrics.dock.top < metrics.canvas.bottom - 2) {
+  if (!metrics.unreadableBtn) {
+    failures.push('FixMode [data-testid="ch-edit-unreadable-btn"] ("Too hard to read?") not visible');
+  } else if (
+    metrics.unreadableBtn.top < -0.5 ||
+    metrics.unreadableBtn.bottom > vh + 0.5 ||
+    metrics.unreadableBtn.left < -0.5 ||
+    metrics.unreadableBtn.right > vw + 0.5
+  ) {
+    failures.push(
+      `FixMode "Too hard to read?" button out of viewport [${metrics.unreadableBtn.top.toFixed(1)}, ${metrics.unreadableBtn.bottom.toFixed(1)}]`,
+    );
+  }
+  if (!isDesktop && metrics.editBox && metrics.dock && metrics.dock.top < metrics.canvas.bottom - 2) {
     failures.push(`FixMode dock overlaps canvas`);
   }
 
   if (screenshotPath) {
     await page.screenshot({ path: screenshotPath });
+  }
+
+  let resizeMetrics = null;
+  if (testDragResize && metrics.editBox) {
+    const editBoxLoc = page.locator('[data-testid="ch-edit-box"]');
+    const seHandle = page.locator('[data-testid="ch-edit-corner-se"]');
+    const eHandle = page.locator('[data-testid="ch-edit-edge-e"]');
+
+    const beforeBox = await editBoxLoc.boundingBox();
+    await seHandle.waitFor({ state: 'visible', timeout: 5000 });
+    const seRect = await seHandle.boundingBox();
+
+    if (!beforeBox || !seRect) {
+      failures.push('Missing boundingBox for ch-edit-box or ch-edit-corner-se during resize proof');
+    } else {
+      const seStartX = seRect.x + seRect.width / 2;
+      const seStartY = seRect.y + seRect.height / 2;
+      await page.mouse.move(seStartX, seStartY);
+      await page.mouse.down();
+      await page.mouse.move(seStartX + 32, seStartY + 18, { steps: 6 });
+      await page.mouse.up();
+      await page.waitForTimeout(180);
+
+      const afterBox = await editBoxLoc.boundingBox();
+      if (!afterBox) {
+        failures.push('ch-edit-box disappeared after SE corner drag');
+      } else {
+        if (!(afterBox.width > beforeBox.width + 10)) {
+          failures.push(
+            `SE corner drag did not widen editBox enough: beforeW=${beforeBox.width.toFixed(1)} -> afterW=${afterBox.width.toFixed(1)} (expected > +10px)`,
+          );
+        }
+        if (!(afterBox.height > beforeBox.height + 6)) {
+          failures.push(
+            `SE corner drag did not heighten editBox enough: beforeH=${beforeBox.height.toFixed(1)} -> afterH=${afterBox.height.toFixed(1)} (expected > +6px)`,
+          );
+        }
+        if (!(Math.abs(afterBox.x - beforeBox.x) < 4)) {
+          failures.push(
+            `SE corner drag shifted editBox.x instead of anchoring left edge: beforeX=${beforeBox.x.toFixed(1)} -> afterX=${afterBox.x.toFixed(1)} (diff=${Math.abs(afterBox.x - beforeBox.x).toFixed(1)}px)`,
+          );
+        }
+
+        if (resizedScreenshotPath) {
+          await page.screenshot({ path: resizedScreenshotPath });
+        }
+
+        await eHandle.waitFor({ state: 'visible', timeout: 5000 });
+        const eRect = await eHandle.boundingBox();
+        if (!eRect) {
+          failures.push('Missing boundingBox for ch-edit-edge-e during resize proof');
+        } else {
+          const eStartX = eRect.x + eRect.width / 2;
+          const eStartY = eRect.y + eRect.height / 2;
+          await page.mouse.move(eStartX, eStartY);
+          await page.mouse.down();
+          await page.mouse.move(eStartX + 24, eStartY, { steps: 6 });
+          await page.mouse.up();
+          await page.waitForTimeout(180);
+
+          const afterE = await editBoxLoc.boundingBox();
+          if (!afterE) {
+            failures.push('ch-edit-box disappeared after E edge drag');
+          } else {
+            if (!(afterE.width > afterBox.width + 8)) {
+              failures.push(
+                `E edge drag did not widen editBox enough: afterSE_W=${afterBox.width.toFixed(1)} -> afterE_W=${afterE.width.toFixed(1)} (expected > +8px)`,
+              );
+            }
+            resizeMetrics = {
+              beforeBox: {
+                x: Number(beforeBox.x.toFixed(1)),
+                y: Number(beforeBox.y.toFixed(1)),
+                width: Number(beforeBox.width.toFixed(1)),
+                height: Number(beforeBox.height.toFixed(1)),
+              },
+              afterSE: {
+                x: Number(afterBox.x.toFixed(1)),
+                y: Number(afterBox.y.toFixed(1)),
+                width: Number(afterBox.width.toFixed(1)),
+                height: Number(afterBox.height.toFixed(1)),
+              },
+              afterE: {
+                x: Number(afterE.x.toFixed(1)),
+                y: Number(afterE.y.toFixed(1)),
+                width: Number(afterE.width.toFixed(1)),
+                height: Number(afterE.height.toFixed(1)),
+              },
+            };
+          }
+        }
+      }
+    }
   }
 
   // Test Escape exits Fix Mode cleanly without closing CampaignHub
@@ -429,7 +556,6 @@ async function checkFixMode(page, vw, vh, screenshotPath) {
   const stillEditing = await page.locator('[data-testid="ch-edit-box"]').count();
   const hubStillOpen = await page.locator('[data-testid="campaign-hub"]').count();
   if (stillEditing > 0) {
-    // fallback check Cancel if Escape didn't close
     failures.push('Pressing Escape in Fix Mode did not exit Fix Mode');
     const cancelBtn = page.locator('[data-testid="ch-cancel-proposal-btn"]');
     if (await cancelBtn.count()) await cancelBtn.click();
@@ -438,7 +564,265 @@ async function checkFixMode(page, vw, vh, screenshotPath) {
     failures.push('Pressing Escape in Fix Mode closed the entire CampaignHub');
   }
 
-  return { metrics, failures };
+  return { metrics, resizeMetrics, failures };
+}
+
+async function checkNeighborsAndRibbon(page, vw, vh, { peekScreenshotPath = null } = {}) {
+  const failures = [];
+  const neighborLocator = page.locator('[data-testid="ch-neighbor-box"]');
+  const initialNeighborCount = await neighborLocator.count();
+  if (initialNeighborCount < 1) {
+    failures.push(`Expected >= 1 [data-testid="ch-neighbor-box"] on canvas, got ${initialNeighborCount}`);
+  }
+
+  const ribbonRect = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="ch-verse-ribbon"]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { top: r.top, left: r.left, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+  });
+  if (!ribbonRect) {
+    failures.push('[data-testid="ch-verse-ribbon"] not found');
+  } else if (ribbonRect.top < -0.5 || ribbonRect.bottom > vh + 0.5) {
+    failures.push(`Verse ribbon out of fold [${ribbonRect.top.toFixed(1)}, ${ribbonRect.bottom.toFixed(1)}] vs [0, ${vh}]`);
+  }
+
+  // Find a non-target pill in the ribbon that matches a rendered neighbor box on the canvas
+  const clickedNeighborWordKey = await page.evaluate(() => {
+    const neighborKeys = new Set(
+      Array.from(document.querySelectorAll('[data-testid="ch-neighbor-box"]'))
+        .map((el) => el.getAttribute('data-word-key'))
+        .filter(Boolean),
+    );
+    const pills = Array.from(
+      document.querySelectorAll(
+        '[data-testid="ch-verse-ribbon"] [data-testid="ch-ribbon-pill"], [data-testid="ch-verse-ribbon"] [data-testid="ch-ribbon-word"]',
+      ),
+    );
+    const nonTarget = pills.filter(
+      (p) =>
+        !p.hasAttribute('data-ribbon-target') &&
+        !p.hasAttribute('data-is-target') &&
+        !p.classList.contains('is-target'),
+    );
+    const onCanvasPill = nonTarget.find((p) => neighborKeys.has(p.getAttribute('data-word-key')));
+    const chosen = onCanvasPill || nonTarget[0] || null;
+    if (!chosen) return null;
+    chosen.setAttribute('data-qa-peek-target', '1');
+    return chosen.getAttribute('data-word-key') || 'selected';
+  });
+
+  let peekIlluminated = false;
+  if (!clickedNeighborWordKey) {
+    failures.push('Could not find any non-target neighbor word pill in [data-testid="ch-verse-ribbon"]');
+  } else {
+    const pillLoc = page.locator('[data-qa-peek-target="1"]').first();
+    await pillLoc.scrollIntoViewIfNeeded();
+    await pillLoc.click();
+    await page.waitForTimeout(220);
+
+    const peekLabelCount = await page.locator('.ch-neighbor-peek-label').count();
+    const peekBarVisible = await page
+      .locator('[data-testid="ch-peek-clear-btn"], [data-testid="ch-peek-back-btn"]')
+      .first()
+      .isVisible()
+      .catch(() => false);
+    const verifyThisVisible = await page
+      .locator('[data-testid="ch-peek-verify-btn"]')
+      .first()
+      .isVisible()
+      .catch(() => false);
+    peekIlluminated = peekLabelCount >= 1 && peekBarVisible && verifyThisVisible;
+    if (!peekIlluminated) {
+      failures.push(
+        `Neighbor peek state did not illuminate cleanly (peekLabelCount=${peekLabelCount}, targetBackBtn=${peekBarVisible}, verifyThisBtn=${verifyThisVisible})`,
+      );
+    }
+
+    if (peekScreenshotPath) {
+      await page.screenshot({ path: peekScreenshotPath });
+    }
+
+    // Clear peek back to target
+    const backBtn = page.locator('[data-testid="ch-peek-clear-btn"], [data-testid="ch-peek-back-btn"]').first();
+    if (await backBtn.isVisible().catch(() => false)) {
+      await backBtn.click();
+      await page.waitForTimeout(180);
+    }
+    const labelAfterClear = await page.locator('.ch-neighbor-peek-label').count();
+    if (labelAfterClear > 0) {
+      failures.push('Clicking ← Target did not clear .ch-neighbor-peek-label');
+    }
+  }
+
+  // Test Words toggle hides and restores ch-neighbor-box cleanly
+  const toggleBtn = page.locator('[data-testid="ch-neighbors-toggle"]');
+  await toggleBtn.waitFor({ state: 'visible', timeout: 5000 });
+  await toggleBtn.click();
+  await page.waitForTimeout(180);
+  const countWhenHidden = await neighborLocator.count();
+  if (countWhenHidden !== 0) {
+    failures.push(`Expected 0 neighbor boxes after toggling [data-testid="ch-neighbors-toggle"] off, got ${countWhenHidden}`);
+  }
+  await toggleBtn.click();
+  await page.waitForTimeout(180);
+  const countWhenRestored = await neighborLocator.count();
+  if (countWhenRestored !== initialNeighborCount) {
+    failures.push(
+      `Expected ${initialNeighborCount} neighbor boxes restored after toggling [data-testid="ch-neighbors-toggle"] on, got ${countWhenRestored}`,
+    );
+  }
+
+  return {
+    initialNeighborCount,
+    countWhenHidden,
+    countWhenRestored,
+    peekIlluminated,
+    ribbonRect: roundRect(ribbonRect),
+    failures,
+  };
+}
+
+async function checkFlagMenuAndUnreadable(page, vw, vh, { flagScreenshotPath = null } = {}) {
+  const failures = [];
+  const capturedVotes = [];
+
+  const voteRouteHandler = async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      let body = null;
+      try {
+        body = req.postDataJSON();
+      } catch {
+        body = req.postData();
+      }
+      capturedVotes.push(body);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true }),
+      });
+      return;
+    }
+    await route.continue();
+  };
+
+  await page.route('**/api/validations/vote', voteRouteHandler);
+
+  try {
+    const flagBtn = page.locator('[data-testid="ch-flag-btn"]');
+    if (!(await flagBtn.isVisible().catch(() => false))) {
+      // If active item is a foreign proposal, skip once to reach a normal item with Flag
+      const skipBtn = page.locator('[data-testid="ch-skip-btn"]');
+      if (await skipBtn.isVisible().catch(() => false)) {
+        await skipBtn.click();
+        await page.waitForTimeout(250);
+      }
+    }
+    await flagBtn.waitFor({ state: 'visible', timeout: 8000 });
+
+    const beforeState = await page.evaluate(() => {
+      const targetPill = document.querySelector(
+        '[data-testid="ch-ribbon-pill"][data-ribbon-target="true"], [data-testid="ch-ribbon-word"][data-is-target="true"]',
+      );
+      return {
+        wordKey: targetPill?.getAttribute('data-word-key') || null,
+        script: document.querySelector('[data-testid="ch-verse-header"] .ch-target-script')?.textContent?.trim() || null,
+      };
+    });
+
+    await flagBtn.click();
+    const menuLoc = page.locator('[data-testid="ch-flag-menu"]');
+    const misplacedLoc = page.locator('[data-testid="ch-flag-misplaced"]');
+    const unreadableLoc = page.locator('[data-testid="ch-flag-unreadable"]');
+
+    await menuLoc.waitFor({ state: 'visible', timeout: 5000 });
+    await misplacedLoc.waitFor({ state: 'visible', timeout: 5000 });
+    await unreadableLoc.waitFor({ state: 'visible', timeout: 5000 });
+    await page.waitForTimeout(160);
+
+    const menuBox = await menuLoc.boundingBox();
+    if (!menuBox) {
+      failures.push('ch-flag-menu boundingBox missing');
+    } else if (
+      menuBox.x < -0.5 ||
+      menuBox.y < -0.5 ||
+      menuBox.x + menuBox.width > vw + 0.5 ||
+      menuBox.y + menuBox.height > vh + 0.5
+    ) {
+      failures.push(
+        `ch-flag-menu exceeds viewport bounds (${JSON.stringify(menuBox)} vs ${vw}×${vh})`,
+      );
+    }
+
+    if (flagScreenshotPath) {
+      await page.screenshot({ path: flagScreenshotPath });
+    }
+
+    // Escape closes Flag menu cleanly
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(180);
+    const menuCountAfterEsc = await menuLoc.count();
+    if (menuCountAfterEsc !== 0) {
+      failures.push('Pressing Escape did not close [data-testid="ch-flag-menu"]');
+    }
+
+    // Re-open and click "Scroll too hard to read" -> assert verdict === 'unreadable' and queue advances
+    await flagBtn.click();
+    await unreadableLoc.waitFor({ state: 'visible', timeout: 5000 });
+    await unreadableLoc.click();
+
+    await page.waitForFunction(
+      ({ prevKey }) => {
+        const pill = document.querySelector(
+          '[data-testid="ch-ribbon-pill"][data-ribbon-target="true"], [data-testid="ch-ribbon-word"][data-is-target="true"]',
+        );
+        const curKey = pill?.getAttribute('data-word-key') || null;
+        return prevKey ? curKey !== prevKey : Boolean(document.querySelector('[data-testid="ch-toast"]'));
+      },
+      { prevKey: beforeState.wordKey },
+      { timeout: 10000 },
+    );
+
+    const afterState = await page.evaluate(() => {
+      const targetPill = document.querySelector(
+        '[data-testid="ch-ribbon-pill"][data-ribbon-target="true"], [data-testid="ch-ribbon-word"][data-is-target="true"]',
+      );
+      return {
+        wordKey: targetPill?.getAttribute('data-word-key') || null,
+        script: document.querySelector('[data-testid="ch-verse-header"] .ch-target-script')?.textContent?.trim() || null,
+      };
+    });
+
+    const lastVote = capturedVotes[capturedVotes.length - 1] || null;
+    if (!lastVote) {
+      failures.push('No POST **/api/validations/vote request intercepted after clicking ch-flag-unreadable');
+    } else if (lastVote.verdict !== 'unreadable') {
+      failures.push(`Expected intercepted vote verdict === "unreadable", got "${lastVote.verdict}"`);
+    }
+
+    if (beforeState.wordKey && afterState.wordKey === beforeState.wordKey) {
+      failures.push(`Queue did not advance after unreadable vote (still on wordKey=${beforeState.wordKey})`);
+    }
+
+    return {
+      menuBox: menuBox
+        ? {
+            x: Number(menuBox.x.toFixed(1)),
+            y: Number(menuBox.y.toFixed(1)),
+            width: Number(menuBox.width.toFixed(1)),
+            height: Number(menuBox.height.toFixed(1)),
+          }
+        : null,
+      capturedVoteCount: capturedVotes.length,
+      verdict: lastVote?.verdict || null,
+      beforeWordKey: beforeState.wordKey,
+      afterWordKey: afterState.wordKey,
+      failures,
+    };
+  } finally {
+    await page.unroute('**/api/validations/vote', voteRouteHandler);
+  }
 }
 
 async function checkVerseInsightDrawer(page, vw, vh) {
@@ -580,15 +964,15 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
   const viewports =
     appKind === 'mobile'
       ? [
-          { name: 'android-360x640', vw: 360, vh: 640, isMobile: true, isDesktop: false, screenshot: 'audit_after_mobile_360x640.png' },
-          { name: 'iphone-se-375x667', vw: 375, vh: 667, isMobile: true, isDesktop: false, screenshot: 'audit_after_mobile_375x667.png' },
-          { name: 'iphone-urlbar-390x700', vw: 390, vh: 700, isMobile: true, isDesktop: false, screenshot: 'audit_after_mobile_390x700.png' },
+          { name: 'android-360x640', vw: 360, vh: 640, isMobile: true, isDesktop: false, screenshot: 'v3_mobile_neighbors_360x640.png' },
+          { name: 'iphone-se-375x667', vw: 375, vh: 667, isMobile: true, isDesktop: false, screenshot: null },
+          { name: 'iphone-urlbar-390x700', vw: 390, vh: 700, isMobile: true, isDesktop: false, screenshot: null },
           { name: 'iphone-full-390x844', vw: 390, vh: 844, isMobile: true, isDesktop: false, screenshot: null },
         ]
       : [
           { name: 'android-360x640', vw: 360, vh: 640, isMobile: true, isDesktop: false, screenshot: null },
-          { name: 'iphone-se-375x667', vw: 375, vh: 667, isMobile: true, isDesktop: false, screenshot: 'audit_after_web_mobile_375x667.png' },
-          { name: 'desktop-1280x800', vw: 1280, vh: 800, isMobile: false, isDesktop: true, screenshot: 'audit_after_web_desktop_1280x800.png' },
+          { name: 'iphone-se-375x667', vw: 375, vh: 667, isMobile: true, isDesktop: false, screenshot: null },
+          { name: 'desktop-1280x800', vw: 1280, vh: 800, isMobile: false, isDesktop: true, screenshot: 'v3_web_desktop_1280x800.png' },
         ];
 
   try {
@@ -634,6 +1018,8 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
             zoneA: roundRect(verifyMetrics.zoneA),
             canvas: roundRect(verifyMetrics.canvas),
             wordCard: roundRect(verifyMetrics.wordCard),
+            verseRibbon: roundRect(verifyMetrics.verseRibbon),
+            neighborBoxCount: verifyMetrics.neighborBoxCount,
             targetScript: roundRect(verifyMetrics.targetScript),
             dock: roundRect(verifyMetrics.dock),
             feedbackBtn: roundRect(verifyMetrics.feedbackBtn),
@@ -647,20 +1033,41 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
           consoleErrors: vpConsoleErrors,
         };
 
-        // Fix Mode checks on 360x640 and 375x667
-        if (vp.vw === 360 || vp.vw === 375) {
-          const fixShot =
+        const runFullInteractiveSuite = vp.vw === 375 || vp.vw === 1280;
+
+        // Interactive Verse Ribbon + Neighbor Peek + Words Toggle (375x667 Mobile & Web, 1280x800 Web)
+        if (runFullInteractiveSuite) {
+          const peekShot =
             appKind === 'mobile' && vp.vw === 375 && screenshotsDir
-              ? path.join(screenshotsDir, 'audit_after_mobile_fixmode_375x667.png')
+              ? path.join(screenshotsDir, 'v3_mobile_peek_375x667.png')
               : null;
-          const fixRes = await checkFixMode(page, vp.vw, vp.vh, fixShot);
+          const neighborRes = await checkNeighborsAndRibbon(page, vp.vw, vp.vh, {
+            peekScreenshotPath: peekShot,
+          });
+          vpResult.neighborsRibbon = neighborRes;
+          vpResult.failures.push(...neighborRes.failures);
+        }
+
+        // Fix Mode checks (360x640 basic fold, plus real SE + E drag-resize proof on 375x667 & 1280x800)
+        if (vp.vw === 360 || runFullInteractiveSuite) {
+          const resizedShot =
+            appKind === 'mobile' && vp.vw === 375 && screenshotsDir
+              ? path.join(screenshotsDir, 'v3_mobile_resized_375x667.png')
+              : null;
+          const fixRes = await checkFixMode(page, vp.vw, vp.vh, {
+            isDesktop: vp.isDesktop,
+            testDragResize: runFullInteractiveSuite,
+            resizedScreenshotPath: resizedShot,
+          });
           vpResult.fixMode = {
             editBox: roundRect(fixRes.metrics.editBox),
             saveBtn: roundRect(fixRes.metrics.saveBtn),
+            unreadableBtn: roundRect(fixRes.metrics.unreadableBtn),
             canvas: roundRect(fixRes.metrics.canvas),
             dock: roundRect(fixRes.metrics.dock),
             overflowX: fixRes.metrics.overflowX,
             scrollY: fixRes.metrics.scrollY,
+            resizeMetrics: fixRes.resizeMetrics,
           };
           vpResult.failures.push(...fixRes.failures);
         }
@@ -673,14 +1080,23 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
           };
           vpResult.failures.push(...insightRes.failures);
 
-          const versesShot =
-            appKind === 'mobile' && screenshotsDir
-              ? path.join(screenshotsDir, 'audit_after_mobile_verses_375x667.png')
-              : null;
-          const tabsRes = await checkVersesAndStewardsTabs(page, vp.vw, versesShot);
+          const tabsRes = await checkVersesAndStewardsTabs(page, vp.vw, null);
           vpResult.versesTab = tabsRes.versesMetrics;
           vpResult.stewardsTab = tabsRes.stewardsMetrics;
           vpResult.failures.push(...tabsRes.failures);
+        }
+
+        // 2-Option Flag Menu + 'unreadable' Payload Proof (375x667 Mobile & Web, 1280x800 Web)
+        if (runFullInteractiveSuite) {
+          const flagShot =
+            appKind === 'mobile' && vp.vw === 375 && screenshotsDir
+              ? path.join(screenshotsDir, 'v3_mobile_flagmenu_375x667.png')
+              : null;
+          const flagRes = await checkFlagMenuAndUnreadable(page, vp.vw, vp.vh, {
+            flagScreenshotPath: flagShot,
+          });
+          vpResult.flagMenu = flagRes;
+          vpResult.failures.push(...flagRes.failures);
         }
 
         if (vpPageErrors.length > 0) {
@@ -688,6 +1104,7 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
           report.pageErrors.push(...vpPageErrors);
         }
         if (vpConsoleErrors.length > 0) {
+          vpResult.failures.push(`Console errors (${vpConsoleErrors.length}): ${vpConsoleErrors.join(' | ')}`);
           report.consoleErrors.push(...vpConsoleErrors);
         }
         if (vpResult.failures.length > 0) {
@@ -709,7 +1126,11 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
       });
       const page = await ctx.newPage();
       const jonahPageErrors = [];
+      const jonahConsoleErrors = [];
       page.on('pageerror', (err) => jonahPageErrors.push(err?.message || String(err)));
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') jonahConsoleErrors.push(msg.text());
+      });
       try {
         await page.goto(`${baseUrl}/?game=campaign&campaign=finish-jonah`, {
           waitUntil: 'domcontentloaded',
@@ -721,11 +1142,16 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
         if (jonahPageErrors.length > 0) {
           failures.push(`Jonah pageerrors: ${jonahPageErrors.join(' | ')}`);
         }
+        if (jonahConsoleErrors.length > 0) {
+          failures.push(`Jonah console errors: ${jonahConsoleErrors.join(' | ')}`);
+        }
         if (failures.length > 0) report.passed = false;
         report.extraChecks.finishJonah375x667 = {
           pinnedTopChromeHeight: m.pinnedTopChromeHeight,
           canvas: roundRect(m.canvas),
           wordCard: roundRect(m.wordCard),
+          verseRibbon: roundRect(m.verseRibbon),
+          neighborBoxCount: m.neighborBoxCount,
           dock: roundRect(m.dock),
           overflowX: m.overflowX,
           verseRef: m.verseRefText,
@@ -753,15 +1179,30 @@ function printSummary(reports) {
         `[${status}] ${vp.name} (${vp.vw}×${vp.vh}): ` +
           `topChrome=${v.pinnedTopChromeHeight}px (hdr=${v.header?.height}px, tabs=${v.tabs?.height}px), ` +
           `canvas=[${v.canvas?.top}..${v.canvas?.bottom} h=${v.canvas?.height}], ` +
+          `neighbors=${v.neighborBoxCount}, ` +
           `wordCard=[${v.wordCard?.top}..${v.wordCard?.bottom} h=${v.wordCard?.height}], ` +
+          `ribbon=[${v.verseRibbon?.top}..${v.verseRibbon?.bottom} h=${v.verseRibbon?.height}], ` +
           `dock=[${v.dock?.top}..${v.dock?.bottom} h=${v.dock?.height}], ` +
           `fbBtn=${v.feedbackBtn ? JSON.stringify(v.feedbackBtn) : 'hidden'}, ` +
           `overflowX=${v.overflowX}px, pageErrors=${vp.pageErrors.length}, consoleErrors=${vp.consoleErrors.length}`,
       );
+      if (vp.neighborsRibbon) {
+        const nr = vp.neighborsRibbon;
+        console.log(
+          `   NeighborsRibbon: initial=${nr.initialNeighborCount}, toggledOff=${nr.countWhenHidden}, ` +
+            `restored=${nr.countWhenRestored}, peekIlluminated=${nr.peekIlluminated}`,
+        );
+      }
       if (vp.fixMode) {
+        const rm = vp.fixMode.resizeMetrics;
+        const resizeStr = rm
+          ? ` | SE: ${rm.beforeBox.width}×${rm.beforeBox.height} (x=${rm.beforeBox.x}) -> ${rm.afterSE.width}×${rm.afterSE.height} (x=${rm.afterSE.x}) | E: -> w=${rm.afterE.width}`
+          : '';
         console.log(
           `   FixMode: editBox=[${vp.fixMode.editBox?.top}..${vp.fixMode.editBox?.bottom}], ` +
-            `saveBtn=[${vp.fixMode.saveBtn?.top}..${vp.fixMode.saveBtn?.bottom}], overflowX=${vp.fixMode.overflowX}px`,
+            `saveBtn=[${vp.fixMode.saveBtn?.top}..${vp.fixMode.saveBtn?.bottom}], ` +
+            `unreadableBtn=${vp.fixMode.unreadableBtn ? `[${vp.fixMode.unreadableBtn.top}..${vp.fixMode.unreadableBtn.bottom}]` : 'missing'}, ` +
+            `overflowX=${vp.fixMode.overflowX}px${resizeStr}`,
         );
       }
       if (vp.insightDrawer) {
@@ -777,6 +1218,12 @@ function printSummary(reports) {
           `   StewardsTab: leaderboard=${vp.stewardsTab.hasLeaderboard}, spixExport=${vp.stewardsTab.hasSpixExport}, overflowX=${vp.stewardsTab.overflowX}px`,
         );
       }
+      if (vp.flagMenu) {
+        console.log(
+          `   FlagMenu: box=${JSON.stringify(vp.flagMenu.menuBox)}, verdict=${vp.flagMenu.verdict}, ` +
+            `queueAdvanced=${vp.flagMenu.beforeWordKey}->${vp.flagMenu.afterWordKey}`,
+        );
+      }
       for (const f of vp.failures) {
         console.error(`   FAIL: ${f}`);
       }
@@ -786,7 +1233,8 @@ function printSummary(reports) {
       console.log(
         `[${j.failures.length === 0 ? 'PASS' : 'FAIL'}] finish-jonah (375×667): ` +
           `topChrome=${j.pinnedTopChromeHeight}px, canvas=[${j.canvas?.top}..${j.canvas?.bottom}], ` +
-          `wordCard=[${j.wordCard?.top}..${j.wordCard?.bottom}], dock=[${j.dock?.top}..${j.dock?.bottom}], ` +
+          `neighbors=${j.neighborBoxCount}, wordCard=[${j.wordCard?.top}..${j.wordCard?.bottom}], ` +
+          `ribbon=[${j.verseRibbon?.top}..${j.verseRibbon?.bottom}], dock=[${j.dock?.top}..${j.dock?.bottom}], ` +
           `overflowX=${j.overflowX}px`,
       );
       for (const f of j.failures) console.error(`   FAIL: ${f}`);
