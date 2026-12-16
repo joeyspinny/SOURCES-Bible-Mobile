@@ -87,9 +87,14 @@ const NAMED_CODEX_IDS = new Set([
   'ketef-hinnom',
 ]);
 
-function formatWitnessDisplay(ms: Manuscript): string {
+function formatWitnessDisplay(ms: Manuscript, traditionName?: string): string {
   if (NAMED_CODEX_IDS.has(ms.id)) {
-    return `${ms.name} (${ms.dateDisplay})`;
+    let cleanName = ms.name;
+    if (traditionName) {
+      const escaped = traditionName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      cleanName = cleanName.replace(new RegExp(`\\s*\\(${escaped}\\)\\s*`, 'i'), ' ').trim();
+    }
+    return `${cleanName} (${ms.dateDisplay})`;
   }
   return `${getShortSiglum(ms)} (${ms.dateDisplay})`;
 }
@@ -191,16 +196,17 @@ export const ScrollOverviewFolio: React.FC<ScrollOverviewFolioProps> = ({
       .filter((item) => item.tradition !== 'editorial_assumption')
       .map((item) => {
         const trad = item.tradition as ManuscriptTradition;
+        const tradName = getWitnessTraditionShortName(trad);
         const ms = findRepresentativeMs(trad);
         return {
           key: item.key,
           tradition: trad,
-          traditionName: getWitnessTraditionShortName(trad),
+          traditionName: tradName,
           percentage: item.percentage,
           percentageText: formatWitnessPercentage(item.percentage),
           color: getTraditionColor(trad),
           ms,
-          detailText: ms ? formatWitnessDisplay(ms) : formatSuperscripts(item.label),
+          detailText: ms ? formatWitnessDisplay(ms, tradName) : formatSuperscripts(item.label),
         };
       });
   }, [book.flowDiagram.nodes, book.manuscriptIds, book.sourcePercentages, manuscriptsById]);

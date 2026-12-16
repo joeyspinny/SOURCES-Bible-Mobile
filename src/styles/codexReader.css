@@ -628,6 +628,49 @@
   text-overflow: ellipsis;
 }
 
+.codex-whisper-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.codex-whisper-jump-btn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.44);
+  background: rgba(246, 200, 95, 0.14);
+  color: #fde39a;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.codex-whisper-jump-btn:hover {
+  background: rgba(246, 200, 95, 0.24);
+  border-color: rgba(246, 200, 95, 0.72);
+}
+
+.codex-whisper-sources-btn {
+  border-color: rgba(94, 194, 230, 0.36);
+  background: rgba(94, 194, 230, 0.1);
+  color: #8ee6fa;
+}
+
+.codex-whisper-sources-btn:hover {
+  border-color: rgba(94, 194, 230, 0.68);
+  background: rgba(94, 194, 230, 0.2);
+  color: #c2f2ff;
+}
+
 /* Top Bar (30px) in Split / Expanded */
 .codex-tray-topbar {
   height: 30px;
@@ -647,7 +690,7 @@
 .codex-tray-topbar-left {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -672,8 +715,39 @@
   color: #fde39a;
 }
 
+.codex-tray-ref-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 7px 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 200, 95, 0.28);
+  background: rgba(246, 200, 95, 0.08);
+  color: #f4ece0;
+  font-family: var(--font-sans, sans-serif);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.codex-tray-ref-btn:hover {
+  border-color: rgba(246, 200, 95, 0.65);
+  background: rgba(246, 200, 95, 0.18);
+}
+
+.codex-tray-ref-btn:hover .codex-tray-ref {
+  color: #fde39a;
+}
+
+.codex-tray-ref-icon {
+  color: #f6c85f;
+  flex-shrink: 0;
+}
+
 .codex-tray-ref {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: #f4ece0;
   white-space: nowrap;
@@ -927,6 +1001,53 @@
   color: #fde39a;
 }
 
+.codex-verse-flip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.codex-verse-jump-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 10.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.codex-verse-jump-btn--bible {
+  border: 1px solid rgba(246, 200, 95, 0.48);
+  background: rgba(246, 200, 95, 0.14);
+  color: #fde39a;
+}
+
+.codex-verse-jump-btn--bible:hover {
+  border-color: rgba(246, 200, 95, 0.78);
+  background: rgba(246, 200, 95, 0.24);
+  color: #fff3cc;
+}
+
+.codex-verse-jump-btn--sources {
+  border: 1px solid rgba(94, 194, 230, 0.44);
+  background: rgba(94, 194, 230, 0.12);
+  color: #8ee6fa;
+}
+
+.codex-verse-jump-btn--sources:hover {
+  border-color: rgba(94, 194, 230, 0.76);
+  background: rgba(94, 194, 230, 0.22);
+  color: #cbf4ff;
+}
+
 .codex-continuous-verse {
   padding: 5px 6px;
   border-radius: 6px;
@@ -950,6 +1071,32 @@
   margin-right: 6px;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.codex-continuous-vnum-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(246, 200, 95, 0.3);
+  background: rgba(246, 200, 95, 0.09);
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.codex-continuous-vnum-btn:hover {
+  border-color: rgba(246, 200, 95, 0.72);
+  background: rgba(246, 200, 95, 0.22);
+  color: #fff3cc;
+}
+
+.codex-continuous-verse-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 /* Expanded Interlinear Sheet (Detent 3) */
@@ -1108,6 +1255,12 @@
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.codex-action-btn--sources {
+  border-color: rgba(94, 194, 230, 0.48);
+  background: rgba(94, 194, 230, 0.14);
+  color: #8ee6fa;
 }
 
 .codex-action-btn--quiet {

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ChevronUp,
   Info,
+  Layers,
   Search,
   Sparkles,
   X,
@@ -31,6 +32,12 @@ import { hapticLight, hapticSelection } from '../utils/haptics';
 import { getModalPortalRoot } from '../utils/portalRoot';
 import '../styles/codexReader.css';
 
+export interface CodexJumpOrigin {
+  codexId: SupportedCodexId;
+  folio?: string | null;
+  wordIndex?: number;
+}
+
 export interface CodexReaderViewProps {
   isOpen: boolean;
   codexId: SupportedCodexId; // 'codex-vaticanus' | 'leningrad-codex' | 'codex-sinaiticus'
@@ -38,7 +45,19 @@ export interface CodexReaderViewProps {
   initialVerse?: { bookId: string; chapter: number; verse: number; wordIndex?: number } | null;
   originLabel?: string; // e.g. "John 1:14" (Journey A) or "Vaticanus" (Journey B)
   onClose: () => void;
-  onJumpToEnglishVerse?: (bookId: string, chapter: number, verse: number) => void;
+  onJumpToEnglishVerse?: (
+    bookId: string,
+    chapter: number,
+    verse: number,
+    origin?: CodexJumpOrigin,
+  ) => void;
+  onCompareVerseSources?: (
+    bookId: string,
+    chapter: number,
+    verse: number,
+    focusWord?: { strongs?: string; originalWord?: string; englishWord?: string },
+    origin?: CodexJumpOrigin,
+  ) => void;
   onSwitchCodex?: (
     codexId: SupportedCodexId,
     initialVerse?: { bookId: string; chapter: number; verse: number },
@@ -410,6 +429,7 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
   originLabel,
   onClose,
   onJumpToEnglishVerse,
+  onCompareVerseSources,
   onSwitchCodex,
   onOpenCampaign,
   onOpenWordSearch,
@@ -1518,7 +1538,89 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
     );
   };
 
+  const getJumpTarget = (
+    verseObj?: CodexFolioVerse | null,
+  ): { bookId: string; chapter: number; verse: number; ref: string; verseObj: CodexFolioVerse | null } | null => {
+    if (verseObj) {
+      return {
+        bookId: verseObj.bookId,
+        chapter: verseObj.chapter,
+        verse: verseObj.verse,
+        ref: verseObj.ref,
+        verseObj,
+      };
+    }
+    const span = activeFolioEntry?.spans[0];
+    if (span) {
+      return {
+        bookId: span.bookId,
+        chapter: span.chapter,
+        verse: span.startVerse,
+        ref: `${span.bookName} ${span.chapter}:${span.startVerse}`,
+        verseObj: null,
+      };
+    }
+    return null;
+  };
+
+  const buildJumpOrigin = (
+    target: { bookId: string; chapter: number; verse: number },
+    wordObj?: CodexFolioWord | null,
+  ): CodexJumpOrigin => ({
+    codexId,
+    folio: activeFolioEntry?.folio ?? null,
+    wordIndex:
+      wordObj &&
+      wordObj.bookId === target.bookId &&
+      wordObj.chapter === target.chapter &&
+      wordObj.verse === target.verse
+        ? wordObj.wordIndex
+        : undefined,
+  });
+
+  const handleFlipToBible = (verseObj?: CodexFolioVerse | null) => {
+    if (!onJumpToEnglishVerse) return;
+    const target = getJumpTarget(verseObj ?? activeVerse);
+    if (!target) return;
+    hapticSelection();
+    onJumpToEnglishVerse(
+      target.bookId,
+      target.chapter,
+      target.verse,
+      buildJumpOrigin(target, activeWord),
+    );
+  };
+
+  const handleFlipToOtherSources = (verseObj?: CodexFolioVerse | null) => {
+    if (!onCompareVerseSources) return;
+    const target = getJumpTarget(verseObj ?? activeVerse);
+    if (!target) return;
+    hapticSelection();
+    const matchedWord =
+      activeWord &&
+      activeWord.bookId === target.bookId &&
+      activeWord.chapter === target.chapter &&
+      activeWord.verse === target.verse
+        ? activeWord
+        : target.verseObj?.words[0] ?? null;
+    onCompareVerseSources(
+      target.bookId,
+      target.chapter,
+      target.verse,
+      matchedWord
+        ? {
+            strongs: matchedWord.strongs || undefined,
+            originalWord: matchedWord.orig || undefined,
+            englishWord: matchedWord.gloss || undefined,
+          }
+        : undefined,
+      buildJumpOrigin(target, matchedWord),
+    );
+  };
+
   const renderCompanionTray = () => {
+    const activeJumpTarget = getJumpTarget(activeVerse);
+
     if (trayDetent === 'whisper') {
       return (
         <section
@@ -1547,15 +1649,51 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                   <span className="codex-whisper-meta">{activeRefLabel}</span>
                 )}
               </div>
-              <button
-                type="button"
-                className="codex-tray-toggle-btn"
-                data-testid="codex-tray-toggle"
-                onClick={handleTrayToggleClick}
-                aria-label="Expand companion tray"
-              >
-                <ChevronUp size={14} />
-              </button>
+              <div className="codex-whisper-actions">
+                {activeJumpTarget && onJumpToEnglishVerse && (
+                  <button
+                    type="button"
+                    className="codex-whisper-jump-btn"
+                    data-testid="codex-whisper-bible-btn"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleFlipToBible(activeVerse);
+                    }}
+                    title={`Flip to ${activeJumpTarget.ref} in the Bible`}
+                    aria-label={`Open ${activeJumpTarget.ref} in the Bible`}
+                  >
+                    <BookOpen size={11} />
+                    <span>Bible</span>
+                  </button>
+                )}
+                {activeJumpTarget && onCompareVerseSources && (
+                  <button
+                    type="button"
+                    className="codex-tray-toggle-btn codex-whisper-sources-btn"
+                    data-testid="codex-whisper-sources-btn"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleFlipToOtherSources(activeVerse);
+                    }}
+                    title={`Compare ${activeJumpTarget.ref} in other sources`}
+                    aria-label={`Compare ${activeJumpTarget.ref} in other sources`}
+                  >
+                    <Layers size={12} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="codex-tray-toggle-btn"
+                  data-testid="codex-tray-toggle"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={handleTrayToggleClick}
+                  aria-label="Expand companion tray"
+                >
+                  <ChevronUp size={14} />
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -1581,6 +1719,7 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
               type="button"
               className="codex-tray-toggle-btn"
               data-testid="codex-tray-toggle"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={handleTrayToggleClick}
               aria-label={isExpanded ? 'Collapse to split view' : 'Collapse to whisper pill'}
             >
@@ -1591,6 +1730,7 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                 type="button"
                 className="codex-tray-toggle-btn"
                 data-testid="codex-tray-expand-btn"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   hapticLight();
                   setTrayDetent('expanded');
@@ -1601,9 +1741,29 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                 <ChevronUp size={14} />
               </button>
             )}
-            <span className="codex-tray-ref">
-              {activeRefLabel} · Col {activeColumn}
-            </span>
+            {activeJumpTarget && onJumpToEnglishVerse ? (
+              <button
+                type="button"
+                className="codex-tray-ref-btn"
+                data-testid="codex-flip-bible-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleFlipToBible(activeVerse);
+                }}
+                title={`Flip to ${activeJumpTarget.ref} in the Bible`}
+                aria-label={`Flip to ${activeJumpTarget.ref} in the Bible`}
+              >
+                <BookOpen size={11} className="codex-tray-ref-icon" aria-hidden="true" />
+                <span className="codex-tray-ref">
+                  {activeRefLabel} · Col {activeColumn}
+                </span>
+              </button>
+            ) : (
+              <span className="codex-tray-ref">
+                {activeRefLabel} · Col {activeColumn}
+              </span>
+            )}
           </div>
 
           <div className="codex-tray-mode-group" data-testid="codex-tray-mode-toggle">
@@ -1612,6 +1772,7 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                 key={mode}
                 type="button"
                 className={`codex-tray-mode-btn ${trayMode === mode ? 'is-active' : ''}`}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   setTrayMode(mode);
                   if (trayDetent === 'expanded') setTrayDetent('split');
@@ -1784,18 +1945,53 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                 <button
                   type="button"
                   className="codex-action-btn"
-                  onClick={() =>
-                    onJumpToEnglishVerse(
-                      activeVerse.bookId,
-                      activeVerse.chapter,
-                      activeVerse.verse,
-                    )
-                  }
+                  data-testid="codex-expanded-bible-btn"
+                  onClick={() => handleFlipToBible(activeVerse)}
                 >
                   <BookOpen size={13} />
                   <span>Read {activeVerse.ref} in English Bible →</span>
                 </button>
               )}
+              {activeVerse && onCompareVerseSources && (
+                <button
+                  type="button"
+                  className="codex-action-btn codex-action-btn--sources"
+                  data-testid="codex-expanded-sources-btn"
+                  onClick={() => handleFlipToOtherSources(activeVerse)}
+                >
+                  <Layers size={13} />
+                  <span>Compare {activeVerse.ref} in Other Sources →</span>
+                </button>
+              )}
+              {activeVerse &&
+                onSwitchCodex &&
+                (codexId === 'codex-vaticanus' ||
+                  (codexId === 'codex-sinaiticus' &&
+                    !['1-timothy', '2-timothy', 'titus', 'philemon', 'revelation'].includes(
+                      activeVerse.bookId,
+                    ))) && (
+                  <button
+                    type="button"
+                    className="codex-action-btn codex-action-btn--quiet"
+                    data-testid="codex-expanded-sibling-btn"
+                    onClick={() => {
+                      hapticSelection();
+                      onSwitchCodex(
+                        codexId === 'codex-vaticanus' ? 'codex-sinaiticus' : 'codex-vaticanus',
+                        {
+                          bookId: activeVerse.bookId,
+                          chapter: activeVerse.chapter,
+                          verse: activeVerse.verse,
+                        },
+                      );
+                    }}
+                  >
+                    <BookOpen size={13} />
+                    <span>
+                      Open in {codexId === 'codex-vaticanus' ? 'Codex Sinaiticus' : 'Codex Vaticanus'} →
+                    </span>
+                  </button>
+                )}
               {activeWord && onOpenWordSearch && (
                 <button
                   type="button"
@@ -1919,6 +2115,34 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                       Continues on {activeVerse.continuesOnNextFolio} ›
                     </button>
                   )}
+                  {(onJumpToEnglishVerse || onCompareVerseSources) && (
+                    <div className="codex-verse-flip-group" dir="ltr">
+                      {onJumpToEnglishVerse && (
+                        <button
+                          type="button"
+                          className="codex-verse-jump-btn codex-verse-jump-btn--bible"
+                          data-testid="codex-paired-bible-btn"
+                          onClick={() => handleFlipToBible(activeVerse)}
+                          title={`Flip to ${activeVerse.ref} in the Bible`}
+                        >
+                          <BookOpen size={11} />
+                          <span>In Bible</span>
+                        </button>
+                      )}
+                      {onCompareVerseSources && (
+                        <button
+                          type="button"
+                          className="codex-verse-jump-btn codex-verse-jump-btn--sources"
+                          data-testid="codex-paired-sources-btn"
+                          onClick={() => handleFlipToOtherSources(activeVerse)}
+                          title={`Compare ${activeVerse.ref} in other manuscripts & sources`}
+                        >
+                          <Layers size={11} />
+                          <span>Other Sources</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </>
             ) : trayMode === 'source' ? (
@@ -1939,9 +2163,25 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                         if (wd) selectWord(wd, v, true);
                       }}
                     >
-                      <span className="codex-continuous-vnum" dir="ltr">
-                        {v.chapter}:{v.verse}
-                      </span>
+                      {onJumpToEnglishVerse ? (
+                        <button
+                          type="button"
+                          className="codex-continuous-vnum codex-continuous-vnum-btn"
+                          dir="ltr"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleFlipToBible(v);
+                          }}
+                          title={`Flip to ${v.ref} in the Bible`}
+                          aria-label={`Open ${v.ref} in the Bible`}
+                        >
+                          {v.chapter}:{v.verse}
+                        </button>
+                      ) : (
+                        <span className="codex-continuous-vnum" dir="ltr">
+                          {v.chapter}:{v.verse}
+                        </span>
+                      )}
                       {v.words.map((wd) => {
                         const wdScript = formatManuscriptWordScript(
                           isRtl ? wd.orig : wd.ancient || wd.orig,
@@ -1965,6 +2205,38 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                           </button>
                         );
                       })}
+                      {isActiveVerse && (onJumpToEnglishVerse || onCompareVerseSources) && (
+                        <div
+                          className="codex-continuous-verse-actions"
+                          dir="ltr"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {onJumpToEnglishVerse && (
+                            <button
+                              type="button"
+                              className="codex-verse-jump-btn codex-verse-jump-btn--bible"
+                              data-testid="codex-continuous-bible-btn"
+                              onClick={() => handleFlipToBible(v)}
+                              title={`Flip to ${v.ref} in the Bible`}
+                            >
+                              <BookOpen size={11} />
+                              <span>In Bible</span>
+                            </button>
+                          )}
+                          {onCompareVerseSources && (
+                            <button
+                              type="button"
+                              className="codex-verse-jump-btn codex-verse-jump-btn--sources"
+                              data-testid="codex-continuous-sources-btn"
+                              onClick={() => handleFlipToOtherSources(v)}
+                              title={`Compare ${v.ref} in other manuscripts & sources`}
+                            >
+                              <Layers size={11} />
+                              <span>Other Sources</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1988,9 +2260,24 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                       }}
                     >
                       <p className="codex-passage-english-line">
-                        <span className="codex-continuous-vnum">
-                          {v.chapter}:{v.verse}
-                        </span>
+                        {onJumpToEnglishVerse ? (
+                          <button
+                            type="button"
+                            className="codex-continuous-vnum codex-continuous-vnum-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleFlipToBible(v);
+                            }}
+                            title={`Flip to ${v.ref} in the Bible`}
+                            aria-label={`Open ${v.ref} in the Bible`}
+                          >
+                            {v.chapter}:{v.verse}
+                          </button>
+                        ) : (
+                          <span className="codex-continuous-vnum">
+                            {v.chapter}:{v.verse}
+                          </span>
+                        )}
                         {renderInteractiveEnglish(
                           v.englishText,
                           isActiveVerse ? activeWord : null,
@@ -2001,6 +2288,38 @@ export const CodexReaderView: React.FC<CodexReaderViewProps> = ({
                           <span className="codex-bsb-pill">BSB</span>
                         )}
                       </p>
+                      {isActiveVerse && (onJumpToEnglishVerse || onCompareVerseSources) && (
+                        <div
+                          className="codex-continuous-verse-actions"
+                          dir="ltr"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {onJumpToEnglishVerse && (
+                            <button
+                              type="button"
+                              className="codex-verse-jump-btn codex-verse-jump-btn--bible"
+                              data-testid="codex-continuous-bible-btn"
+                              onClick={() => handleFlipToBible(v)}
+                              title={`Flip to ${v.ref} in the Bible`}
+                            >
+                              <BookOpen size={11} />
+                              <span>In Bible</span>
+                            </button>
+                          )}
+                          {onCompareVerseSources && (
+                            <button
+                              type="button"
+                              className="codex-verse-jump-btn codex-verse-jump-btn--sources"
+                              data-testid="codex-continuous-sources-btn"
+                              onClick={() => handleFlipToOtherSources(v)}
+                              title={`Compare ${v.ref} in other manuscripts & sources`}
+                            >
+                              <Layers size={11} />
+                              <span>Other Sources</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

@@ -25,7 +25,7 @@ import { IntermediarySourcesSheet } from './components/IntermediarySourcesSheet'
 import { IntermediarySourceView } from './components/IntermediarySourceView';
 import { IntroJourneyOverlay } from './components/IntroJourneyOverlay';
 import { ReverseProvenanceSheet } from './components/ReverseProvenanceSheet';
-import { CodexReaderView } from './components/CodexReaderView';
+import { CodexReaderView, type CodexJumpOrigin } from './components/CodexReaderView';
 import { FeedbackComposer } from './components/FeedbackComposer';
 import { TopNavBar } from './components/TopNavBar';
 import { WordSearchSheet } from './components/WordSearchSheet';
@@ -303,6 +303,7 @@ export function App() {
   const [codexReaderState, setCodexReaderState] = useState<CodexReaderState | null>(
     () => initialCodexDeepLink,
   );
+  const [codexReturnContext, setCodexReturnContext] = useState<CodexReaderState | null>(null);
   const [journeyOpen, setJourneyOpen] = useState<boolean>(
     () => initialDeepLink.view === 'story',
   );
@@ -1146,6 +1147,7 @@ export function App() {
       setActiveDailyGame(null);
       setActiveDailyChallenge(null);
       setCodexReaderState(null);
+      setCodexReturnContext(null);
       setActiveIntermediarySourceId(null);
       setIntermediaryReturnContext(null);
       setSearchOpen(false);
@@ -1184,6 +1186,7 @@ export function App() {
     setTourOpen(false);
     setSourcesListOpen(false);
     setCodexReaderState(null);
+    setCodexReturnContext(null);
     setActiveIntermediarySourceId(null);
     setIntermediaryReturnContext(null);
     setSearchOpen(false);
@@ -1205,6 +1208,7 @@ export function App() {
           : codexId === 'codex-sinaiticus'
             ? 'Codex Sinaiticus'
             : 'Leningrad Codex');
+      setCodexReturnContext(null);
       setCodexReaderState({
         codexId,
         initialFolio: initialFolio ?? null,
@@ -1223,6 +1227,7 @@ export function App() {
       wordIndex?: number;
     }) => {
       if (!selectedBook) return;
+      setCodexReturnContext(null);
       setCodexReaderState({
         codexId: params.codexId,
         initialFolio: params.folio,
@@ -1258,11 +1263,70 @@ export function App() {
   );
 
   const handleJumpToVerseFromCodex = useCallback(
-    (targetBookId: string, targetChapter: number, targetVerse: number) => {
-      setCodexReaderState(null);
+    (
+      targetBookId: string,
+      targetChapter: number,
+      targetVerse: number,
+      origin?: CodexJumpOrigin,
+    ) => {
+      const prevCodex = codexReaderState;
       handleJumpToVerse(targetBookId, targetChapter, targetVerse);
+      const returnCodexId = origin?.codexId ?? prevCodex?.codexId;
+      if (returnCodexId) {
+        setCodexReturnContext({
+          codexId: returnCodexId,
+          initialFolio: origin?.folio ?? prevCodex?.initialFolio ?? null,
+          initialVerse: {
+            bookId: targetBookId,
+            chapter: targetChapter,
+            verse: targetVerse,
+            wordIndex: origin?.wordIndex,
+          },
+          originLabel: prevCodex?.originLabel,
+        });
+      }
     },
-    [handleJumpToVerse],
+    [codexReaderState, handleJumpToVerse],
+  );
+
+  const handleCompareVerseSourcesFromCodex = useCallback(
+    (
+      targetBookId: string,
+      targetChapter: number,
+      targetVerse: number,
+      focusWord?: { strongs?: string; originalWord?: string; englishWord?: string },
+      origin?: CodexJumpOrigin,
+    ) => {
+      const targetBook = getBookById(targetBookId);
+      if (!targetBook) return;
+      const prevCodex = codexReaderState;
+      handleJumpToVerse(targetBookId, targetChapter, targetVerse);
+      if (focusWord && (focusWord.strongs || focusWord.originalWord || focusWord.englishWord)) {
+        setProvenanceFocusWord({
+          strongs: focusWord.strongs,
+          originalWord: focusWord.originalWord,
+          englishWord: focusWord.englishWord,
+        });
+      } else {
+        setProvenanceFocusWord(null);
+      }
+      setProvenanceOpen(true);
+      const returnCodexId = origin?.codexId ?? prevCodex?.codexId;
+      if (returnCodexId) {
+        setCodexReturnContext({
+          codexId: returnCodexId,
+          initialFolio: origin?.folio ?? prevCodex?.initialFolio ?? null,
+          initialVerse: {
+            bookId: targetBookId,
+            chapter: targetChapter,
+            verse: targetVerse,
+            wordIndex: origin?.wordIndex,
+          },
+          originLabel: prevCodex?.originLabel,
+        });
+      }
+    },
+    [codexReaderState, handleJumpToVerse],
   );
 
   const handleOpenCampaignFromCodex = useCallback(
@@ -1373,6 +1437,13 @@ export function App() {
     [handleClickWord],
   );
 
+  const codexReturnBackLabel = useMemo(() => {
+    if (!codexReturnContext) return 'Scrolls';
+    if (codexReturnContext.codexId === 'codex-vaticanus') return 'Vaticanus';
+    if (codexReturnContext.codexId === 'codex-sinaiticus') return 'Sinaiticus';
+    return 'Leningrad';
+  }, [codexReturnContext]);
+
   const handleBackFromScroll = useCallback(() => {
     setJourneyOpen(false);
     setSourcesListOpen(false);
@@ -1383,8 +1454,13 @@ export function App() {
     setProvenanceFocusWord(null);
     setSearchOpen(false);
     setWordSearchQuery(null);
+    if (codexReturnContext) {
+      setCodexReaderState(codexReturnContext);
+      setCodexReturnContext(null);
+      return;
+    }
     setStage('exploded');
-  }, []);
+  }, [codexReturnContext]);
 
   const handleSelectDeviceMode = useCallback((nextMode: DeviceMode) => {
     void hapticSelection();
@@ -1539,7 +1615,7 @@ export function App() {
             onInspectSource={handleInspectSourceFromOverview}
             onInspectTradition={handleInspectTradition}
             onBackToExploded={handleBackFromScroll}
-            backLabel="Scrolls"
+            backLabel={codexReturnBackLabel}
           />
         </div>
       )}
@@ -1596,6 +1672,7 @@ export function App() {
           onClose={handleCloseCodexReader}
           onSwitchCodex={handleSwitchCodex}
           onJumpToEnglishVerse={handleJumpToVerseFromCodex}
+          onCompareVerseSources={handleCompareVerseSourcesFromCodex}
           onOpenCampaign={handleOpenCampaignFromCodex}
           onOpenWordSearch={handleOpenWordSearchFromCodex}
         />
