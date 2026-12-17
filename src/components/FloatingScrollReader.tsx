@@ -50,6 +50,12 @@ export interface FloatingScrollReaderProps {
   onInspectTradition?: (tradition: ManuscriptTradition) => void;
   onBackToExploded: () => void;
   onBackToScrolls?: () => void;
+  /**
+   * Pinch / Ctrl+wheel zoom-out past the framed level. Always means "zoom out
+   * to the books of the Bible", even when the Back button would return to a
+   * codex or other source. Falls back to the Back behavior when omitted.
+   */
+  onZoomOutExit?: () => void;
   backLabel?: string;
 }
 
@@ -337,6 +343,7 @@ export function FloatingScrollReader({
   onInspectTradition,
   onBackToExploded,
   onBackToScrolls,
+  onZoomOutExit,
   backLabel = 'Overview',
 }: FloatingScrollReaderProps) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -1149,7 +1156,7 @@ export function FloatingScrollReader({
     }
   }, [applyRollerCssVars, applyTrackTransform, cancelSlideAnim, chapter, notifyTendrilsMove]);
 
-  const triggerRollUpExit = useCallback(() => {
+  const triggerRollUpExit = useCallback((exitTo: 'back' | 'zoomOut' = 'back') => {
     if (isRollingOutRef.current) return;
     isRollingOutRef.current = true;
 
@@ -1175,12 +1182,17 @@ export function FloatingScrollReader({
 
     scrollAnimTimerRef.current = window.setTimeout(() => {
       scrollAnimTimerRef.current = 0;
-      handleBackToScrolls();
+      if (exitTo === 'zoomOut' && onZoomOutExit) {
+        onZoomOutExit();
+      } else {
+        handleBackToScrolls();
+      }
     }, rollDurationMs);
   }, [
     cancelHorizontalSwipe,
     cancelScrollAnimTimers,
     handleBackToScrolls,
+    onZoomOutExit,
     runUnrollRollerSpin,
     stopRollerAnimation,
   ]);
@@ -1338,10 +1350,11 @@ export function FloatingScrollReader({
       return true;
     }
 
-    // From framed -> Roll-Up -> Stage 1 ('exploded')
+    // From framed -> Roll-Up -> Stage 1 ('exploded'), regardless of where the
+    // reader was opened from (codex / source jumps only affect the Back button)
     pinchRef.current.rolledOut = true;
     void hapticLight();
-    triggerRollUpExit();
+    triggerRollUpExit('zoomOut');
     return true;
   }, [applyZoomMode, triggerRollUpExit]);
 

@@ -1457,10 +1457,30 @@ export function App() {
     if (codexReturnContext) {
       setCodexReaderState(codexReturnContext);
       setCodexReturnContext(null);
-      return;
     }
+    // Always leave the scroll stage: the reader has already played its roll-up
+    // animation, so keeping stage === 'scroll' would leave a stuck, empty rolled
+    // scroll behind the codex (visible once the codex is closed). Closing the
+    // codex now lands on the books of the Bible.
     setStage('exploded');
   }, [codexReturnContext]);
+
+  // Pinch zoom-out from the reader always goes to the books of the Bible, even
+  // when the reader was reached from a codex / source (only Back returns there).
+  const handleZoomOutFromScroll = useCallback(() => {
+    setJourneyOpen(false);
+    setSourcesListOpen(false);
+    setActiveIntermediarySourceId(null);
+    setIntermediaryReturnContext(null);
+    setCodexReaderState(null);
+    setCodexReturnContext(null);
+    setScrollZoomMode('framed');
+    setProvenanceOpen(false);
+    setProvenanceFocusWord(null);
+    setSearchOpen(false);
+    setWordSearchQuery(null);
+    setStage('exploded');
+  }, []);
 
   const handleSelectDeviceMode = useCallback((nextMode: DeviceMode) => {
     void hapticSelection();
@@ -1615,6 +1635,7 @@ export function App() {
             onInspectSource={handleInspectSourceFromOverview}
             onInspectTradition={handleInspectTradition}
             onBackToExploded={handleBackFromScroll}
+            onZoomOutExit={handleZoomOutFromScroll}
             backLabel={codexReturnBackLabel}
           />
         </div>
