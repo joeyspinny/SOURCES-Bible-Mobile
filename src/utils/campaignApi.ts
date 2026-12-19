@@ -1,4 +1,11 @@
 import { getPlaytestVoterUid, OPS_WORKER_URL } from './dailyGamesApi';
+import {
+  DEFAULT_OPS_CACHE_TTL_MS,
+  OPS_CACHE_PREFIXES,
+  getOrFetchCached,
+  invalidateOpsCache,
+  invalidateValidationAndCampaignCaches,
+} from './opsCache';
 
 export const CAMPAIGN_VOTER_UID_KEY = 'scrollseek_voter_uid_v1';
 export const CONTRIBUTOR_NAME_KEY = 'sources_contributor_name_v1';
@@ -404,10 +411,10 @@ function syncVoteToLocalCache(
   }
 }
 
-async function fetchJson<T>(url: string, init?: RequestInit, timeoutMs = 12000): Promise<T> {
+async function fetchJson<T>(url: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer =
-    controller && timeoutMs > 0 ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+    controller && timeoutMs > 0 ? globalThis.setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     const res = await fetch(url, {
       ...init,
@@ -433,7 +440,7 @@ async function fetchJson<T>(url: string, init?: RequestInit, timeoutMs = 12000):
     return parsed as unknown as T;
   } finally {
     if (timer !== null) {
-      window.clearTimeout(timer);
+      globalThis.clearTimeout(timer);
     }
   }
 }
@@ -465,30 +472,33 @@ export const DEFAULT_FEATURED_CAMPAIGN: CampaignSummary = {
   awaitingSecondWitnessCount: 0,
 };
 
+export function invalidateCampaignCache(): void {
+  invalidateOpsCache([
+    OPS_CACHE_PREFIXES.CAMPAIGNS,
+    OPS_CACHE_PREFIXES.CONTRIBUTOR_PROFILE,
+  ]);
+}
+
 export async function fetchCampaignsList(): Promise<CampaignListResponse> {
-  return fetchJson<CampaignListResponse>(`${OPS_WORKER_URL}/api/campaigns`);
+  return getOrFetchCached(
+    `${OPS_CACHE_PREFIXES.CAMPAIGNS_LIST}${OPS_WORKER_URL}`,
+    () => fetchJson<CampaignListResponse>(`${OPS_WORKER_URL}/api/campaigns`),
+    { ttlMs: DEFAULT_OPS_CACHE_TTL_MS, persistSession: true },
+  );
 }
 
 export async function fetchCampaignsSummary(): Promise<CampaignSummary> {
-  const attempt = async (timeoutMs: number): Promise<CampaignSummary | null> => {
-    try {
-      const res = await fetchJson<CampaignListResponse>(
-        `${OPS_WORKER_URL}/api/campaigns`,
-        undefined,
-        timeoutMs,
-      );
-      const list = Array.isArray(res?.campaigns) ? res.campaigns : [];
-      const featured =
-        list.find((c) => c.featured) ??
-        list.find((c) => c.slug === 'advent-nativity') ??
-        list[0];
-      return featured ?? null;
-    } catch {
-      return null;
-    }
-  };
-
-  return (await attempt(25000)) ?? (await attempt(20000)) ?? DEFAULT_FEATURED_CAMPAIGN;
+  try {
+    const res = await fetchCampaignsList();
+    const list = Array.isArray(res?.campaigns) ? res.campaigns : [];
+    const featured =
+      list.find((c) => c.featured) ??
+      list.find((c) => c.slug === 'advent-nativity') ??
+      list[0];
+    return featured ?? DEFAULT_FEATURED_CAMPAIGN;
+  } catch {
+    return DEFAULT_FEATURED_CAMPAIGN;
+  }
 }
 
 export async function fetchCampaignDetail(
@@ -502,8 +512,14 @@ export async function fetchCampaignDetail(
   if (uid) params.set('voterUid', uid);
   params.set('mode', mode);
   params.set('queueLimit', String(queueLimit));
-  return fetchJson<CampaignDetailResponse>(
-    `${OPS_WORKER_URL}/api/campaigns/${encodeURIComponent(slug)}?${params.toString()}`,
+  const cacheKey = `${OPS_CACHE_PREFIXES.CAMPAIGNS_DETAIL}${OPS_WORKER_URL}:${encodeURIComponent(slug)}:${encodeURIComponent(uid)}:${mode}:${queueLimit}`;
+  return getOrFetchCached(
+    cacheKey,
+    () =>
+      fetchJson<CampaignDetailResponse>(
+        `${OPS_WORKER_URL}/api/campaigns/${encodeURIComponent(slug)}?${params.toString()}`,
+      ),
+    { ttlMs: DEFAULT_OPS_CACHE_TTL_MS, persistSession: true },
   );
 }
 
@@ -511,12 +527,19 @@ export async function fetchContributorProfile(
   voterUid?: string,
 ): Promise<ContributorProfile | null> {
   const uid = voterUid ?? getCampaignVoterUid();
-  const res = await fetchJson<{
-    ok: boolean;
-    found?: boolean;
-    profile: ContributorProfile | null;
-  }>(`${OPS_WORKER_URL}/api/contributors/profile?voterUid=${encodeURIComponent(uid)}`);
-  return res.profile ?? null;
+  const cacheKey = `${OPS_CACHE_PREFIXES.CONTRIBUTOR_PROFILE}${OPS_WORKER_URL}:${encodeURIComponent(uid)}`;
+  return getOrFetchCached(
+    cacheKey,
+    async () => {
+      const res = await fetchJson<{
+        ok: boolean;
+        found?: boolean;
+        profile: ContributorProfile | null;
+      }>(`${OPS_WORKER_URL}/api/contributors/profile?voterUid=${encodeURIComponent(uid)}`);
+      return res.profile ?? null;
+    },
+    { ttlMs: DEFAULT_OPS_CACHE_TTL_MS, persistSession: true },
+  );
 }
 
 export async function saveContributorProfile(
@@ -549,6 +572,9 @@ export async function saveContributorProfile(
         }),
       },
     );
+    if (res.ok) {
+      invalidateCampaignCache();
+    }
     return {
       ok: Boolean(res.ok),
       profile: res.profile ?? null,
@@ -592,6 +618,8 @@ export async function submitCampaignVote(params: {
     }),
   });
 
+  invalidateValidationAndCampaignCaches();
+
   syncVoteToLocalCache(
     params.wordKey,
     params.verdict,
@@ -610,19 +638,24 @@ export async function approveCleanVerse(
     params.contributorName ?? getEffectiveContributorName(),
   );
 
-  return fetchJson<ApproveCleanVerseResponse>(`${OPS_WORKER_URL}/api/validations/approve-verse`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      bookId: params.bookId,
-      chapter: params.chapter,
-      verse: params.verse,
-      manuscriptId: params.manuscriptId,
-      voterUid,
-      contributorName,
-      ...(params.campaignSlug ? { campaignSlug: params.campaignSlug } : {}),
-    }),
-  });
+  const res = await fetchJson<ApproveCleanVerseResponse>(
+    `${OPS_WORKER_URL}/api/validations/approve-verse`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        bookId: params.bookId,
+        chapter: params.chapter,
+        verse: params.verse,
+        manuscriptId: params.manuscriptId,
+        voterUid,
+        contributorName,
+        ...(params.campaignSlug ? { campaignSlug: params.campaignSlug } : {}),
+      }),
+    },
+  );
+  invalidateValidationAndCampaignCaches();
+  return res;
 }
 
 export function getSpixPatchExportUrl(campaignSlug?: string): string {

@@ -18,6 +18,12 @@ import type {
 } from '../types/dailyGames';
 import unifiedRunsFallback from '../data/unifiedDailyRunsFallback.json';
 import { assetUrl } from './assetUrl';
+import {
+  DEFAULT_OPS_CACHE_TTL_MS,
+  OPS_CACHE_PREFIXES,
+  getOrFetchCached,
+  invalidateOpsCache,
+} from './opsCache';
 
 const DAILY_GAMES_STORAGE_KEY = 'sources_daily_games_v1';
 const WITNESS_STORAGE_KEY = 'sources_witness_submissions_v1';
@@ -27,7 +33,7 @@ const PLAYTEST_LOCAL_VOTES_KEY = 'sources_playtest_local_votes_v1';
 const PLAYTEST_LOCAL_WITNESS_KEY = 'sources_playtest_local_witness_v1';
 
 export const OPS_WORKER_URL =
-  (import.meta.env.VITE_OPS_ENDPOINT as string | undefined)?.replace(/\/+$/, '') ||
+  (import.meta.env?.VITE_OPS_ENDPOINT as string | undefined)?.replace(/\/+$/, '') ||
   'https://sources-bible-ops.sources-bible.workers.dev';
 
 export interface ScrollSeekDailySummary {
@@ -923,38 +929,51 @@ function writeLocalVoteTallies(tallies: GameVoteTallies): void {
 }
 
 export async function fetchGameVoteTallies(): Promise<GameVoteTallies> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const cacheKey = `${OPS_CACHE_PREFIXES.GAME_VOTES}${OPS_WORKER_URL}`;
   try {
-    const res = await fetch(`${OPS_WORKER_URL}/api/game-votes`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    if (res.ok) {
-      const json = (await res.json()) as Partial<GameVoteTallies>;
-      if (json && json.counts) {
-        const tallies: GameVoteTallies = {
-          ok: true,
-          total: Number(json.total ?? 0),
-          counts: {
-            'scroll-seek': Number(json.counts['scroll-seek'] ?? 0),
-            'hybrid-journey': Number(json.counts['hybrid-journey'] ?? 0),
-            'community-witness': Number(json.counts['community-witness'] ?? 0),
-          },
-          recent: Array.isArray(json.recent) ? json.recent : undefined,
-          persisted: 'd1',
-        };
-        writeLocalVoteTallies(tallies);
-        return tallies;
-      }
-    }
+    return await getOrFetchCached<GameVoteTallies>(
+      cacheKey,
+      async () => {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? globalThis.setTimeout(() => controller.abort(), 5000) : null;
+        try {
+          const res = await fetch(`${OPS_WORKER_URL}/api/game-votes`, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            signal: controller?.signal,
+          });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const json = (await res.json()) as Partial<GameVoteTallies>;
+          if (!json || !json.counts) {
+            throw new Error('Unexpected response from game-votes server');
+          }
+          const tallies: GameVoteTallies = {
+            ok: true,
+            total: Number(json.total ?? 0),
+            counts: {
+              'scroll-seek': Number(json.counts['scroll-seek'] ?? 0),
+              'hybrid-journey': Number(json.counts['hybrid-journey'] ?? 0),
+              'community-witness': Number(json.counts['community-witness'] ?? 0),
+            },
+            recent: Array.isArray(json.recent) ? json.recent : undefined,
+            persisted: 'd1',
+          };
+          writeLocalVoteTallies(tallies);
+          return tallies;
+        } finally {
+          if (timer !== null) {
+            globalThis.clearTimeout(timer);
+          }
+        }
+      },
+      { ttlMs: DEFAULT_OPS_CACHE_TTL_MS, persistSession: true },
+    );
   } catch {
-    // Fall back to cached local tallies
-  } finally {
-    clearTimeout(timer);
+    // Fall back to cached local tallies without poisoning opsCache
+    return readLocalVoteTallies();
   }
-  return readLocalVoteTallies();
 }
 
 export async function submitGameVote(payload: GameVotePayload): Promise<GameVoteTallies> {
@@ -982,16 +1001,17 @@ export async function submitGameVote(payload: GameVotePayload): Promise<GameVote
     saveVotedChoiceLocal(payload.choice);
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? globalThis.setTimeout(() => controller.abort(), 7000) : null;
   try {
     const res = await fetch(`${OPS_WORKER_URL}/api/game-votes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(body),
-      signal: controller.signal,
+      signal: controller?.signal,
     });
     if (res.ok) {
+      invalidateOpsCache(OPS_CACHE_PREFIXES.GAME_VOTES);
       const json = (await res.json()) as Partial<GameVoteTallies>;
       if (json && json.counts) {
         const tallies: GameVoteTallies = {
@@ -1015,7 +1035,9 @@ export async function submitGameVote(payload: GameVotePayload): Promise<GameVote
   } catch {
     // Fall back gracefully offline
   } finally {
-    clearTimeout(timer);
+    if (timer !== null) {
+      globalThis.clearTimeout(timer);
+    }
   }
 
   const localPrev = readLocalVoteTallies();
