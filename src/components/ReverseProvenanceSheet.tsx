@@ -57,6 +57,12 @@ import { hapticLight, hapticSelection } from '../utils/haptics';
 import { getPlaytestVoterUid, OPS_WORKER_URL } from '../utils/dailyGamesApi';
 import { getContributorName } from '../utils/campaignApi';
 import {
+  DEFAULT_OPS_CACHE_TTL_MS,
+  OPS_CACHE_PREFIXES,
+  getOrFetchCached,
+  invalidateValidationAndCampaignCaches,
+} from '../utils/opsCache';
+import {
   extractQumranCaveLabel,
   formatManuscriptCoverageForBook,
   getEarliestAttestingManuscriptsForVerse,
@@ -1616,17 +1622,34 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     if (!isOpen || !book?.id || !chapter || !verse) return;
     const controller = new AbortController();
     const voterUid = getScrollSeekVoterUid();
+    const cacheKey = `${OPS_CACHE_PREFIXES.VALIDATIONS_WORD}${OPS_WORKER_URL}:${encodeURIComponent(book.id)}:${chapter}:${verse}:${encodeURIComponent(voterUid)}`;
     const url = `${OPS_WORKER_URL}/api/validations/word?book=${encodeURIComponent(book.id)}&chapter=${chapter}&verse=${verse}&voterUid=${encodeURIComponent(voterUid)}`;
-    fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { ok?: boolean; items?: WordValidationRecord[] } | null) => {
-        if (!data || !data.ok || !Array.isArray(data.items)) return;
+    getOrFetchCached<Record<string, WordValidationRecord>>(
+      cacheKey,
+      async () => {
+        const res = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = (await res.json()) as { ok?: boolean; items?: WordValidationRecord[] } | null;
+        if (!data?.ok) {
+          throw new Error('Unexpected response from word validation server');
+        }
+        if (!Array.isArray(data.items)) {
+          return {};
+        }
         const nextMap: Record<string, WordValidationRecord> = {};
         for (const item of data.items) {
           if (item && item.wordKey) {
             nextMap[item.wordKey] = item;
           }
         }
+        return nextMap;
+      },
+      { ttlMs: DEFAULT_OPS_CACHE_TTL_MS, persistSession: true, signal: controller.signal },
+    )
+      .then((nextMap) => {
+        if (controller.signal.aborted) return;
         setValidationByKey(nextMap);
       })
       .catch(() => {
@@ -3275,6 +3298,9 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
           xpEarned?: number;
           validatedBoxPct?: PixelBox | null;
         };
+        if (data?.ok) {
+          invalidateValidationAndCampaignCaches();
+        }
         if (data?.ok && voteSeqByWordRef.current[wordKey] === seq) {
           const resolvedXp =
             typeof data.xpEarned === 'number' && data.xpEarned > 0 ? data.xpEarned : defaultXp;
