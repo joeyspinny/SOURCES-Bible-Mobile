@@ -56,6 +56,7 @@ import type { SupportedCodexId } from '../hooks/useCodexFolioData';
 import { hapticLight, hapticSelection } from '../utils/haptics';
 import { getPlaytestVoterUid, OPS_WORKER_URL } from '../utils/dailyGamesApi';
 import { getContributorName } from '../utils/campaignApi';
+import { trackEngagementEvent } from '../utils/authEngagementApi';
 import {
   DEFAULT_OPS_CACHE_TTL_MS,
   OPS_CACHE_PREFIXES,
@@ -367,6 +368,7 @@ export interface ReverseProvenanceSheetProps {
     wordIndex?: number;
   }) => void;
   codexReaderOpen?: boolean;
+  onBeforeFirstFix?: (proceed: () => void) => void;
 }
 
 interface KeyWordBridgeItem {
@@ -1402,6 +1404,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   onOpenIntermediarySource,
   onOpenCodexFolio,
   codexReaderOpen = false,
+  onBeforeFirstFix,
 }) => {
   const isOT = book.testament === 'OT';
   const verseRef = `${book.name} ${chapter}:${verse}`;
@@ -3373,6 +3376,23 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
               return next;
             });
           }
+          if (verdict === 'fix') {
+            void trackEngagementEvent('propose_mapping_fix', {
+              source: 'mobile_viewer',
+              wordKey,
+              bookId: book.id,
+              chapter,
+              verse,
+            });
+          } else if (verdict === 'yes') {
+            void trackEngagementEvent('validate_word', {
+              source: 'mobile_viewer',
+              wordKey,
+              bookId: book.id,
+              chapter,
+              verse,
+            });
+          }
         }
       }
     } catch {
@@ -4579,12 +4599,19 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                               disabled={isSubmittingVote}
                                               onClick={() => {
                                                 void hapticSelection();
-                                                setEditingBoxState({
-                                                  slideKey: slide.key,
-                                                  wordKey: verifyWordKey,
-                                                  boxPct: clampViewerBoxPct(verifyEffective.box),
-                                                  saving: false,
-                                                });
+                                                const openFixEditor = () => {
+                                                  setEditingBoxState({
+                                                    slideKey: slide.key,
+                                                    wordKey: verifyWordKey,
+                                                    boxPct: clampViewerBoxPct(verifyEffective.box),
+                                                    saving: false,
+                                                  });
+                                                };
+                                                if (onBeforeFirstFix) {
+                                                  onBeforeFirstFix(openFixEditor);
+                                                } else {
+                                                  openFixEditor();
+                                                }
                                               }}
                                             >
                                               <span>✎ Adjust</span>
@@ -4674,12 +4701,19 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                               disabled={isSubmittingVote}
                                               onClick={() => {
                                                 void hapticSelection();
-                                                setEditingBoxState({
-                                                  slideKey: slide.key,
-                                                  wordKey: verifyWordKey,
-                                                  boxPct: clampViewerBoxPct(verifyEffective.box),
-                                                  saving: false,
-                                                });
+                                                const openFixEditor = () => {
+                                                  setEditingBoxState({
+                                                    slideKey: slide.key,
+                                                    wordKey: verifyWordKey,
+                                                    boxPct: clampViewerBoxPct(verifyEffective.box),
+                                                    saving: false,
+                                                  });
+                                                };
+                                                if (onBeforeFirstFix) {
+                                                  onBeforeFirstFix(openFixEditor);
+                                                } else {
+                                                  openFixEditor();
+                                                }
                                               }}
                                             >
                                               <span>✎ Suggest Fix</span>
@@ -4699,12 +4733,19 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                         }
                                         onClick={() => {
                                           void hapticSelection();
-                                          setEditingBoxState({
-                                            slideKey: slide.key,
-                                            wordKey: verifyWordKey,
-                                            boxPct: clampViewerBoxPct(verifyEffective.box),
-                                            saving: false,
-                                          });
+                                          const openFixEditor = () => {
+                                            setEditingBoxState({
+                                              slideKey: slide.key,
+                                              wordKey: verifyWordKey,
+                                              boxPct: clampViewerBoxPct(verifyEffective.box),
+                                              saving: false,
+                                            });
+                                          };
+                                          if (onBeforeFirstFix) {
+                                            onBeforeFirstFix(openFixEditor);
+                                          } else {
+                                            openFixEditor();
+                                          }
                                         }}
                                       >
                                         <span>

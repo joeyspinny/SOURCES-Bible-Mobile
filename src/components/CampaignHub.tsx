@@ -52,6 +52,7 @@ import {
 } from '../utils/campaignApi';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
 import { getModalPortalRoot } from '../utils/portalRoot';
+import { trackEngagementEvent } from '../utils/authEngagementApi';
 import '../styles/campaignHub.css';
 
 export interface CampaignHubProps {
@@ -62,6 +63,7 @@ export interface CampaignHubProps {
   onOpenWordSearch?: (query: WordSearchQuery) => void;
   onExploreConcordance?: (query: WordSearchQuery) => void;
   onCampaignUpdated?: () => void;
+  onBeforeFirstFix?: (proceed: () => void) => void;
 }
 
 type CampaignTab = 'verify' | 'verses' | 'stewards';
@@ -750,6 +752,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   onOpenWordSearch,
   onExploreConcordance,
   onCampaignUpdated,
+  onBeforeFirstFix,
 }) => {
   const handleConcordanceSearch = onExploreConcordance ?? onOpenWordSearch;
   const voterUid = useMemo(() => getCampaignVoterUid(), []);
@@ -1373,6 +1376,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
       const actionLabel = shouldOfferName ? 'Set your name →' : undefined;
 
       if (verdict === 'fix') {
+        void trackEngagementEvent('propose_mapping_fix', {
+          source: 'campaign_hub',
+          wordKey: targetItem.wordKey,
+          campaignSlug: activeCampaign?.slug ?? activeSlug,
+        });
         setToast({
           id: Date.now(),
           tone: 'proposal',
@@ -1401,6 +1409,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           actionLabel,
         });
       } else if (res.promoted || isSecondWitnessOnProposal) {
+        void trackEngagementEvent('validate_word', {
+          source: 'campaign_hub',
+          wordKey: targetItem.wordKey,
+          campaignSlug: activeCampaign?.slug ?? activeSlug,
+        });
         const partner =
           res.confirmedByNames?.find(
             (n) => n.toLowerCase() !== displayName.toLowerCase(),
@@ -1414,6 +1427,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           actionLabel,
         });
       } else {
+        void trackEngagementEvent('validate_word', {
+          source: 'campaign_hub',
+          wordKey: targetItem.wordKey,
+          campaignSlug: activeCampaign?.slug ?? activeSlug,
+        });
         setToast({
           id: Date.now(),
           tone: 'confirmed',
@@ -1477,6 +1495,16 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
 
       if (latestContributor) {
         setMyProfile(latestContributor);
+      }
+
+      if (totalApproved > 0) {
+        void trackEngagementEvent('approve_clean_verse', {
+          source: 'campaign_hub',
+          bookId: v.bookId,
+          chapter: v.chapter,
+          verse: v.verse,
+          count: totalApproved,
+        });
       }
 
       setToast({
@@ -2894,9 +2922,16 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                             disabled={submitting}
                             onClick={() => {
                               void hapticSelection();
-                              setFlagMenuOpen(false);
-                              setDraftBox(clampBoxPct(activeDisplayBox));
-                              setIsProposingFix(true);
+                              const openFixEditor = () => {
+                                setFlagMenuOpen(false);
+                                setDraftBox(clampBoxPct(activeDisplayBox));
+                                setIsProposingFix(true);
+                              };
+                              if (onBeforeFirstFix) {
+                                onBeforeFirstFix(openFixEditor);
+                              } else {
+                                openFixEditor();
+                              }
                             }}
                           >
                             <Pencil size={13} aria-hidden="true" />
@@ -2982,9 +3017,16 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
                             disabled={submitting}
                             onClick={() => {
                               void hapticSelection();
-                              setFlagMenuOpen(false);
-                              setDraftBox(clampBoxPct(activeDisplayBox));
-                              setIsProposingFix(true);
+                              const openFixEditor = () => {
+                                setFlagMenuOpen(false);
+                                setDraftBox(clampBoxPct(activeDisplayBox));
+                                setIsProposingFix(true);
+                              };
+                              if (onBeforeFirstFix) {
+                                onBeforeFirstFix(openFixEditor);
+                              } else {
+                                openFixEditor();
+                              }
                             }}
                           >
                             <Pencil size={13} aria-hidden="true" />

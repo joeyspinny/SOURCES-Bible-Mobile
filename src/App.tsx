@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Maximize2, RotateCw, Smartphone, Tablet } from 'lucide-react';
@@ -36,12 +36,37 @@ import {
   ScrollSeekExpedition,
   type ExpeditionCompletePayload,
 } from './components/ScrollSeekExpedition';
+import {
+  OptionalLoginPrompt,
+  type OptionalLoginReason,
+} from './components/OptionalLoginPrompt';
+import {
+  EngagementProfileDrawer,
+  type EngagementProfileTab,
+} from './components/EngagementProfileDrawer';
+import { NotificationsDrawer } from './components/NotificationsDrawer';
+import { OfflineDownloadBanner } from './components/OfflineDownloadBanner';
 import { INTRO_JOURNEY_STEPS } from './data/introJourney';
 import {
   INTERMEDIARY_SOURCES_BY_ID,
   getIntermediarySourceById,
 } from './data/intermediarySources';
 import type { SupportedCodexId } from './hooks/useCodexFolioData';
+import { useReadingTimer } from './hooks/useReadingTimer';
+import {
+  initAuthEngagement,
+  subscribeAuthEngagement,
+  getAuthEngagementSnapshot,
+  shouldShowFirstActionLoginPrompt,
+  markFirstActionLoginPromptSeen,
+  trackEngagementEvent,
+  type AuthEngagementSnapshot,
+  type AppNotification,
+} from './utils/authEngagementApi';
+import {
+  hydrateOfflineState,
+  onOfflinePackCompleted,
+} from './utils/offlineImageryManager';
 import { parseDeepLink, syncDeepLink } from './utils/deepLink';
 import { hapticLight, hapticSelection } from './utils/haptics';
 import { normalizeScreenRotation } from './utils/screenRotation';
@@ -333,6 +358,84 @@ export function App() {
   const [featuredCampaign, setFeaturedCampaign] = useState<CampaignSummary>(
     DEFAULT_FEATURED_CAMPAIGN,
   );
+  const [campaignSlugOverride, setCampaignSlugOverride] = useState<string | null>(null);
+
+  // Optional OAuth, 5-Tier Engagement Ladder, Notifications & Offline Packs
+  const [authEngagement, setAuthEngagement] = useState<AuthEngagementSnapshot>(() =>
+    getAuthEngagementSnapshot(),
+  );
+  const [profileDrawerOpen, setProfileDrawerOpen] = useState<boolean>(false);
+  const [profileInitialTab, setProfileInitialTab] =
+    useState<EngagementProfileTab>('journey');
+  const [notificationsDrawerOpen, setNotificationsDrawerOpen] = useState<boolean>(false);
+  const [optionalLoginState, setOptionalLoginState] = useState<{
+    isOpen: boolean;
+    reason: OptionalLoginReason;
+  }>({ isOpen: false, reason: 'manual' });
+  const pendingFirstActionRef = useRef<(() => void) | null>(null);
+  const trackedOneTimeEventsRef = useRef<Set<string>>(new Set());
+  const trackedRead5MinRef = useRef<boolean>(false);
+
+  const trackEngagementOnce = useCallback(
+    (eventKey: string, meta?: Record<string, unknown>) => {
+      if (trackedOneTimeEventsRef.current.has(eventKey)) return;
+      trackedOneTimeEventsRef.current.add(eventKey);
+      void trackEngagementEvent(eventKey, meta);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const unsubAuth = subscribeAuthEngagement(setAuthEngagement);
+    const cleanupAuth = initAuthEngagement();
+    void hydrateOfflineState();
+    const unsubOfflineComplete = onOfflinePackCompleted((pack) => {
+      void trackEngagementEvent('download_offline_pack', { packId: pack.id });
+    });
+    return () => {
+      unsubAuth();
+      cleanupAuth();
+      unsubOfflineComplete();
+    };
+  }, []);
+
+  const requestOptionalLoginOnce = useCallback(
+    (reason: 'fix_mapping' | 'feedback', proceed: () => void) => {
+      if (!shouldShowFirstActionLoginPrompt()) {
+        proceed();
+        return;
+      }
+      pendingFirstActionRef.current = proceed;
+      setOptionalLoginState({ isOpen: true, reason });
+    },
+    [],
+  );
+
+  const handleOptionalLoginClose = useCallback(() => {
+    if (optionalLoginState.reason !== 'manual') {
+      markFirstActionLoginPromptSeen();
+    }
+    setOptionalLoginState((prev) => ({ ...prev, isOpen: false }));
+    const nextAction = pendingFirstActionRef.current;
+    pendingFirstActionRef.current = null;
+    nextAction?.();
+  }, [optionalLoginState.reason]);
+
+  const handleOptionalLoginContinueGuest = useCallback(() => {
+    markFirstActionLoginPromptSeen();
+    setOptionalLoginState((prev) => ({ ...prev, isOpen: false }));
+    const nextAction = pendingFirstActionRef.current;
+    pendingFirstActionRef.current = null;
+    nextAction?.();
+  }, []);
+
+  const handleOptionalLoginAuthenticated = useCallback(() => {
+    markFirstActionLoginPromptSeen();
+    setOptionalLoginState((prev) => ({ ...prev, isOpen: false }));
+    const nextAction = pendingFirstActionRef.current;
+    pendingFirstActionRef.current = null;
+    nextAction?.();
+  }, []);
 
   const refreshFeaturedCampaign = useCallback(() => {
     void fetchCampaignsSummary()
@@ -443,6 +546,54 @@ export function App() {
     () => getIntermediarySourceById(activeIntermediarySourceId),
     [activeIntermediarySourceId],
   );
+
+  const isReadingBible = Boolean(
+    (stage === 'scroll' && selectedBook) ||
+      codexReaderState ||
+      activeIntermediarySourceId ||
+      (provenanceOpen && selectedBook),
+  );
+  const readingTimer = useReadingTimer({ isReadingBible });
+
+  useEffect(() => {
+    if (readingTimer.offlineOfferUnlocked && !trackedRead5MinRef.current) {
+      trackedRead5MinRef.current = true;
+      void trackEngagementEvent('read_5_minutes', {
+        readingSeconds: readingTimer.readingSeconds,
+      });
+    }
+  }, [readingTimer.offlineOfferUnlocked, readingTimer.readingSeconds]);
+
+  useEffect(() => {
+    if (stage === 'scroll' && selectedBookId) {
+      trackEngagementOnce('explore_3d_bible', { bookId: selectedBookId });
+    }
+  }, [selectedBookId, stage, trackEngagementOnce]);
+
+  useEffect(() => {
+    if ((provenanceOpen && selectedBookId) || activeIntermediarySourceId) {
+      trackEngagementOnce('open_manuscript', {
+        bookId: selectedBookId ?? null,
+        sourceId: activeIntermediarySourceId ?? null,
+      });
+    }
+  }, [activeIntermediarySourceId, provenanceOpen, selectedBookId, trackEngagementOnce]);
+
+  useEffect(() => {
+    if (codexReaderState) {
+      trackEngagementOnce('open_codex_reader', {
+        codexId: codexReaderState.codexId,
+      });
+    }
+  }, [codexReaderState, trackEngagementOnce]);
+
+  useEffect(() => {
+    if (searchOpen) {
+      trackEngagementOnce('run_unified_search', {
+        hasQuery: Boolean(wordSearchQuery),
+      });
+    }
+  }, [searchOpen, trackEngagementOnce, wordSearchQuery]);
 
   const activeNavDestination: NavDestination = useMemo(() => {
     if (activeIntermediarySourceId || sourcesListOpen) return 'sources';
@@ -641,6 +792,9 @@ export function App() {
 
   const handleGoHome = useCallback(() => {
     void hapticLight();
+    setProfileDrawerOpen(false);
+    setNotificationsDrawerOpen(false);
+    setCampaignSlugOverride(null);
     setJourneyOpen(false);
     setSourcesListOpen(false);
     setActiveDailyGame(null);
@@ -796,6 +950,11 @@ export function App() {
 
   const handleInspectWordOnScroll = useCallback(
     (query: WordSearchQuery, verse: number) => {
+      trackEngagementOnce('tap_original_word', {
+        bookId: selectedBookId ?? null,
+        chapter,
+        verse,
+      });
       setActiveVerse(verse);
       setProvenanceFocusWord(query);
       setProvenanceOpen(true);
@@ -803,7 +962,7 @@ export function App() {
         telemetry.trackVerseOpen(selectedBookId, chapter, verse);
       }
     },
-    [chapter, selectedBookId],
+    [chapter, selectedBookId, trackEngagementOnce],
   );
 
   const handleOpenUnifiedSearch = useCallback(() => {
@@ -812,18 +971,24 @@ export function App() {
     setSearchOpen(true);
   }, []);
 
-  const handleClickWord = useCallback((query: WordSearchQuery) => {
-    const term =
-      query.englishWord ||
-      query.originalWord ||
-      query.transliteration ||
-      query.gloss ||
-      query.strongs ||
-      '';
-    if (term) telemetry.trackSearch(term);
-    setWordSearchQuery(query);
-    setSearchOpen(true);
-  }, []);
+  const handleClickWord = useCallback(
+    (query: WordSearchQuery) => {
+      const term =
+        query.englishWord ||
+        query.originalWord ||
+        query.transliteration ||
+        query.gloss ||
+        query.strongs ||
+        '';
+      if (term) {
+        telemetry.trackSearch(term);
+        trackEngagementOnce('tap_original_word', { term });
+      }
+      setWordSearchQuery(query);
+      setSearchOpen(true);
+    },
+    [trackEngagementOnce],
+  );
 
   const handleCloseProvenance = useCallback(() => {
     setProvenanceOpen(false);
@@ -1182,6 +1347,7 @@ export function App() {
 
   const handleOpenDailyGame = useCallback((game: DailyGameId) => {
     void hapticSelection();
+    setCampaignSlugOverride(null);
     setJourneyOpen(false);
     setTourOpen(false);
     setSourcesListOpen(false);
@@ -1354,6 +1520,7 @@ export function App() {
   );
 
   const handleCloseDailyGame = useCallback(() => {
+    setCampaignSlugOverride(null);
     setDailyFlight(null);
     setActiveDailyGame(null);
     setActiveDailyChallenge(null);
@@ -1482,6 +1649,128 @@ export function App() {
     setStage('exploded');
   }, []);
 
+  const handleNavigateProfileAction = useCallback(
+    (actionKey: string) => {
+      if (actionKey === 'download_offline_pack') {
+        setProfileInitialTab('offline');
+        setProfileDrawerOpen(true);
+        return;
+      }
+      setProfileDrawerOpen(false);
+      switch (actionKey) {
+        case 'explore_3d_bible':
+          handleOpenBookOverview(selectedBookId || 'genesis');
+          break;
+        case 'open_manuscript':
+          handleJumpToVerse('isaiah', 53, 11);
+          setProvenanceOpen(true);
+          break;
+        case 'open_codex_reader':
+          handleOpenCodexFromSource('codex-vaticanus');
+          break;
+        case 'tap_original_word':
+        case 'read_5_minutes':
+          handleJumpToVerse(selectedBookId || 'john', 1, 1);
+          break;
+        case 'run_unified_search':
+          handleOpenUnifiedSearch();
+          break;
+        case 'validate_word':
+        case 'propose_mapping_fix':
+          handleOpenDailyGame('campaign');
+          break;
+        case 'submit_feedback':
+          setFeedbackOpenNonce((n) => n + 1);
+          break;
+        default:
+          break;
+      }
+    },
+    [
+      handleJumpToVerse,
+      handleOpenBookOverview,
+      handleOpenCodexFromSource,
+      handleOpenDailyGame,
+      handleOpenUnifiedSearch,
+      selectedBookId,
+    ],
+  );
+
+  const handleNavigateNotificationDeepLink = useCallback(
+    (deepLink: string, _notification?: AppNotification) => {
+      setNotificationsDrawerOpen(false);
+      if (!deepLink) return;
+      try {
+        const origin =
+          typeof window !== 'undefined' ? window.location.origin : 'https://sources-bible-mobile.pages.dev';
+        const parsed = new URL(deepLink, origin);
+        const params = parsed.searchParams;
+        const drawer = params.get('drawer');
+        if (drawer === 'profile' || drawer === 'journey') {
+          setProfileInitialTab('journey');
+          setProfileDrawerOpen(true);
+          return;
+        }
+        if (drawer === 'leaderboard') {
+          setProfileInitialTab('leaderboard');
+          setProfileDrawerOpen(true);
+          return;
+        }
+        if (drawer === 'offline') {
+          setProfileInitialTab('offline');
+          setProfileDrawerOpen(true);
+          return;
+        }
+
+        const codex = params.get('codex');
+        if (
+          codex === 'codex-vaticanus' ||
+          codex === 'codex-sinaiticus' ||
+          codex === 'leningrad-codex'
+        ) {
+          handleOpenCodexFromSource(codex, params.get('folio'));
+          return;
+        }
+
+        const bookParam = params.get('book');
+        if (bookParam) {
+          const parsedCh = Number(params.get('chapter') ?? params.get('ch') ?? '1');
+          const parsedV = Number(params.get('verse') ?? params.get('v') ?? '1');
+          const safeCh = Number.isFinite(parsedCh) && parsedCh >= 1 ? Math.floor(parsedCh) : 1;
+          const safeV = Number.isFinite(parsedV) && parsedV >= 1 ? Math.floor(parsedV) : 1;
+          handleJumpToVerse(bookParam, safeCh, safeV);
+          if (params.has('verse') || params.has('v') || params.has('manuscript')) {
+            setProvenanceOpen(true);
+          }
+          return;
+        }
+
+        const campaignParam = params.get('campaign');
+        const gameParam = params.get('game');
+        if (campaignParam || gameParam === 'campaign') {
+          handleOpenDailyGame('campaign');
+          if (campaignParam) {
+            setCampaignSlugOverride(campaignParam);
+          }
+          return;
+        }
+
+        const sourceParam = params.get('source');
+        if (sourceParam) {
+          handleInspectSourceOrManuscript(sourceParam);
+        }
+      } catch {
+        // Ignore malformed notification deep link
+      }
+    },
+    [
+      handleInspectSourceOrManuscript,
+      handleJumpToVerse,
+      handleOpenCodexFromSource,
+      handleOpenDailyGame,
+    ],
+  );
+
   const handleSelectDeviceMode = useCallback((nextMode: DeviceMode) => {
     void hapticSelection();
     setDeviceMode(nextMode);
@@ -1516,7 +1805,7 @@ export function App() {
 
   const appViewportContent = (
     <main className="mobile-app-shell" aria-label="SOURCES Bible">
-      {/* Slim 48px 3-Destination Top Header (Explore | Sources | Story + Logo-as-Home + Search) */}
+      {/* Slim 48px 3-Destination Top Header (Explore | Sources | Story + Logo-as-Home + Search + Profile + Bell) */}
       {stage !== 'scroll' &&
         !activeIntermediarySourceId &&
         !activeDailyGame &&
@@ -1527,6 +1816,22 @@ export function App() {
             onGoHome={handleGoHome}
             onSelectDestination={handleSelectNavDestination}
             onOpenSearch={handleOpenUnifiedSearch}
+            tierLevel={authEngagement.engagement.tierLevel}
+            tierName={authEngagement.engagement.tierName}
+            displayName={
+              authEngagement.user?.displayName ?? authEngagement.engagement.displayName
+            }
+            authenticated={authEngagement.authenticated}
+            unreadCount={authEngagement.unreadCount}
+            onOpenProfile={() => {
+              void hapticSelection();
+              setProfileInitialTab('journey');
+              setProfileDrawerOpen(true);
+            }}
+            onOpenNotifications={() => {
+              void hapticSelection();
+              setNotificationsDrawerOpen(true);
+            }}
           />
         )}
 
@@ -1548,7 +1853,10 @@ export function App() {
           (activeDailyGame && !dailyFlight?.active) ||
             searchOpen ||
             wordSearchQuery ||
-            codexReaderState,
+            codexReaderState ||
+            profileDrawerOpen ||
+            notificationsDrawerOpen ||
+            optionalLoginState.isOpen,
         )}
         dailyFlight={dailyFlight}
         onDailyFlightComplete={handleCompleteDailyFlight}
@@ -1557,11 +1865,14 @@ export function App() {
       {/* Civic Manuscript-Validation Campaign Hub */}
       {activeDailyGame === 'campaign' && (
         <CampaignHub
-          initialCampaignSlug={activeDailyChallenge?.campaignSlug || 'advent-nativity'}
+          initialCampaignSlug={
+            campaignSlugOverride || activeDailyChallenge?.campaignSlug || 'advent-nativity'
+          }
           onClose={handleCloseDailyGame}
           onOpenClassicExpedition={() => handleOpenDailyGame('expedition')}
           onExploreConcordance={handleExploreConcordanceFromGame}
           onCampaignUpdated={refreshFeaturedCampaign}
+          onBeforeFirstFix={(proceed) => requestOptionalLoginOnce('fix_mapping', proceed)}
         />
       )}
 
@@ -1660,6 +1971,7 @@ export function App() {
           onOpenIntermediarySource={handleOpenIntermediaryFromVerse}
           onOpenCodexFolio={handleOpenCodexFromVerse}
           codexReaderOpen={Boolean(codexReaderState)}
+          onBeforeFirstFix={(proceed) => requestOptionalLoginOnce('fix_mapping', proceed)}
         />
       )}
 
@@ -1742,8 +2054,12 @@ export function App() {
         app="mobile"
         captureRootSelector=".mobile-app-shell"
         openRequestNonce={feedbackOpenNonce}
+        onBeforeFirstFeedback={(proceed) => requestOptionalLoginOnce('feedback', proceed)}
         hideTrigger={
           Boolean(codexReaderState) ||
+          profileDrawerOpen ||
+          notificationsDrawerOpen ||
+          optionalLoginState.isOpen ||
           (activeDailyGame === 'campaign' &&
             !searchOpen &&
             !wordSearchQuery &&
@@ -1765,6 +2081,54 @@ export function App() {
           sourceName: activeIntermediarySource?.title ?? null,
           journeyStep: journeyOpen ? journeyStep : null,
         }}
+      />
+
+      {/* >5-Minute Bible Reading Offline Scroll Imagery Offer */}
+      <OfflineDownloadBanner
+        visible={
+          readingTimer.showOfflineOfferBanner &&
+          !profileDrawerOpen &&
+          !notificationsDrawerOpen &&
+          !optionalLoginState.isOpen
+        }
+        formattedReadingTime={readingTimer.formattedReadingTime}
+        onOpenOfflinePacks={() => {
+          readingTimer.markOfflineOfferOpened();
+          setProfileInitialTab('offline');
+          setProfileDrawerOpen(true);
+        }}
+        onDismiss={readingTimer.dismissOfflineOffer}
+      />
+
+      {/* 5-Tier Engagement Ladder, Opt-In Leaderboard & Offline Packs Drawer */}
+      <EngagementProfileDrawer
+        isOpen={profileDrawerOpen}
+        initialTab={profileInitialTab}
+        formattedReadingTime={readingTimer.formattedReadingTime}
+        readingSeconds={readingTimer.readingSeconds}
+        onClose={() => setProfileDrawerOpen(false)}
+        onOpenLogin={() => {
+          setProfileDrawerOpen(false);
+          pendingFirstActionRef.current = null;
+          setOptionalLoginState({ isOpen: true, reason: 'manual' });
+        }}
+        onNavigateAction={handleNavigateProfileAction}
+      />
+
+      {/* Notifications Drawer */}
+      <NotificationsDrawer
+        isOpen={notificationsDrawerOpen}
+        onClose={() => setNotificationsDrawerOpen(false)}
+        onNavigateDeepLink={handleNavigateNotificationDeepLink}
+      />
+
+      {/* Optional OAuth / 1-Click Magic-Link Prompt (only on first Fix or first Feedback) */}
+      <OptionalLoginPrompt
+        isOpen={optionalLoginState.isOpen}
+        reason={optionalLoginState.reason}
+        onClose={handleOptionalLoginClose}
+        onContinueGuest={handleOptionalLoginContinueGuest}
+        onAuthenticated={handleOptionalLoginAuthenticated}
       />
     </main>
   );

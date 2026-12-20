@@ -196,14 +196,24 @@
   box-shadow: 0 1px 4px rgba(30, 27, 24, 0.1);
 }
 
-/* Right: Unified Search Trigger */
-.top-nav-search-btn {
+/* Right: Search + Compact Tier/Profile Pill + Notifications Bell */
+.top-nav-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.top-nav-search-btn,
+.top-nav-profile-pill,
+.top-nav-bell-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-width: 32px;
-  height: 32px;
+  gap: 4px;
+  height: 36px;
+  min-width: 36px;
   padding: 0 9px;
   border-radius: 999px;
   border: 1px solid rgba(244, 236, 224, 0.16);
@@ -214,30 +224,113 @@
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
-  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+  transition:
+    border-color 150ms ease,
+    color 150ms ease,
+    background-color 150ms ease;
 }
 
-.top-nav-search-btn:hover {
+.top-nav-bell-btn {
+  width: 36px;
+  padding: 0;
+}
+
+.top-nav-profile-pill.is-cocreator {
+  border-color: rgba(246, 200, 95, 0.42);
+  color: #f6c85f;
+}
+
+.top-nav-search-btn:hover,
+.top-nav-profile-pill:hover,
+.top-nav-bell-btn:hover {
   border-color: rgba(246, 200, 95, 0.55);
   color: #f6c85f;
 }
 
-.top-nav-bar--archival .top-nav-search-btn {
+.top-nav-bar--archival .top-nav-search-btn,
+.top-nav-bar--archival .top-nav-profile-pill,
+.top-nav-bar--archival .top-nav-bell-btn {
   border-color: var(--rule-hairline, #ddd5c7);
   background: var(--bg-paper, #fcfaf6);
   color: var(--ink-primary, #1e1b18);
 }
 
-.top-nav-bar--archival .top-nav-search-btn:hover {
+.top-nav-bar--archival .top-nav-search-btn:hover,
+.top-nav-bar--archival .top-nav-profile-pill:hover,
+.top-nav-bar--archival .top-nav-bell-btn:hover {
   border-color: var(--rule-strong, #c6bba8);
   background: var(--bg-linen, #efeae0);
 }
 
-.top-nav-search-label {
+.top-nav-search-label,
+.top-nav-profile-label {
   display: none;
 }
 
-@container app-shell (min-width: 520px) {
+.top-nav-profile-tier {
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  color: #f4c96b;
+}
+
+.top-nav-bar--archival .top-nav-profile-tier {
+  color: #9c6f22;
+}
+
+.top-nav-auth-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #4ade80;
+  box-shadow: 0 0 0 1.5px rgba(5, 8, 18, 0.8);
+  flex-shrink: 0;
+}
+
+.top-nav-bar--archival .top-nav-auth-dot {
+  box-shadow: 0 0 0 1.5px rgba(247, 244, 238, 0.95);
+}
+
+.top-nav-bell-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3.5px;
+  border-radius: 999px;
+  background: #e5b95c;
+  color: #12151f;
+  font-family: var(--font-mono, monospace);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px rgba(5, 8, 18, 0.85);
+  pointer-events: none;
+}
+
+.top-nav-bar--archival .top-nav-bell-badge {
+  box-shadow: 0 0 0 1.5px rgba(247, 244, 238, 0.95);
+}
+
+@container app-shell (min-width: 441px) {
+  .top-nav-profile-tier {
+    display: none;
+  }
+
+  .top-nav-profile-label {
+    display: inline;
+    max-width: 78px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@container app-shell (min-width: 540px) {
   .top-nav-search-label {
     display: inline;
   }
@@ -245,17 +338,17 @@
 
 @container app-shell (max-width: 440px) {
   .top-nav-bar {
-    padding-inline: 10px;
-    gap: 6px;
+    padding-inline: 8px;
+    gap: 4px;
   }
 
   .top-nav-logo-btn {
-    padding: 2px 4px;
+    padding: 2px 3px;
   }
 
   .top-nav-wordmark {
-    font-size: 14px;
-    gap: 0.22em;
+    font-size: 13.5px;
+    gap: 0.2em;
   }
 
   .top-nav-wordmark-bible {
@@ -264,26 +357,63 @@
 
   .top-nav-tab {
     min-height: 26px;
-    padding: 4px 8px;
-    font-size: 11px;
+    padding: 4px 7px;
+    font-size: 10.5px;
+  }
+
+  .top-nav-actions {
+    gap: 3px;
   }
 
   .top-nav-search-btn {
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+
+  .top-nav-profile-pill {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 6px;
+    gap: 3px;
+  }
+
+  .top-nav-bell-btn {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+  }
+}
+
+@container app-shell (max-width: 374px) {
+  .top-nav-tab {
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+
+  .top-nav-profile-tier {
+    display: none;
+  }
+
+  .top-nav-profile-pill {
+    width: 36px;
     padding: 0;
   }
 }
 
 @media (max-width: 440px) {
   .top-nav-bar {
-    padding-inline: 10px;
-    gap: 6px;
+    padding-inline: 8px;
+    gap: 4px;
+  }
+
+  .top-nav-logo-btn {
+    padding: 2px 3px;
   }
 
   .top-nav-wordmark {
-    font-size: 14px;
+    font-size: 13.5px;
   }
 
   .top-nav-wordmark-bible {
@@ -292,14 +422,47 @@
 
   .top-nav-tab {
     min-height: 26px;
-    padding: 4px 8px;
-    font-size: 11px;
+    padding: 4px 7px;
+    font-size: 10.5px;
+  }
+
+  .top-nav-actions {
+    gap: 3px;
   }
 
   .top-nav-search-btn {
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+
+  .top-nav-profile-pill {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 6px;
+    gap: 3px;
+  }
+
+  .top-nav-bell-btn {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+  }
+}
+
+@media (max-width: 374px) {
+  .top-nav-tab {
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+
+  .top-nav-profile-tier {
+    display: none;
+  }
+
+  .top-nav-profile-pill {
+    width: 36px;
     padding: 0;
   }
 }

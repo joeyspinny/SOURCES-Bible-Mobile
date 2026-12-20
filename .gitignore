@@ -1,6 +1,7 @@
 # Dependencies & build output
 node_modules/
 dist/
+dist-native/
 *.tsbuildinfo
 
 # Capacitor synced web asset copies (regenerated via `npx cap sync`)

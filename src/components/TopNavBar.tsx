@@ -1,6 +1,7 @@
 import React from 'react';
-import { Search } from 'lucide-react';
+import { Award, Bell, Crown, Search, Sparkles } from 'lucide-react';
 import type { CosmicStage, NavDestination } from '../types/mobile';
+import type { TierLevel } from '../utils/authEngagementApi';
 import '../styles/topNav.css';
 
 export interface TopNavBarProps {
@@ -9,6 +10,13 @@ export interface TopNavBarProps {
   onGoHome: () => void;
   onSelectDestination: (dest: NavDestination) => void;
   onOpenSearch: () => void;
+  tierLevel?: TierLevel;
+  tierName?: string;
+  displayName?: string | null;
+  authenticated?: boolean;
+  unreadCount?: number;
+  onOpenProfile?: () => void;
+  onOpenNotifications?: () => void;
 }
 
 const DESTINATIONS: Array<{ id: NavDestination; label: string }> = [
@@ -23,8 +31,21 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   onGoHome,
   onSelectDestination,
   onOpenSearch,
+  tierLevel = 1,
+  tierName = 'Explorer',
+  displayName,
+  authenticated = false,
+  unreadCount = 0,
+  onOpenProfile,
+  onOpenNotifications,
 }) => {
   const isArchival = stage === 'overview' && activeDestination === 'explore';
+  const shortProfileLabel =
+    displayName && displayName.trim()
+      ? displayName.trim().split(/\s+/)[0].slice(0, 12)
+      : tierName;
+
+  const TierIcon = tierLevel >= 5 ? Crown : tierLevel >= 3 ? Sparkles : Award;
 
   return (
     <header
@@ -75,17 +96,63 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
         })}
       </nav>
 
-      <button
-        type="button"
-        className="top-nav-search-btn"
-        data-testid="unified-search-btn"
-        onClick={onOpenSearch}
-        aria-label="Search books, manuscripts, or verses"
-        title="Search books, sources & verses"
-      >
-        <Search size={14} aria-hidden="true" />
-        <span className="top-nav-search-label">Search</span>
-      </button>
+      <div className="top-nav-actions">
+        <button
+          type="button"
+          className="top-nav-search-btn"
+          data-testid="unified-search-btn"
+          onClick={onOpenSearch}
+          aria-label="Search books, manuscripts, or verses"
+          title="Search books, sources & verses"
+        >
+          <Search size={14} aria-hidden="true" />
+          <span className="top-nav-search-label">Search</span>
+        </button>
+
+        {onOpenProfile && (
+          <button
+            type="button"
+            className={`top-nav-profile-pill${authenticated ? ' is-authed' : ''}${
+              tierLevel >= 5 ? ' is-cocreator' : ''
+            }`}
+            data-testid="mobile-profile-pill"
+            onClick={onOpenProfile}
+            aria-label={`Profile and progress: Tier ${tierLevel} ${tierName}${
+              authenticated ? ' (Signed in)' : ''
+            }`}
+            title={`Tier ${tierLevel} ${tierName} · Journey & Offline Packs`}
+          >
+            <TierIcon size={14} aria-hidden="true" />
+            <span className="top-nav-profile-tier" aria-hidden="true">
+              T{tierLevel}
+            </span>
+            <span className="top-nav-profile-label">{shortProfileLabel}</span>
+            {authenticated && <span className="top-nav-auth-dot" aria-hidden="true" />}
+          </button>
+        )}
+
+        {onOpenNotifications && (
+          <button
+            type="button"
+            className="top-nav-bell-btn"
+            data-testid="mobile-notifications-bell"
+            onClick={onOpenNotifications}
+            aria-label={
+              unreadCount > 0
+                ? `Notifications (${unreadCount} unread)`
+                : 'Notifications'
+            }
+            title="Notifications"
+          >
+            <Bell size={14} aria-hidden="true" />
+            {unreadCount > 0 && (
+              <span className="top-nav-bell-badge" data-testid="mobile-notifications-badge">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
+        )}
+      </div>
     </header>
   );
 };

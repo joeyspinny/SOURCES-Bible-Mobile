@@ -398,6 +398,21 @@ async function checkFixMode(
   const fixBtn = page.locator('[data-testid="ch-propose-fix-btn"], [data-testid="ch-adjust-proposal-btn"]').first();
   await fixBtn.waitFor({ state: 'visible', timeout: 8000 });
   await fixBtn.click();
+
+  const firstOutcome = await Promise.race([
+    page
+      .waitForSelector('[data-testid="optional-login-prompt"]', { state: 'visible', timeout: 8000 })
+      .then(() => 'login-prompt'),
+    page
+      .waitForSelector('[data-testid="ch-edit-box"]', { state: 'visible', timeout: 8000 })
+      .then(() => 'edit-box'),
+  ]);
+  if (firstOutcome === 'login-prompt') {
+    const continueGuestBtn = page.locator('[data-testid="auth-continue-guest-btn"]');
+    await continueGuestBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await continueGuestBtn.click();
+  }
+
   await page.waitForSelector('[data-testid="ch-edit-box"]', { state: 'visible', timeout: 8000 });
   await page.waitForSelector('[data-testid="ch-save-proposal-btn"]', { state: 'visible', timeout: 8000 });
   await page.waitForTimeout(250);
@@ -949,6 +964,48 @@ async function checkVersesAndStewardsTabs(page, vw, versesScreenshotPath) {
   return { versesMetrics, stewardsMetrics, failures };
 }
 
+async function installOpsEngagementMocks(page) {
+  await page.route('**/api/auth/**', async (route) => {
+    const url = route.request().url();
+    if (url.includes('/api/auth/providers')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          providers: { google: true, github: true, magicLink: true },
+          nativeCallbackScheme: 'sourcesbible://auth/callback',
+          authOptional: true,
+        }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        authenticated: false,
+        user: null,
+        engagement: { xp: 0, tierLevel: 1, tierName: 'Explorer', showOnLeaderboard: false },
+      }),
+    });
+  });
+  await page.route('**/api/engagement/**', async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, entries: [], totalOptedIn: 0 }),
+    });
+  });
+  await page.route('**/api/notifications**', async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, unreadCount: 0, notifications: [] }),
+    });
+  });
+}
+
 async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
   const { server, baseUrl } = await startStaticServer(distDir);
   const report = {
@@ -984,6 +1041,7 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
         hasTouch: vp.isMobile,
       });
       const page = await context.newPage();
+      await installOpsEngagementMocks(page);
       const vpPageErrors = [];
       const vpConsoleErrors = [];
 
@@ -1125,6 +1183,7 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
         hasTouch: true,
       });
       const page = await ctx.newPage();
+      await installOpsEngagementMocks(page);
       const jonahPageErrors = [];
       const jonahConsoleErrors = [];
       page.on('pageerror', (err) => jonahPageErrors.push(err?.message || String(err)));
