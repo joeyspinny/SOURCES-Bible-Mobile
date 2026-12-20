@@ -964,7 +964,149 @@ async function checkVersesAndStewardsTabs(page, vw, versesScreenshotPath) {
   return { versesMetrics, stewardsMetrics, failures };
 }
 
-async function installOpsEngagementMocks(page) {
+function buildFallbackSecondWitnessPayload() {
+  const isa1Path = path.join(MOBILE_ROOT, 'public', 'pixel-map', 'isaiah', '1.json');
+  let words = [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(isa1Path, 'utf8'));
+    const v5 = (raw?.verses?.['5'] || []).find((w) => w.manuscriptId === '1qisa-a');
+    if (v5 && Array.isArray(v5.words)) {
+      words = v5.words.map((wd, i) => ({
+        wordKey: `1qisa-a:isaiah:1:5:${wd.idx ?? i}`,
+        manuscriptId: '1qisa-a',
+        manuscriptName: v5.manuscriptName || 'Great Isaiah Scroll (1QIsaᵃ)',
+        siglum: v5.siglum || '1QIsaᵃ',
+        dateDisplay: v5.dateDisplay || 'c. 125 BCE',
+        language: v5.language || 'Hebrew',
+        folio: v5.folio || 'Col. 1',
+        imagePath: v5.imagePath || '/images/dss/1qisa-a/col_01.jpg',
+        imageWidth: v5.imageWidth || 856,
+        imageHeight: v5.imageHeight || 1600,
+        bookId: 'isaiah',
+        bookName: 'Isaiah',
+        chapter: 1,
+        verse: 5,
+        wordIdx: wd.idx ?? i,
+        origWord: wd.orig || '',
+        ancientWord: wd.ancient || '',
+        translit: wd.translit || '',
+        gloss: wd.gloss || '',
+        fullVerseEn: 'Why will you still be struck down? Why will you continue to rebel?',
+        englishPhrase: wd.englishPhraseMatch || wd.gloss || '',
+        precisionSource: 'dss-cv-ocr',
+        moeTier: i < 4 ? 'tier2_needs_review' : 'dss_cv_ocr',
+        aiBoxPct: wd.pct,
+        validatedBoxPct: null,
+        latestProposalBoxPct: i < 4 ? wd.pct : null,
+        displayBoxPct: wd.pct,
+        effectiveBoxPct: wd.pct,
+        displayState: i < 4 ? 'proposed' : 'unvalidated',
+        status: i < 4 ? 'proposed' : 'unvalidated',
+        yesVotes: 0,
+        noVotes: 0,
+        damagedVotes: 0,
+        flagged: false,
+        proposals: i < 4 ? [{ voter_uid: 'u-co-1', contributor_name: 'Miriam K.', box: wd.pct }] : [],
+        proposedByName: i < 4 ? 'Miriam K.' : null,
+        proposedByUid: i < 4 ? 'u-co-1' : null,
+        proposedAt: i < 4 ? Date.now() : null,
+        confirmedByNames: [],
+        needsSecondWitness: i < 4,
+        campaignSlug: 'community-second-witness',
+        validatedBy: null,
+        validatedAt: null,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        userVerdict: null,
+        userProposedBoxPct: null,
+      }));
+    }
+  } catch {
+    words = [];
+  }
+
+  const campaign = {
+    slug: 'community-second-witness',
+    title: 'Approve Proposed Mappings',
+    seasonTag: 'Community 2nd Witness',
+    subtitle: 'Review & approve word boxes proposed by fellow readers',
+    description: 'Review and confirm word-box alignments proposed by fellow readers.',
+    featured: true,
+    status: 'active',
+    manuscripts: ['1qisa-a'],
+    targetVersesCount: 1,
+    totalWords: words.length,
+    confirmedWords: 0,
+    proposedWords: 4,
+    proposedCount: 4,
+    verifiedCount: 30,
+    remainingProposed: 4,
+    flaggedWords: 0,
+    aiWords: Math.max(0, words.length - 4),
+    neuralAlignedWords: 0,
+    needsHumanWords: words.length,
+    pctComplete: 0,
+    pctAlignedOrConfirmed: 0,
+    pctHumanConfirmed: 0,
+    exceptionQueueCount: words.length,
+    allQueueCount: words.length,
+    contributorCount: 3,
+    awaitingSecondWitnessCount: 4,
+  };
+
+  return {
+    campaign,
+    list: {
+      ok: true,
+      campaigns: [campaign],
+      globalStats: {
+        totalWords: words.length,
+        confirmedWords: 30,
+        proposedWords: 4,
+        flaggedWords: 0,
+        aiWords: 0,
+        pctComplete: 88,
+        contributorCount: 3,
+        totalVotes: 40,
+      },
+      leaderboard: [],
+      activity: [],
+    },
+    detail: {
+      ok: true,
+      campaign,
+      mode: 'exceptions',
+      exceptionQueueCount: words.length,
+      allQueueCount: words.length,
+      verses: words.length
+        ? [
+            {
+              ref: 'Isaiah 1:5',
+              bookId: 'isaiah',
+              bookName: 'Isaiah',
+              chapter: 1,
+              verse: 5,
+              fullVerseEn: 'Why will you still be struck down? Why will you continue to rebel?',
+              confirmedCount: 0,
+              proposedCount: 4,
+              flaggedCount: 0,
+              aiCount: Math.max(0, words.length - 4),
+              totalCount: words.length,
+              pctComplete: 0,
+              words,
+            },
+          ]
+        : [],
+      queue: words,
+      leaderboard: [],
+      globalLeaderboard: [],
+      recentActivity: [],
+    },
+  };
+}
+
+async function installOpsEngagementMocks(page, appKind = 'mobile') {
+  const fallbackCampaignData = buildFallbackSecondWitnessPayload();
   await page.route('**/api/auth/**', async (route) => {
     const url = route.request().url();
     if (url.includes('/api/auth/providers')) {
@@ -1004,6 +1146,40 @@ async function installOpsEngagementMocks(page) {
       body: JSON.stringify({ ok: true, unreadCount: 0, notifications: [] }),
     });
   });
+  if (appKind === 'mobile') {
+    await page.route('**/api/campaigns**', async (route) => {
+      const url = new URL(route.request().url());
+      try {
+        const upstream = await route.fetch();
+        if (upstream.ok()) {
+          const text = await upstream.text();
+          const parsed = JSON.parse(text);
+          if (url.pathname === '/api/campaigns') {
+            const hasCommunity = Array.isArray(parsed?.campaigns) &&
+              parsed.campaigns.some((c) => c.slug === 'community-second-witness');
+            if (hasCommunity) {
+              return route.fulfill({ status: 200, contentType: 'application/json', body: text });
+            }
+          } else if (url.pathname === '/api/campaigns/community-second-witness') {
+            if (Array.isArray(parsed?.queue) && parsed.queue.length > 0) {
+              return route.fulfill({ status: 200, contentType: 'application/json', body: text });
+            }
+          } else {
+            return route.fulfill({ status: 200, contentType: 'application/json', body: text });
+          }
+        }
+      } catch {
+        // Fallback cleanly when offline or before worker rollout
+      }
+      const payload =
+        url.pathname === '/api/campaigns' ? fallbackCampaignData.list : fallbackCampaignData.detail;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(payload),
+      });
+    });
+  }
 }
 
 async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
@@ -1041,7 +1217,7 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
         hasTouch: vp.isMobile,
       });
       const page = await context.newPage();
-      await installOpsEngagementMocks(page);
+      await installOpsEngagementMocks(page, appKind);
       const vpPageErrors = [];
       const vpConsoleErrors = [];
 
@@ -1055,11 +1231,61 @@ async function auditApp({ appKind, distDir, browser, screenshotsDir }) {
       });
 
       try {
+        const homeFailures = [];
+        if (appKind === 'mobile' && (vp.vw === 360 || vp.vw === 375 || vp.vw === 390)) {
+          await page.goto(`${baseUrl}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+          await page.waitForSelector('[data-testid="home-card-daily-run"]', {
+            state: 'visible',
+            timeout: 20000,
+          });
+          await page.waitForTimeout(350);
+          const homeCheck = await page.evaluate(({ vw, vh }) => {
+            const card = document.querySelector('[data-testid="home-card-daily-run"]');
+            const title = card?.querySelector('.daily-run-home-title')?.textContent?.trim() || '';
+            const cta = card?.querySelector('[data-testid="home-card-tried-badge"]')?.textContent?.trim() || '';
+            const bodyText = document.body?.innerText || '';
+            const r = card?.getBoundingClientRect();
+            return {
+              vw,
+              vh,
+              overflowX: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+              title,
+              cta,
+              hasHolidayCopy: /\badvent\b|\bnativity\b/i.test(bodyText),
+              rect: r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null,
+            };
+          }, { vw: vp.vw, vh: vp.vh });
+
+          if (homeCheck.overflowX > 0) {
+            homeFailures.push(`Home screen horizontal overflow ${homeCheck.overflowX}px`);
+          }
+          if (homeCheck.hasHolidayCopy) {
+            homeFailures.push('Home screen contains holiday Advent/Nativity copy');
+          }
+          if (!homeCheck.title.includes('Approve Proposed Mappings')) {
+            homeFailures.push(`Expected Home Hero title "Approve Proposed Mappings", got "${homeCheck.title}"`);
+          }
+          if (!homeCheck.cta.includes('Review Proposals')) {
+            homeFailures.push(`Expected Home Hero CTA "Review Proposals →", got "${homeCheck.cta}"`);
+          }
+          if (
+            !homeCheck.rect ||
+            homeCheck.rect.left < -0.5 ||
+            homeCheck.rect.right > vp.vw + 0.5 ||
+            homeCheck.rect.bottom > vp.vh + 0.5
+          ) {
+            homeFailures.push(`Home Hero card out of bounds: ${JSON.stringify(homeCheck.rect)} vs ${vp.vw}×${vp.vh}`);
+          }
+        }
+
         await page.goto(`${baseUrl}/?game=campaign`, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await waitForCampaignVerifyReady(page);
 
         const verifyMetrics = await measureVerifyFold(page, appKind, vp.vw, vp.vh);
-        const verifyFailures = evaluateVerifyAssertions(verifyMetrics, { isDesktop: vp.isDesktop });
+        const verifyFailures = [
+          ...homeFailures,
+          ...evaluateVerifyAssertions(verifyMetrics, { isDesktop: vp.isDesktop }),
+        ];
 
         if (screenshotsDir && vp.screenshot) {
           await page.screenshot({ path: path.join(screenshotsDir, vp.screenshot) });

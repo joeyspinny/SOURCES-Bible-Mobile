@@ -62,6 +62,9 @@ export interface CampaignSummary {
   allQueueCount?: number;
   contributorCount: number;
   awaitingSecondWitnessCount: number;
+  proposedCount?: number;
+  verifiedCount?: number;
+  remainingProposed?: number;
 }
 
 export interface GlobalCampaignStats {
@@ -446,16 +449,16 @@ async function fetchJson<T>(url: string, init?: RequestInit, timeoutMs = 15000):
 }
 
 export const DEFAULT_FEATURED_CAMPAIGN: CampaignSummary = {
-  slug: 'advent-nativity',
-  title: 'Advent & Nativity Scrolls',
-  seasonTag: 'Advent · Dec 2026',
-  subtitle: 'Gaudete Sunday · Active Featured Campaign',
+  slug: 'community-second-witness',
+  title: 'Approve Proposed Mappings',
+  seasonTag: 'Community 2nd Witness',
+  subtitle: 'Review & approve word boxes proposed by fellow readers',
   description:
-    'Verify the ancient prophecies and Gospel birth narratives across the Dead Sea Scrolls and 4th-century codices.',
+    'Review and confirm word-box alignments proposed by fellow readers — 2 witnesses promote each fix live.',
   featured: true,
   status: 'active',
   manuscripts: ['1qisa-a', 'leningrad-codex', 'codex-vaticanus', 'codex-sinaiticus'],
-  targetVersesCount: 10,
+  targetVersesCount: 0,
   totalWords: 0,
   confirmedWords: 0,
   proposedWords: 0,
@@ -470,6 +473,9 @@ export const DEFAULT_FEATURED_CAMPAIGN: CampaignSummary = {
   allQueueCount: 0,
   contributorCount: 0,
   awaitingSecondWitnessCount: 0,
+  proposedCount: 0,
+  verifiedCount: 0,
+  remainingProposed: 0,
 };
 
 export function invalidateCampaignCache(): void {
@@ -480,20 +486,29 @@ export function invalidateCampaignCache(): void {
 }
 
 export async function fetchCampaignsList(): Promise<CampaignListResponse> {
-  return getOrFetchCached(
-    `${OPS_CACHE_PREFIXES.CAMPAIGNS_LIST}${OPS_WORKER_URL}`,
+  const res = await getOrFetchCached(
+    `${OPS_CACHE_PREFIXES.CAMPAIGNS_LIST}${OPS_WORKER_URL}:v2`,
     () => fetchJson<CampaignListResponse>(`${OPS_WORKER_URL}/api/campaigns`),
     { ttlMs: DEFAULT_OPS_CACHE_TTL_MS, persistSession: true },
   );
+  const filtered = Array.isArray(res?.campaigns)
+    ? res.campaigns.filter((c) => c.slug !== 'advent-nativity')
+    : [];
+  return {
+    ...res,
+    campaigns: filtered,
+  };
 }
 
 export async function fetchCampaignsSummary(): Promise<CampaignSummary> {
   try {
     const res = await fetchCampaignsList();
-    const list = Array.isArray(res?.campaigns) ? res.campaigns : [];
+    const list = Array.isArray(res?.campaigns)
+      ? res.campaigns.filter((c) => c.slug !== 'advent-nativity')
+      : [];
     const featured =
+      list.find((c) => c.slug === 'community-second-witness') ??
       list.find((c) => c.featured) ??
-      list.find((c) => c.slug === 'advent-nativity') ??
       list[0];
     return featured ?? DEFAULT_FEATURED_CAMPAIGN;
   } catch {
@@ -507,17 +522,18 @@ export async function fetchCampaignDetail(
   mode: CampaignQueueMode = 'exceptions',
   queueLimit = 80,
 ): Promise<CampaignDetailResponse> {
+  const normalizedSlug = slug === 'advent-nativity' ? 'community-second-witness' : slug;
   const uid = voterUid ?? getCampaignVoterUid();
   const params = new URLSearchParams();
   if (uid) params.set('voterUid', uid);
   params.set('mode', mode);
   params.set('queueLimit', String(queueLimit));
-  const cacheKey = `${OPS_CACHE_PREFIXES.CAMPAIGNS_DETAIL}${OPS_WORKER_URL}:${encodeURIComponent(slug)}:${encodeURIComponent(uid)}:${mode}:${queueLimit}`;
+  const cacheKey = `${OPS_CACHE_PREFIXES.CAMPAIGNS_DETAIL}${OPS_WORKER_URL}:${encodeURIComponent(normalizedSlug)}:${encodeURIComponent(uid)}:${mode}:${queueLimit}`;
   return getOrFetchCached(
     cacheKey,
     () =>
       fetchJson<CampaignDetailResponse>(
-        `${OPS_WORKER_URL}/api/campaigns/${encodeURIComponent(slug)}?${params.toString()}`,
+        `${OPS_WORKER_URL}/api/campaigns/${encodeURIComponent(normalizedSlug)}?${params.toString()}`,
       ),
     { ttlMs: DEFAULT_OPS_CACHE_TTL_MS, persistSession: true },
   );

@@ -310,19 +310,20 @@ function createMockOpsState() {
       {
         id: 'val:prop-1',
         kind: 'mapping_proposed',
-        title: 'Luke 2:7 — φάτνῃ (manger)',
-        summary: 'Refined bounding box alignment on Codex Vaticanus folio awaiting 2nd-witness confirmation.',
-        book: 'Luke',
-        bookSlug: 'luke',
-        chapter: 2,
-        verse: 7,
-        verseRef: 'Luke 2:7',
-        manuscriptId: 'codex-vaticanus',
-        manuscriptName: 'Codex Vaticanus',
-        campaignId: 'advent-nativity',
+        title: 'Isaiah 1:5 — עוֹד',
+        summary: 'Refined bounding box alignment on Great Isaiah Scroll (1QIsaᵃ) awaiting 2nd-witness confirmation.',
+        book: 'Isaiah',
+        bookSlug: 'isaiah',
+        chapter: 1,
+        verse: 5,
+        verseRef: 'Isaiah 1:5',
+        manuscriptId: '1qisa',
+        manuscriptName: '1QIsaᵃ',
+        wordIndex: 1,
+        campaignId: 'community-second-witness',
         needsSecondWitness: true,
-        deepLink: '?campaign=advent-nativity&book=luke&chapter=2&verse=7&review=1',
-        reviewDeepLink: '?campaign=advent-nativity&book=luke&chapter=2&verse=7&review=1',
+        deepLink: '?book=isaiah&chapter=1&verse=5&ms=1qisa&wi=1&review=1',
+        reviewDeepLink: '?book=isaiah&chapter=1&verse=5&ms=1qisa&wi=1&review=1',
         authorName: 'Miriam K.',
         authorIsPublic: true,
         authorTierLevel: 5,
@@ -571,7 +572,7 @@ async function setupRoutes(page, distDir, mockState, capturedRemoteImageUrls) {
       }
       const nextReview =
         mockState.feedItems.find((it) => it.needsSecondWitness)?.reviewDeepLink ||
-        '?campaign=advent-nativity';
+        '?campaign=community-second-witness';
       return json({
         ok: true,
         stats: mockState.feedStats,
@@ -604,7 +605,7 @@ async function setupRoutes(page, distDir, mockState, capturedRemoteImageUrls) {
       const nextReview =
         (target && target.needsSecondWitness && target.reviewDeepLink) ||
         mockState.feedItems.find((it) => it.needsSecondWitness)?.reviewDeepLink ||
-        '?campaign=advent-nativity';
+        '?campaign=community-second-witness';
       return json({
         ok: true,
         itemId,
@@ -615,12 +616,129 @@ async function setupRoutes(page, distDir, mockState, capturedRemoteImageUrls) {
       });
     }
 
-    if (pathname === '/api/campaigns' || pathname.startsWith('/api/campaigns/')) {
+    if (pathname === '/api/validations/word') {
+      const book = url.searchParams.get('book');
+      const chapter = Number(url.searchParams.get('chapter') || '0');
+      const verse = Number(url.searchParams.get('verse') || '0');
+      if (book === 'isaiah' && chapter === 1 && verse === 5) {
+        return json({
+          ok: true,
+          items: [
+            {
+              wordKey: '1qisa-a:isaiah:1:5:1',
+              manuscriptId: '1qisa-a',
+              wordIdx: 1,
+              status: 'proposed',
+              displayState: 'proposed',
+              yesVotes: 0,
+              noVotes: 0,
+              flagged: false,
+              proposedByName: 'Miriam K.',
+              proposedByUid: 'u-co-1',
+              needsSecondWitness: true,
+              aiBoxPct: { x: 75.5, y: 22.25, w: 3.1, h: 2.25 },
+              latestProposalBoxPct: { x: 75.2, y: 22.1, w: 3.4, h: 2.35 },
+              displayBoxPct: { x: 75.2, y: 22.1, w: 3.4, h: 2.35 },
+              effectiveBoxPct: { x: 75.2, y: 22.1, w: 3.4, h: 2.35 },
+              validatedBoxPct: null,
+            },
+            {
+              wordKey: '1qisa-a:isaiah:1:5:3',
+              manuscriptId: '1qisa-a',
+              wordIdx: 3,
+              status: 'proposed',
+              displayState: 'proposed',
+              yesVotes: 0,
+              noVotes: 0,
+              flagged: false,
+              proposedByName: 'Miriam K.',
+              proposedByUid: 'u-co-1',
+              needsSecondWitness: true,
+              aiBoxPct: { x: 69.0, y: 22.25, w: 3.2, h: 2.25 },
+              latestProposalBoxPct: { x: 68.8, y: 22.1, w: 3.5, h: 2.35 },
+              displayBoxPct: { x: 68.8, y: 22.1, w: 3.5, h: 2.35 },
+              effectiveBoxPct: { x: 68.8, y: 22.1, w: 3.5, h: 2.35 },
+              validatedBoxPct: null,
+            },
+          ],
+        });
+      }
+      return json({ ok: true, items: [] });
+    }
+
+    if (pathname === '/api/campaigns') {
       return json({
         ok: true,
-        campaigns: [],
-        activeCampaign: null,
-        summary: null,
+        campaigns: [
+          {
+            slug: 'community-second-witness',
+            title: 'Approve Proposed Mappings',
+            seasonTag: 'Community 2nd Witness',
+            subtitle: 'Review & approve word boxes proposed by fellow readers',
+            description:
+              'Review and confirm word-box alignments proposed by fellow readers — 2 witnesses promote each fix live.',
+            featured: true,
+            status: 'active',
+            manuscripts: ['1qisa-a', 'leningrad-codex', 'codex-vaticanus', 'codex-sinaiticus'],
+            targetVersesCount: 4,
+            totalWords: 151,
+            confirmedWords: 142,
+            proposedWords: 9,
+            proposedCount: 9,
+            verifiedCount: 142,
+            remainingProposed: 9,
+            flaggedWords: 0,
+            aiWords: 0,
+            pctComplete: 94.0,
+            contributorCount: 12,
+            awaitingSecondWitnessCount: 9,
+          },
+        ],
+        globalStats: {
+          totalWords: 151,
+          confirmedWords: 142,
+          proposedWords: 9,
+          flaggedWords: 0,
+          aiWords: 0,
+          pctComplete: 94,
+          contributorCount: 12,
+          totalVotes: 200,
+        },
+        leaderboard: [],
+        activity: [],
+      });
+    }
+
+    if (pathname.startsWith('/api/campaigns/')) {
+      return json({
+        ok: true,
+        campaign: {
+          slug: 'community-second-witness',
+          title: 'Approve Proposed Mappings',
+          seasonTag: 'Community 2nd Witness',
+          subtitle: 'Review & approve word boxes proposed by fellow readers',
+          description: 'Review and confirm word-box alignments proposed by fellow readers.',
+          featured: true,
+          status: 'active',
+          manuscripts: ['1qisa-a'],
+          targetVersesCount: 1,
+          totalWords: 12,
+          confirmedWords: 0,
+          proposedWords: 9,
+          proposedCount: 9,
+          verifiedCount: 142,
+          remainingProposed: 9,
+          flaggedWords: 0,
+          aiWords: 0,
+          pctComplete: 0,
+          contributorCount: 12,
+          awaitingSecondWitnessCount: 9,
+        },
+        verses: [],
+        queue: [],
+        leaderboard: [],
+        globalLeaderboard: [],
+        recentActivity: [],
       });
     }
 
@@ -861,6 +979,55 @@ async function runViewportAudit({ browser, baseUrl, distDir, vp, screenshotsDir 
       .catch(() => null);
     if (badgeText?.trim() !== '2') {
       failures.push(`Expected unread notifications badge "2", got "${badgeText}"`);
+    }
+
+    // Assert Home Screen Hero CTA is Community 2nd-Witness Approval (zero Advent/Nativity)
+    await waitVisible(page, '[data-testid="home-card-daily-run"]', 10000);
+    const homeHeroCheck = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="home-card-daily-run"]');
+      const eyebrow = card?.querySelector('.campaign-home-eyebrow')?.textContent?.trim() || '';
+      const title = card?.querySelector('.daily-run-home-title')?.textContent?.trim() || '';
+      const statsEl = card?.querySelector('[data-testid="home-card-campaign-stats"]');
+      const stats = statsEl?.textContent?.trim() || '';
+      const statsClipped = Boolean(statsEl && statsEl.scrollWidth > statsEl.clientWidth + 1);
+      const cta = card?.querySelector('[data-testid="home-card-tried-badge"]')?.textContent?.trim() || '';
+      const fullText = document.body?.innerText || '';
+      const r = card?.getBoundingClientRect();
+      return {
+        eyebrow,
+        title,
+        stats,
+        statsClipped,
+        cta,
+        hasHolidayCopy: /\badvent\b|\bnativity\b/i.test(fullText),
+        rect: r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null,
+      };
+    });
+    if (homeHeroCheck.hasHolidayCopy) {
+      failures.push('Home screen still contains holiday Advent/Nativity copy');
+    }
+    if (homeHeroCheck.eyebrow.toUpperCase() !== '2ND WITNESS REVIEW') {
+      failures.push(`Expected Home Hero eyebrow "2ND WITNESS REVIEW", got "${homeHeroCheck.eyebrow}"`);
+    }
+    if (!homeHeroCheck.title.includes('Approve Proposed Mappings')) {
+      failures.push(`Expected Home Hero title "Approve Proposed Mappings", got "${homeHeroCheck.title}"`);
+    }
+    if (!homeHeroCheck.stats.includes('9 proposals awaiting review')) {
+      failures.push(`Expected Home Hero subtitle "9 proposals awaiting review", got "${homeHeroCheck.stats}"`);
+    }
+    if (homeHeroCheck.statsClipped) {
+      failures.push(`Home Hero subtitle "${homeHeroCheck.stats}" truncated/clipped`);
+    }
+    if (!homeHeroCheck.cta.includes('Review Proposals')) {
+      failures.push(`Expected Home Hero CTA "Review Proposals →", got "${homeHeroCheck.cta}"`);
+    }
+    if (
+      !homeHeroCheck.rect ||
+      homeHeroCheck.rect.left < -0.5 ||
+      homeHeroCheck.rect.right > vp.vw + 0.5 ||
+      homeHeroCheck.rect.bottom > vp.vh + 0.5
+    ) {
+      failures.push(`Home Hero card out of viewport bounds: ${JSON.stringify(homeHeroCheck.rect)} vs ${vp.vw}×${vp.vh}`);
     }
 
     if (screenshotsDir && vp.vw === 360) {
@@ -1169,17 +1336,65 @@ async function runViewportAudit({ browser, baseUrl, distDir, vp, screenshotsDir 
       await page.screenshot({ path: path.join(screenshotsDir, `mobile-qa-feed-${vp.vw}.png`) });
     }
 
-    // Click 2nd Witness Review -> closes drawer & navigates straight to CampaignHub
+    // Click 2nd Witness Review -> closes drawer & navigates straight to ReverseProvenanceSheet on Isaiah 1:5 (NOT CampaignHub!)
     await clickVisible(page, '[data-testid="feed-review-btn"]', 5000);
-    await waitVisible(page, '[data-testid="campaign-hub"]', 10000);
+    await waitVisible(page, '[data-testid="reverse-provenance-sheet"]', 12000);
     if ((await page.locator('[data-testid="engagement-profile-drawer"]').count()) > 0) {
       failures.push('Expected engagement-profile-drawer to close after clicking 2nd Witness Review');
     }
+    if ((await page.locator('[data-testid="campaign-hub"]').count()) > 0) {
+      failures.push('Expected 2nd Witness Review on Isaiah 1:5 to open ReverseProvenanceSheet, NOT CampaignHub');
+    }
+
+    await waitVisible(page, '[data-testid="rps-verse-title"]', 8000);
+    const jumpedTitle = await page.locator('[data-testid="rps-verse-title"]').textContent();
+    if (!jumpedTitle?.includes('Isaiah 1:5')) {
+      failures.push(`Expected ReverseProvenanceSheet on "Isaiah 1:5", got "${jumpedTitle}"`);
+    }
+
+    await waitVisible(page, '[data-testid="rps-pixel-viewport"][data-manuscript-id="1qisa-a"]', 10000);
+    await waitVisible(page, '[data-testid="rps-validation-bar"][data-selected-word-idx="1"]', 10000);
+    await waitUntil(
+      page,
+      () => {
+        const bar = document.querySelector('[data-testid="rps-validation-bar"]');
+        const matched = document.querySelector(
+          '[data-testid="rps-pixel-viewport"] [data-canonical-word-idx="1"][data-matched="true"]',
+        );
+        const confirmBtn = document.querySelector('[data-testid="rps-thumbs-up-btn"]');
+        const adjustBtn = document.querySelector('[data-testid="rps-suggest-fix-btn"]');
+        return Boolean(
+          bar?.getAttribute('data-validation-state') === 'proposed' &&
+            matched &&
+            confirmBtn &&
+            adjustBtn,
+        );
+      },
+      10000,
+      'Isaiah 1:5 1qisa-a word 1 proposed state and Confirm/Adjust controls active',
+    );
+
+    if (screenshotsDir && vp.vw === 375) {
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(screenshotsDir, 'mobile-qa-feed-jump-375.png') });
+    }
     summary.feedVerified = true;
 
-    // Close CampaignHub back to Home and reopen Profile Drawer -> Leaderboard
-    await clickVisible(page, '[data-testid="ch-back-btn"]', 8000);
+    // Close ReverseProvenanceSheet & return Home before opening Profile Drawer -> Leaderboard
+    await page.keyboard.press('Escape');
     await page.waitForTimeout(250);
+    if ((await page.locator('[data-testid="reverse-provenance-sheet"]').count()) > 0) {
+      await clickVisible(page, 'button[aria-label="Close provenance view"]', 5000);
+      await page.waitForTimeout(250);
+    }
+    if (await page.locator('[data-testid="scroll-back-btn"]').isVisible().catch(() => false)) {
+      await clickVisible(page, '[data-testid="scroll-back-btn"]', 5000);
+      await page.waitForTimeout(250);
+    }
+    if (await page.locator('[data-testid="home-logo-btn"]').isVisible().catch(() => false)) {
+      await clickVisible(page, '[data-testid="home-logo-btn"]', 5000);
+      await page.waitForTimeout(250);
+    }
     await clickVisible(page, '[data-testid="mobile-profile-pill"]', 8000);
     await waitVisible(page, '[data-testid="engagement-profile-drawer"]', 8000);
 
@@ -1268,6 +1483,20 @@ async function runViewportAudit({ browser, baseUrl, distDir, vp, screenshotsDir 
     if (feedDeepLinkSelected !== 'true') {
       failures.push(`Expected ?feed=1 to open drawer on Feed tab, got aria-selected="${feedDeepLinkSelected}"`);
     }
+
+    // 9. Direct URL deep-link ?campaign=advent-nativity&book=isaiah&chapter=1&verse=5&ms=1qisa&wi=3&review=1
+    // must prioritize exact verse in ReverseProvenanceSheet (NOT CampaignHub) with 1qisa-a + wordIdx=3!
+    logStep('9. Direct Verse+MS+Word Deep Link');
+    await page.goto(
+      `${baseUrl}/?campaign=advent-nativity&book=isaiah&chapter=1&verse=5&ms=1qisa&wi=3&review=1`,
+      { waitUntil: 'domcontentloaded', timeout: 30000 },
+    );
+    await waitVisible(page, '[data-testid="reverse-provenance-sheet"]', 12000);
+    if ((await page.locator('[data-testid="campaign-hub"]').count()) > 0) {
+      failures.push('Direct URL with book+chapter+verse+ms+wi opened CampaignHub instead of ReverseProvenanceSheet');
+    }
+    await waitVisible(page, '[data-testid="rps-pixel-viewport"][data-manuscript-id="1qisa-a"]', 10000);
+    await waitVisible(page, '[data-testid="rps-validation-bar"][data-selected-word-idx="3"]', 10000);
     logStep('DONE');
   } finally {
     await context.close();

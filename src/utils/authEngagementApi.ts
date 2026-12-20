@@ -1414,7 +1414,7 @@ const FALLBACK_APP_RELEASES: ImprovementFeedItem[] = [
     title: '8-Handle Folio Alignment & Pinch Zoom',
     summary: 'Precision 8-handle word box adjustment and touch zoom for 2nd-witness manuscript reviews.',
     needsSecondWitness: false,
-    deepLink: '?campaign=advent-nativity',
+    deepLink: '?campaign=community-second-witness',
     authorName: 'SOURCES Team',
     authorIsPublic: true,
     likeCount: 0,
@@ -1484,7 +1484,7 @@ function normalizeFeedItem(raw: Partial<ImprovementFeedItem>): ImprovementFeedIt
     campaignId: raw.campaignId ?? null,
     needsSecondWitness,
     deepLink: raw.deepLink ?? null,
-    reviewDeepLink: raw.reviewDeepLink ?? (needsSecondWitness ? raw.deepLink ?? '?campaign=advent-nativity' : null),
+    reviewDeepLink: raw.reviewDeepLink ?? (needsSecondWitness ? raw.deepLink ?? '?campaign=community-second-witness' : null),
     authorName: authorIsPublic ? String(raw.authorName).trim() : null,
     authorIsPublic,
     authorTierLevel: authorIsPublic && typeof raw.authorTierLevel === 'number' ? raw.authorTierLevel : null,
@@ -1529,7 +1529,7 @@ export async function fetchImprovementsFeed(
     const nextReviewDeepLink =
       typeof res.nextReviewDeepLink === 'string' && res.nextReviewDeepLink
         ? res.nextReviewDeepLink
-        : items.find((i) => i.needsSecondWitness)?.reviewDeepLink ?? '?campaign=advent-nativity';
+        : items.find((i) => i.needsSecondWitness)?.reviewDeepLink ?? '?campaign=community-second-witness';
 
     const normalized: ImprovementFeedResponse = {
       ok: Boolean(res.ok),
@@ -1578,7 +1578,7 @@ export async function fetchImprovementsFeed(
       nextReviewDeepLink:
         cached?.nextReviewDeepLink ??
         baseItems.find((i) => i.needsSecondWitness)?.reviewDeepLink ??
-        '?campaign=advent-nativity',
+        '?campaign=community-second-witness',
       items: filtered,
       offlineFallback: true,
     };
@@ -1618,7 +1618,7 @@ export async function toggleImprovementLike(itemId: string): Promise<Improvement
       liked: Boolean(res.liked),
       likeCount: typeof res.likeCount === 'number' ? Math.max(0, res.likeCount) : 0,
       isItemNeedingReview: Boolean(res.isItemNeedingReview),
-      suggestedReviewDeepLink: res.suggestedReviewDeepLink ?? '?campaign=advent-nativity',
+      suggestedReviewDeepLink: res.suggestedReviewDeepLink ?? '?campaign=community-second-witness',
     };
   } catch {
     const likedMap = readLocalLikedMap();
@@ -1646,7 +1646,7 @@ export async function toggleImprovementLike(itemId: string): Promise<Improvement
       likeCount: nextCount,
       isItemNeedingReview: Boolean(matched?.needsSecondWitness),
       suggestedReviewDeepLink:
-        matched?.reviewDeepLink ?? cached?.nextReviewDeepLink ?? '?campaign=advent-nativity',
+        matched?.reviewDeepLink ?? cached?.nextReviewDeepLink ?? '?campaign=community-second-witness',
     };
   }
 }

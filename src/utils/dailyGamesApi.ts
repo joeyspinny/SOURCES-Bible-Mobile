@@ -440,6 +440,12 @@ export function parseChallengeFromUrl(search?: string): ChallengeContext | null 
   try {
     const clean = rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch;
     const params = new URLSearchParams(clean);
+    const bookParam = params.get('book')?.trim() || '';
+    const verseParam = params.get('verse') || params.get('v') || '';
+    if (bookParam && verseParam) {
+      return null;
+    }
+
     const gameParam = params.get('game')?.trim().toLowerCase() || '';
     const campaignParam = params.get('campaign')?.trim() || '';
     const expeditionFlag = params.get('expedition') === '1';
@@ -471,10 +477,14 @@ export function parseChallengeFromUrl(search?: string): ChallengeContext | null 
     const ctx: ChallengeContext = { game, day };
 
     if (game === 'campaign') {
-      ctx.campaignSlug =
-        campaignParam && campaignParam !== '1' && campaignParam !== 'true'
+      const normalizedCampaign =
+        campaignParam &&
+        campaignParam !== '1' &&
+        campaignParam !== 'true' &&
+        campaignParam !== 'advent-nativity'
           ? campaignParam
-          : 'advent-nativity';
+          : 'community-second-witness';
+      ctx.campaignSlug = normalizedCampaign;
     }
 
     const runRaw = params.get('run');

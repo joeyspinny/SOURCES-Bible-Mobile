@@ -357,6 +357,10 @@ export interface ReverseProvenanceSheetProps {
   verseProvenances: VerseProvenance[];
   tendrils: TendrilSpec[];
   initialSelectedWord?: WordSearchQuery | null;
+  initialManuscriptId?: string | null;
+  initialWordIndex?: number | null;
+  initialWordText?: string | null;
+  autoHighlightReview?: boolean;
   onClose: () => void;
   onZoomOutToScroll?: () => void;
   onClickWord: (query: WordSearchQuery) => void;
@@ -1387,6 +1391,39 @@ function pickPreferredPixelWitnessIndex(
   return currentIdx >= 0 && currentIdx < witnesses.length ? currentIdx : 0;
 }
 
+function matchesManuscriptId(slideManuscriptId: string, targetRaw: string): boolean {
+  const s = (slideManuscriptId || '').trim().toLowerCase();
+  const t = (targetRaw || '').trim().toLowerCase();
+  if (!s || !t) return false;
+  if (s === t) return true;
+  const is1qisaTarget =
+    t === '1qisa' || t === '1qisaa' || t === '1qisa-a' || t === 'dss-isaiah' || t === 'qumran-isaiah';
+  if (is1qisaTarget && (s === '1qisa-a' || s.startsWith('1qisa'))) return true;
+  const isVaticanusTarget = t === 'vaticanus' || t === 'codex-vaticanus' || t === 'vat';
+  if (isVaticanusTarget && s === 'codex-vaticanus') return true;
+  const isSinaiticusTarget = t === 'sinaiticus' || t === 'codex-sinaiticus' || t === 'sin';
+  if (isSinaiticusTarget && s === 'codex-sinaiticus') return true;
+  const isLeningradTarget =
+    t === 'leningrad' || t === 'leningrad-codex' || t === 'b19a' || t === 'mt';
+  if (isLeningradTarget && s === 'leningrad-codex') return true;
+  const isAlexandrinusTarget = t === 'alexandrinus' || t === 'codex-alexandrinus';
+  if (isAlexandrinusTarget && s === 'codex-alexandrinus') return true;
+  const isAleppoTarget = t === 'aleppo' || t === 'aleppo-codex';
+  if (isAleppoTarget && s === 'aleppo-codex') return true;
+  if (t.length >= 4 && (s.includes(t) || t.includes(s))) return true;
+  return false;
+}
+
+function normalizeScriptTokenForMatch(raw: string): string {
+  return (raw || '')
+    .normalize('NFD')
+    .replace(/[\u0591-\u05C7\u0300-\u036f]/g, '')
+    .replace(/\u05BE/g, '')
+    .toLowerCase()
+    .replace(/ς/g, 'σ')
+    .trim();
+}
+
 export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   isOpen,
   book,
@@ -1398,6 +1435,10 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   verseProvenances,
   tendrils: _tendrils,
   initialSelectedWord,
+  initialManuscriptId = null,
+  initialWordIndex = null,
+  initialWordText = null,
+  autoHighlightReview = false,
   onClose,
   onZoomOutToScroll,
   onClickWord,
@@ -1464,6 +1505,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const programmaticScrollTargetRef = useRef<{ idx: number; until: number } | null>(null);
+  const appliedDeepTargetRef = useRef<string | null>(null);
 
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [slideViewModes, setSlideViewModes] = useState<Record<string, 'zoomed' | 'full'>>({});
@@ -1663,6 +1705,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
   // Reset per-verse state when opened, verse changes, or initialSelectedWord changes
   useEffect(() => {
+    appliedDeepTargetRef.current = null;
     if (!isOpen) {
       pinchRef.current.active = false;
       pinchRef.current.startDist = 0;
@@ -1731,7 +1774,16 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       setSelectedEnglishWord(null);
       setShowAllWords(false);
     }
-  }, [isOpen, book.id, chapter, verse, initialSelectedWord]);
+  }, [
+    isOpen,
+    book.id,
+    chapter,
+    verse,
+    initialSelectedWord,
+    initialManuscriptId,
+    initialWordIndex,
+    initialWordText,
+  ]);
 
   useEffect(() => {
     setEditingBoxState(null);
@@ -2071,6 +2123,41 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
   useEffect(() => {
     if (useCuratedRegionsForKeyWords) return;
+    if (
+      !pinnedFocusWord &&
+      ((initialWordIndex !== null && initialWordIndex !== undefined) ||
+        Boolean(initialWordText && initialWordText.trim()))
+    ) {
+      if (originalVerse?.words?.length) {
+        let foundIdx = -1;
+        if (
+          initialWordIndex !== null &&
+          initialWordIndex !== undefined &&
+          Number.isFinite(initialWordIndex) &&
+          initialWordIndex >= 0 &&
+          initialWordIndex < originalVerse.words.length
+        ) {
+          foundIdx = initialWordIndex;
+        } else if (initialWordText && initialWordText.trim()) {
+          const normNeedle = normalizeScriptTokenForMatch(initialWordText);
+          foundIdx = originalVerse.words.findIndex((w) => {
+            const normOrig = normalizeScriptTokenForMatch(w.orig || w.ancient || '');
+            return Boolean(
+              normNeedle &&
+                normOrig &&
+                (normOrig === normNeedle ||
+                  normOrig.includes(normNeedle) ||
+                  normNeedle.includes(normOrig)),
+            );
+          });
+        }
+        if (foundIdx >= 0) {
+          if (foundIdx >= 12) setShowAllWords(true);
+          setSelectedWordIdx(foundIdx);
+        }
+      }
+      return;
+    }
     if (pinnedFocusWord && originalVerse?.words?.length) {
       const targetStrongs = normalizeStrongsKey(pinnedFocusWord.strongs);
       let foundIdx = -1;
@@ -2102,7 +2189,13 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
       }
     }
     setSelectedWordIdx(originalVerse?.words ? pickDefaultWordIndex(originalVerse.words) : 0);
-  }, [useCuratedRegionsForKeyWords, originalVerse, pinnedFocusWord]);
+  }, [
+    useCuratedRegionsForKeyWords,
+    originalVerse,
+    pinnedFocusWord,
+    initialWordIndex,
+    initialWordText,
+  ]);
 
   const scriptLanguage = originalVerse?.language || (isOT ? 'Hebrew' : 'Greek');
   const isHebrewOrAramaic =
@@ -2784,6 +2877,166 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, pinnedFocusWord, carouselSlides.length]);
+
+  // Select exact manuscript witness & word index when opened via 2nd-witness deep link
+  useEffect(() => {
+    if (!isOpen || loadingPixels || carouselSlides.length === 0) return;
+    const hasMsTarget = Boolean(initialManuscriptId && initialManuscriptId.trim());
+    const hasIdxTarget =
+      initialWordIndex !== null &&
+      initialWordIndex !== undefined &&
+      Number.isFinite(initialWordIndex) &&
+      initialWordIndex >= 0;
+    const hasTextTarget = Boolean(initialWordText && initialWordText.trim());
+
+    if (!hasMsTarget && !hasIdxTarget && !hasTextTarget) return;
+
+    const deepKey = `${book.id}:${chapter}:${verse}:${initialManuscriptId ?? ''}:${initialWordIndex ?? ''}:${initialWordText ?? ''}:${autoHighlightReview ? '1' : '0'}`;
+    if (appliedDeepTargetRef.current === deepKey) return;
+
+    const findWordIndexInWitness = (witness: PixelWitnessEntry): number => {
+      if (!witness.words.length) return -1;
+      if (hasIdxTarget && initialWordIndex !== null) {
+        const byCanonicalIdx = witness.words.findIndex((wd) => wd.idx === initialWordIndex);
+        if (byCanonicalIdx >= 0) return byCanonicalIdx;
+        if (initialWordIndex < witness.words.length) return initialWordIndex;
+      }
+      if (hasTextTarget && initialWordText) {
+        const normNeedle = normalizeScriptTokenForMatch(initialWordText);
+        if (normNeedle) {
+          const byScript = witness.words.findIndex((wd) => {
+            const cands = [wd.orig, wd.ancient, wd.fullAncient].filter(Boolean) as string[];
+            return cands.some((c) => {
+              const normC = normalizeScriptTokenForMatch(c);
+              return Boolean(
+                normC &&
+                  (normC === normNeedle || normC.includes(normNeedle) || normNeedle.includes(normC)),
+              );
+            });
+          });
+          if (byScript >= 0) return byScript;
+        }
+        const lowerNeedle = initialWordText.trim().toLowerCase();
+        const byGloss = witness.words.findIndex((wd) =>
+          (wd.gloss || '').toLowerCase().includes(lowerNeedle),
+        );
+        if (byGloss >= 0) return byGloss;
+      }
+      return -1;
+    };
+
+    let targetSlideIdx = -1;
+    if (hasMsTarget && initialManuscriptId) {
+      // Prefer pixel slide matching manuscriptId that also contains the requested word
+      targetSlideIdx = carouselSlides.findIndex(
+        (slide) =>
+          slide.kind === 'pixel' &&
+          matchesManuscriptId(slide.manuscriptId, initialManuscriptId) &&
+          findWordIndexInWitness(slide.witness) >= 0,
+      );
+      if (targetSlideIdx < 0) {
+        targetSlideIdx = carouselSlides.findIndex(
+          (slide) =>
+            slide.kind === 'pixel' &&
+            matchesManuscriptId(slide.manuscriptId, initialManuscriptId),
+        );
+      }
+      if (targetSlideIdx < 0) {
+        targetSlideIdx = carouselSlides.findIndex((slide) =>
+          matchesManuscriptId(slide.manuscriptId, initialManuscriptId),
+        );
+      }
+    }
+
+    if (targetSlideIdx < 0 && (hasIdxTarget || hasTextTarget)) {
+      targetSlideIdx = carouselSlides.findIndex(
+        (slide) => slide.kind === 'pixel' && findWordIndexInWitness(slide.witness) >= 0,
+      );
+    }
+
+    if (targetSlideIdx < 0) {
+      targetSlideIdx = carouselSlides.findIndex((slide) => slide.kind === 'pixel');
+    }
+    if (targetSlideIdx < 0) targetSlideIdx = 0;
+
+    appliedDeepTargetRef.current = deepKey;
+
+    const chosenSlide = carouselSlides[targetSlideIdx];
+    scrollToSlide(targetSlideIdx, true);
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        scrollToSlide(targetSlideIdx, true);
+      });
+    }
+
+    if (chosenSlide && chosenSlide.kind === 'pixel' && chosenSlide.witness.words.length > 0) {
+      const wIdx = findWordIndexInWitness(chosenSlide.witness);
+      const resolvedWIdx = wIdx >= 0 ? wIdx : 0;
+      const word = chosenSlide.witness.words[resolvedWIdx];
+      if (word) {
+        const indices = resolveSplitWordIndices(chosenSlide.witness, resolvedWIdx);
+        const witnessKey = `${chosenSlide.witness.manuscriptId}:${chosenSlide.witness.folio}:${chosenSlide.witness.precision}`;
+        setPinnedFocusWord(null);
+        setClickedCropWord({ witnessKey, indices, word });
+        setSelectedEnglishWord(null);
+        setSelectedTokenIndex(null);
+
+        let matchedKeyIdx = -1;
+        const targetStrongs = normalizeStrongsKey(word.strongs);
+        if (targetStrongs) {
+          matchedKeyIdx = allKeyWordItems.findIndex(
+            (k) => normalizeStrongsKey(k.strongs) === targetStrongs,
+          );
+        }
+        if (matchedKeyIdx < 0 && word.orig) {
+          matchedKeyIdx = allKeyWordItems.findIndex((k) => k.orig === word.orig);
+        }
+        if (
+          matchedKeyIdx < 0 &&
+          !useCuratedRegionsForKeyWords &&
+          typeof word.idx === 'number' &&
+          allKeyWordItems[word.idx]
+        ) {
+          matchedKeyIdx = word.idx;
+        }
+        if (matchedKeyIdx >= 12) {
+          setShowAllWords(true);
+        }
+        if (matchedKeyIdx >= 0) {
+          setSelectedWordIdx(matchedKeyIdx);
+          const item = allKeyWordItems[matchedKeyIdx];
+          if (item?.region) setSelectedRegionId(item.region.id);
+        }
+      }
+    }
+
+    if (autoHighlightReview && typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        const bodyEl = bodyRef.current;
+        const valBar = bodyEl?.querySelector<HTMLElement>('[data-testid="rps-validation-bar"]');
+        if (bodyEl && valBar) {
+          const bRect = bodyEl.getBoundingClientRect();
+          const vRect = valBar.getBoundingClientRect();
+          if (vRect.bottom > bRect.bottom - 8) {
+            const delta = vRect.bottom - bRect.bottom + 14;
+            bodyEl.scrollBy({ top: delta, behavior: 'smooth' });
+          }
+        }
+      }, 120);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isOpen,
+    loadingPixels,
+    carouselSlides,
+    book.id,
+    chapter,
+    verse,
+    initialManuscriptId,
+    initialWordIndex,
+    initialWordText,
+    autoHighlightReview,
+  ]);
 
   const syncCarouselToWord = (query: PixelLookupQuery, origWordIdx: number | null) => {
     if (carouselSlides.length <= 1) return;
@@ -3765,6 +4018,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         className={`rps-sheet ${isDragging || isPinchingOut ? 'is-dragging' : 'is-settling'}${
           isPinchingOut ? ' is-pinching-out' : ''
         }${sheetEntered ? ' is-entered' : ''}`}
+        data-testid="reverse-provenance-sheet"
         data-pinch-zooming={isPinchingOut ? 'true' : 'false'}
         style={sheetStyle}
         onAnimationEnd={(e) => {
@@ -3787,7 +4041,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
           <div className="rps-header-top">
             <div className="rps-header-title-block">
-              <h2 className="rps-verse-title">{verseRef}</h2>
+              <h2 className="rps-verse-title" data-testid="rps-verse-title">{verseRef}</h2>
               <div className="rps-header-meta">
                 <span>{book.testament}</span>
                 <span className="rps-meta-dot">·</span>
@@ -4353,6 +4607,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                           }`}
                                           style={boxStyle}
                                           data-word-idx={wIdx}
+                                          data-canonical-word-idx={wd.idx}
                                           data-matched={isActiveWordBox ? 'true' : 'false'}
                                           data-validation-state={isActiveWordBox ? eff.visualState : undefined}
                                           data-ancient={formatManuscriptWordScript(
@@ -4495,6 +4750,8 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                 }
                                 data-validation-state={verifyEffective.visualState}
                                 data-user-verdict={verifyEffective.userVerdict ?? 'none'}
+                                data-manuscript-id={w.manuscriptId}
+                                data-selected-word-idx={verifyTarget.wordIdx}
                               >
                                 {isEditingThisSlide && editingBoxState ? (
                                   <div className="rps-validation-bar is-editing">

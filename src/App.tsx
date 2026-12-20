@@ -60,6 +60,7 @@ import {
   shouldShowFirstActionLoginPrompt,
   markFirstActionLoginPromptSeen,
   trackEngagementEvent,
+  fetchImprovementsFeed,
   type AuthEngagementSnapshot,
   type AppNotification,
 } from './utils/authEngagementApi';
@@ -99,6 +100,13 @@ interface IntermediaryReturnContext {
   journeyStep?: number;
 }
 
+interface ProvenanceReviewTarget {
+  manuscriptId: string | null;
+  wordIndex: number | null;
+  wordText: string | null;
+  autoHighlightReview: boolean;
+}
+
 interface CodexReaderState {
   codexId: SupportedCodexId;
   initialFolio?: string | null;
@@ -109,6 +117,55 @@ interface CodexReaderState {
     wordIndex?: number;
   } | null;
   originLabel?: string;
+}
+
+function resolveDeepLinkBook(rawBook: string | null | undefined) {
+  if (!rawBook) return null;
+  const clean = decodeURIComponent(rawBook).trim().toLowerCase();
+  if (!clean) return null;
+  const hyphenated = clean.replace(/[\s_]+/g, '-');
+  return (
+    getBookById(clean) ??
+    getBookById(hyphenated) ??
+    ALL_BOOKS.find(
+      (b) =>
+        b.id.toLowerCase() === clean ||
+        b.id.toLowerCase() === hyphenated ||
+        b.name.toLowerCase() === clean ||
+        b.abbreviation.toLowerCase() === clean,
+    ) ??
+    null
+  );
+}
+
+function parseWordIndexParam(raw: string | null): number | null {
+  if (raw === null || raw.trim() === '') return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.floor(num);
+}
+
+function parseInitialProvenanceReviewTarget(): ProvenanceReviewTarget | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const hasBook = Boolean(params.get('book')?.trim());
+    const hasVerse = params.has('verse') || params.has('v');
+    if (!hasBook || !hasVerse) return null;
+    const ms = (params.get('ms') ?? params.get('manuscript'))?.trim() || null;
+    const wi = parseWordIndexParam(params.get('wi') ?? params.get('wordIndex'));
+    const word = (params.get('word') ?? params.get('w'))?.trim() || null;
+    const review = params.get('review') === '1' || params.get('review') === 'true';
+    if (!ms && wi === null && !word && !review) return null;
+    return {
+      manuscriptId: ms,
+      wordIndex: wi,
+      wordText: word,
+      autoHighlightReview: review || Boolean(ms || wi !== null || word),
+    };
+  } catch {
+    return null;
+  }
 }
 
 function parseInitialCodexDeepLink(): CodexReaderState | null {
@@ -311,6 +368,8 @@ export function App() {
     Boolean(initialBook && initialDeepLink.v !== undefined),
   );
   const [provenanceFocusWord, setProvenanceFocusWord] = useState<WordSearchQuery | null>(null);
+  const [provenanceReviewTarget, setProvenanceReviewTarget] =
+    useState<ProvenanceReviewTarget | null>(() => parseInitialProvenanceReviewTarget());
   const [searchOpen, setSearchOpen] = useState<boolean>(() => Boolean(initialDeepLink.q));
   const [wordSearchQuery, setWordSearchQuery] = useState<WordSearchQuery | null>(() =>
     initialDeepLink.q ? { englishWord: initialDeepLink.q } : null,
@@ -452,13 +511,30 @@ export function App() {
   }, []);
 
   const refreshFeaturedCampaign = useCallback(() => {
-    void fetchCampaignsSummary()
-      .then((summary) => {
-        setFeaturedCampaign(summary);
-      })
-      .catch(() => {
-        // Keep graceful fallback metadata
-      });
+    void Promise.all([
+      fetchCampaignsSummary().catch(() => DEFAULT_FEATURED_CAMPAIGN),
+      fetchImprovementsFeed('needs_review', 1).catch(() => null),
+    ]).then(([summary, feedRes]) => {
+      const feedProposed = feedRes?.stats?.mappingsProposed ?? 0;
+      const summaryProposed =
+        summary.proposedCount ??
+        summary.remainingProposed ??
+        summary.awaitingSecondWitnessCount ??
+        summary.proposedWords ??
+        0;
+      const safeSummary =
+        summary.slug === 'advent-nativity' ? DEFAULT_FEATURED_CAMPAIGN : summary;
+      if (feedProposed > 0 && summaryProposed === 0) {
+        setFeaturedCampaign({
+          ...safeSummary,
+          proposedCount: feedProposed,
+          remainingProposed: feedProposed,
+          awaitingSecondWitnessCount: feedProposed,
+        });
+      } else {
+        setFeaturedCampaign(safeSummary);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -819,6 +895,7 @@ export function App() {
     setIntermediaryReturnContext(null);
     setProvenanceOpen(false);
     setProvenanceFocusWord(null);
+    setProvenanceReviewTarget(null);
     setSearchOpen(false);
     setWordSearchQuery(null);
     setSelectedBookId(null);
@@ -869,6 +946,7 @@ export function App() {
       setScrollZoomMode('framed');
       setProvenanceOpen(false);
       setProvenanceFocusWord(null);
+      setProvenanceReviewTarget(null);
       setSearchOpen(false);
       setWordSearchQuery(null);
     }
@@ -892,6 +970,7 @@ export function App() {
     setWordSearchQuery(null);
     setProvenanceOpen(false);
     setProvenanceFocusWord(null);
+    setProvenanceReviewTarget(null);
     setSelectedBookId(targetBook.id);
     setChapter(1);
     setActiveVerse(1);
@@ -910,6 +989,7 @@ export function App() {
       } else {
         setProvenanceOpen(false);
         setProvenanceFocusWord(null);
+        setProvenanceReviewTarget(null);
       }
     },
     [chapter, selectedBook],
@@ -926,6 +1006,7 @@ export function App() {
       setActiveVerse(1);
       setProvenanceOpen(false);
       setProvenanceFocusWord(null);
+      setProvenanceReviewTarget(null);
     },
     [selectedBook],
   );
@@ -954,6 +1035,7 @@ export function App() {
     (verse: number) => {
       setActiveVerse(verse);
       setProvenanceFocusWord(null);
+      setProvenanceReviewTarget(null);
       setProvenanceOpen(true);
       if (selectedBookId) {
         telemetry.trackVerseOpen(selectedBookId, chapter, verse);
@@ -971,6 +1053,7 @@ export function App() {
       });
       setActiveVerse(verse);
       setProvenanceFocusWord(query);
+      setProvenanceReviewTarget(null);
       setProvenanceOpen(true);
       if (selectedBookId) {
         telemetry.trackVerseOpen(selectedBookId, chapter, verse);
@@ -1007,12 +1090,14 @@ export function App() {
   const handleCloseProvenance = useCallback(() => {
     setProvenanceOpen(false);
     setProvenanceFocusWord(null);
+    setProvenanceReviewTarget(null);
   }, []);
 
   const handleZoomOutFromProvenance = useCallback(() => {
     setScrollZoomMode('expanded');
     setProvenanceOpen(false);
     setProvenanceFocusWord(null);
+    setProvenanceReviewTarget(null);
   }, []);
 
   const handleCloseWordSearch = useCallback(() => {
@@ -1316,7 +1401,7 @@ export function App() {
 
   const handleJumpToVerse = useCallback(
     (bookId: string, targetChapter: number, targetVerse: number) => {
-      const targetBook = getBookById(bookId);
+      const targetBook = resolveDeepLinkBook(bookId);
       if (!targetBook) return;
       const clampedChapter = Math.max(1, Math.min(targetBook.chapterCount, targetChapter));
       const clampedVerse = Math.max(1, targetVerse);
@@ -1325,6 +1410,7 @@ export function App() {
       setSourcesListOpen(false);
       setActiveDailyGame(null);
       setActiveDailyChallenge(null);
+      setCampaignSlugOverride(null);
       setCodexReaderState(null);
       setCodexReturnContext(null);
       setActiveIntermediarySourceId(null);
@@ -1333,6 +1419,7 @@ export function App() {
       setWordSearchQuery(null);
       setProvenanceOpen(false);
       setProvenanceFocusWord(null);
+      setProvenanceReviewTarget(null);
       setScrollZoomMode('framed');
       setSelectedBookId(targetBook.id);
       setChapter(clampedChapter);
@@ -1753,25 +1840,51 @@ export function App() {
           return;
         }
 
+        const bookParam = params.get('book');
+        const resolvedBook = resolveDeepLinkBook(bookParam);
+        if (resolvedBook) {
+          const parsedCh = Number(params.get('chapter') ?? params.get('ch') ?? '1');
+          const parsedV = Number(params.get('verse') ?? params.get('v') ?? '1');
+          const safeCh = Number.isFinite(parsedCh) && parsedCh >= 1 ? Math.floor(parsedCh) : 1;
+          const safeV = Number.isFinite(parsedV) && parsedV >= 1 ? Math.floor(parsedV) : 1;
+          const msParam = (params.get('ms') ?? params.get('manuscript'))?.trim() || null;
+          const wiParam = parseWordIndexParam(params.get('wi') ?? params.get('wordIndex'));
+          const wordParam = (params.get('word') ?? params.get('w'))?.trim() || null;
+          const reviewRequested =
+            params.get('review') === '1' || params.get('review') === 'true';
+
+          handleJumpToVerse(resolvedBook.id, safeCh, safeV);
+
+          const shouldOpenProvenance =
+            params.has('verse') ||
+            params.has('v') ||
+            Boolean(msParam) ||
+            wiParam !== null ||
+            Boolean(wordParam) ||
+            reviewRequested;
+
+          if (msParam || wiParam !== null || wordParam || reviewRequested) {
+            setProvenanceReviewTarget({
+              manuscriptId: msParam,
+              wordIndex: wiParam,
+              wordText: wordParam,
+              autoHighlightReview: reviewRequested || Boolean(msParam || wiParam !== null || wordParam),
+            });
+          }
+          if (shouldOpenProvenance) {
+            setProvenanceOpen(true);
+          }
+          return;
+        }
+
         const campaignParam = params.get('campaign');
         const gameParam = params.get('game');
         if (campaignParam || gameParam === 'campaign' || params.get('review') === '1') {
           handleOpenDailyGame('campaign');
           if (campaignParam) {
-            setCampaignSlugOverride(campaignParam);
-          }
-          return;
-        }
-
-        const bookParam = params.get('book');
-        if (bookParam) {
-          const parsedCh = Number(params.get('chapter') ?? params.get('ch') ?? '1');
-          const parsedV = Number(params.get('verse') ?? params.get('v') ?? '1');
-          const safeCh = Number.isFinite(parsedCh) && parsedCh >= 1 ? Math.floor(parsedCh) : 1;
-          const safeV = Number.isFinite(parsedV) && parsedV >= 1 ? Math.floor(parsedV) : 1;
-          handleJumpToVerse(bookParam, safeCh, safeV);
-          if (params.has('verse') || params.has('v') || params.has('manuscript')) {
-            setProvenanceOpen(true);
+            setCampaignSlugOverride(
+              campaignParam === 'advent-nativity' ? 'community-second-witness' : campaignParam,
+            );
           }
           return;
         }
@@ -1887,7 +2000,7 @@ export function App() {
       {activeDailyGame === 'campaign' && (
         <CampaignHub
           initialCampaignSlug={
-            campaignSlugOverride || activeDailyChallenge?.campaignSlug || 'advent-nativity'
+            campaignSlugOverride || activeDailyChallenge?.campaignSlug || 'community-second-witness'
           }
           onClose={handleCloseDailyGame}
           onOpenClassicExpedition={() => handleOpenDailyGame('expedition')}
@@ -1986,6 +2099,10 @@ export function App() {
           verseProvenances={VERSE_PROVENANCES}
           tendrils={tendrils}
           initialSelectedWord={provenanceFocusWord}
+          initialManuscriptId={provenanceReviewTarget?.manuscriptId ?? null}
+          initialWordIndex={provenanceReviewTarget?.wordIndex ?? null}
+          initialWordText={provenanceReviewTarget?.wordText ?? null}
+          autoHighlightReview={provenanceReviewTarget?.autoHighlightReview ?? false}
           onClose={handleCloseProvenance}
           onZoomOutToScroll={handleZoomOutFromProvenance}
           onClickWord={handleClickWord}

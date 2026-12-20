@@ -5598,13 +5598,28 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
 
           <footer className="cosmic-stage0-footer">
             {onOpenDailyGame && (() => {
-              const totalWords = featuredCampaign?.totalWords ?? 0;
-              const confirmedWords = featuredCampaign?.confirmedWords ?? 0;
+              const isCommunityCampaign = featuredCampaign?.slug === 'community-second-witness';
+              const rawTitle = featuredCampaign?.title || '';
+              const campaignTitle =
+                isCommunityCampaign && rawTitle && !/advent|nativity/i.test(rawTitle)
+                  ? rawTitle
+                  : 'Approve Proposed Mappings';
+              const proposedCount =
+                featuredCampaign?.proposedCount ??
+                featuredCampaign?.remainingProposed ??
+                featuredCampaign?.awaitingSecondWitnessCount ??
+                featuredCampaign?.proposedWords ??
+                0;
+              const verifiedCount =
+                featuredCampaign?.verifiedCount ??
+                featuredCampaign?.confirmedWords ??
+                0;
+              const totalWords =
+                featuredCampaign?.totalWords && featuredCampaign.totalWords > 0
+                  ? featuredCampaign.totalWords
+                  : verifiedCount + proposedCount;
+              const confirmedWords = featuredCampaign?.confirmedWords ?? verifiedCount;
               const neuralAlignedWords = featuredCampaign?.neuralAlignedWords ?? 0;
-              const needsHumanWords =
-                featuredCampaign?.needsHumanWords ??
-                Math.max(0, totalWords - confirmedWords - neuralAlignedWords);
-              const awaitingCount = featuredCampaign?.awaitingSecondWitnessCount ?? 0;
               const confirmedPct =
                 totalWords > 0 ? Math.min(100, (confirmedWords / totalWords) * 100) : 0;
               const neuralPct =
@@ -5619,11 +5634,10 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                 (totalWords > 0
                   ? Math.round(((confirmedWords + neuralAlignedWords) / totalWords) * 1000) / 10
                   : 0);
-              const campaignTitle = featuredCampaign?.title || 'Advent & Nativity Scrolls';
               const coverageLine =
-                totalWords > 0
-                  ? `${pctAlignedOrConfirmed}% aligned · ${needsHumanWords} exceptions & scrolls need eyes`
-                  : 'Advent & Nativity Scrolls · Dec 2026';
+                proposedCount > 0
+                  ? `${proposedCount} ${proposedCount === 1 ? 'proposal' : 'proposals'} awaiting review`
+                  : 'Review & approve word boxes proposed by fellow readers';
 
               return (
                 <section className="daily-games-home-section" aria-label={campaignTitle}>
@@ -5639,15 +5653,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                     <div className="campaign-home-card-top">
                       <span className="daily-run-home-main">
                         <span className="campaign-home-eyebrow-row">
-                          <span className="campaign-home-eyebrow">Advent Campaign</span>
-                          {awaitingCount > 0 && (
-                            <span
-                              className="campaign-home-awaiting-badge"
-                              data-testid="home-card-awaiting-badge"
-                            >
-                              {awaitingCount} awaiting 2nd witness
-                            </span>
-                          )}
+                          <span className="campaign-home-eyebrow">2ND WITNESS REVIEW</span>
                         </span>
                         <span className="daily-run-home-title">{campaignTitle}</span>
                         <span
@@ -5662,7 +5668,7 @@ export const CosmicBibleScene: React.FC<CosmicBibleSceneProps> = ({
                         className="campaign-home-cta-pill"
                         data-testid="home-card-tried-badge"
                       >
-                        Help Verify →
+                        Review Proposals →
                       </span>
                     </div>
 

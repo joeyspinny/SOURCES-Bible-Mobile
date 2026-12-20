@@ -414,7 +414,17 @@ function getCampaignCoverageMetrics(camp: CampaignSummary | null | undefined) {
 }
 
 function getCampaignFocusPill(camp: CampaignSummary): string {
-  if (camp.slug === 'advent-nativity') return 'Featured · Dec 2026';
+  if (camp.slug === 'community-second-witness') {
+    const pending =
+      camp.proposedCount ??
+      camp.remainingProposed ??
+      camp.awaitingSecondWitnessCount ??
+      camp.proposedWords ??
+      0;
+    return pending > 0
+      ? `Community 2nd Witness · ${pending} Proposed`
+      : 'Community 2nd Witness';
+  }
   if (camp.slug === 'finish-jonah') {
     const exceptions = camp.needsHumanWords ?? camp.exceptionQueueCount ?? 12;
     return `Complete OT Book · ${exceptions} Exceptions!`;
@@ -746,7 +756,7 @@ function buildInsightChipLabel(bundle: WordInsightBundle | null): string | null 
 
 export const CampaignHub: React.FC<CampaignHubProps> = ({
   isOpen = true,
-  initialCampaignSlug = 'advent-nativity',
+  initialCampaignSlug = 'community-second-witness',
   onClose,
   onOpenClassicExpedition,
   onOpenWordSearch,
@@ -763,10 +773,12 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
     Boolean(getStoredContributorName()),
   );
 
-  const [activeSlug, setActiveSlug] = useState<string>(initialCampaignSlug);
+  const normalizeSlug = (slug: string) =>
+    slug === 'advent-nativity' ? 'community-second-witness' : slug;
+  const [activeSlug, setActiveSlug] = useState<string>(() => normalizeSlug(initialCampaignSlug));
   useEffect(() => {
     if (initialCampaignSlug) {
-      setActiveSlug(initialCampaignSlug);
+      setActiveSlug(normalizeSlug(initialCampaignSlug));
     }
   }, [initialCampaignSlug]);
   const [activeTab, setActiveTab] = useState<CampaignTab>('verify');
@@ -893,7 +905,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
           fetchContributorProfile(voterUid).catch(() => null),
         ]);
         if (Array.isArray(listRes.campaigns)) {
-          setCampaigns(listRes.campaigns);
+          setCampaigns(listRes.campaigns.filter((c) => c.slug !== 'advent-nativity'));
         }
         if (Array.isArray(listRes.activity)) {
           setGlobalActivity(listRes.activity);
@@ -1713,7 +1725,11 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   const portalRoot = typeof document !== 'undefined' ? getModalPortalRoot() : null;
   const activeBoxKind = activeItem ? resolveBoxVisualKind(activeItem, voterUid) : 'ai';
   const coverage = getCampaignCoverageMetrics(activeCampaign);
-  const awaitingSecondCount = activeCampaign?.awaitingSecondWitnessCount ?? 0;
+  const awaitingSecondCount =
+    activeCampaign?.proposedCount ??
+    activeCampaign?.remainingProposed ??
+    activeCampaign?.awaitingSecondWitnessCount ??
+    0;
   const exceptionQueueCount =
     detail?.exceptionQueueCount ??
     activeCampaign?.exceptionQueueCount ??
@@ -1765,7 +1781,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   }
 
   const shortCampaignTitle =
-    activeCampaign?.title.replace(/\s*·.*$/, '') || 'Advent & Nativity';
+    activeCampaign?.title.replace(/\s*·.*$/, '') || 'Approve Proposed Mappings';
 
   return (
     <section
@@ -3058,7 +3074,7 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
             <section className="ch-coverage-card" data-testid="ch-hero-strip">
               <div className="ch-hero-top">
                 <span className="ch-season-tag">
-                  {activeCampaign ? getCampaignFocusPill(activeCampaign) : 'ADVENT · DEC 2026'}
+                  {activeCampaign ? getCampaignFocusPill(activeCampaign) : 'COMMUNITY 2ND WITNESS'}
                 </span>
                 <span className="ch-hero-progress-label" data-testid="ch-hero-progress-label">
                   {activeCampaign

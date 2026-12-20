@@ -80,7 +80,7 @@ export const ImprovementsFeedPanel: React.FC<ImprovementsFeedPanelProps> = ({
   const [filter, setFilter] = useState<ImprovementFeedFilter>('all');
   const [items, setItems] = useState<ImprovementFeedItem[]>([]);
   const [stats, setStats] = useState<ImprovementFeedStats>(EMPTY_STATS);
-  const [nextReviewDeepLink, setNextReviewDeepLink] = useState<string>('?campaign=advent-nativity');
+  const [nextReviewDeepLink, setNextReviewDeepLink] = useState<string>('?campaign=community-second-witness');
   const [loading, setLoading] = useState<boolean>(false);
   const [likingIds, setLikingIds] = useState<Record<string, boolean>>({});
   const [nudgedReviews, setNudgedReviews] = useState<Record<string, string>>({});
@@ -111,7 +111,7 @@ export const ImprovementsFeedPanel: React.FC<ImprovementsFeedPanelProps> = ({
       const optimisticLiked = !item.likedByMe;
       const optimisticCount = Math.max(0, item.likeCount + (optimisticLiked ? 1 : -1));
       const fallbackReviewLink =
-        item.reviewDeepLink || nextReviewDeepLink || '?campaign=advent-nativity';
+        item.reviewDeepLink || nextReviewDeepLink || '?campaign=community-second-witness';
 
       setLikingIds((prev) => ({ ...prev, [item.id]: true }));
       setItems((prev) =>
@@ -246,7 +246,7 @@ export const ImprovementsFeedPanel: React.FC<ImprovementsFeedPanelProps> = ({
             const relTime = formatRelativeTime(item.createdAt);
             const isPublicAuthor = Boolean(item.authorIsPublic && item.authorName);
             const reviewTarget =
-              item.reviewDeepLink || item.deepLink || '?campaign=advent-nativity';
+              item.reviewDeepLink || item.deepLink || '?campaign=community-second-witness';
             const nudgeTarget = nudgedReviews[item.id];
 
             return (
