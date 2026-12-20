@@ -1319,6 +1319,338 @@ export async function markAllNotificationsRead(): Promise<NotificationsResponse>
   }
 }
 
+export type ImprovementFeedFilter = 'all' | 'needs_review' | 'mappings' | 'product';
+
+export type ImprovementFeedKind =
+  | 'mapping_proposed'
+  | 'mapping_shipped'
+  | 'feedback_shipped'
+  | 'app_release'
+  | string;
+
+export interface ImprovementFeedItem {
+  id: string;
+  kind: ImprovementFeedKind;
+  title: string;
+  summary: string;
+  book?: string | null;
+  bookSlug?: string | null;
+  chapter?: number | null;
+  verse?: number | null;
+  verseRef?: string | null;
+  manuscriptId?: string | null;
+  manuscriptName?: string | null;
+  campaignId?: string | null;
+  needsSecondWitness: boolean;
+  deepLink?: string | null;
+  reviewDeepLink?: string | null;
+  authorName?: string | null;
+  authorIsPublic: boolean;
+  authorTierLevel?: number | null;
+  authorTierName?: string | null;
+  likeCount: number;
+  likedByMe: boolean;
+  createdAt: string;
+}
+
+export interface ImprovementFeedStats {
+  mappingsVerified: number;
+  mappingsProposed: number;
+  feedbackShipped: number;
+  totalLikes: number;
+}
+
+export interface ImprovementFeedResponse {
+  ok: boolean;
+  stats: ImprovementFeedStats;
+  nextReviewDeepLink: string | null;
+  items: ImprovementFeedItem[];
+  offlineFallback?: boolean;
+}
+
+export interface ImprovementLikeResponse {
+  ok: boolean;
+  itemId: string;
+  liked: boolean;
+  likeCount: number;
+  isItemNeedingReview: boolean;
+  suggestedReviewDeepLink: string | null;
+}
+
+const IMPROVEMENTS_FEED_CACHE_KEY = 'sb_improvements_feed_cache_v1';
+const IMPROVEMENTS_LIKES_CACHE_KEY = 'sb_improvements_likes_v1';
+
+const FALLBACK_APP_RELEASES: ImprovementFeedItem[] = [
+  {
+    id: 'rel:codex-continuous-reader',
+    kind: 'app_release',
+    title: 'Continuous Codex Folio Reader',
+    summary: 'Read Vaticanus, Sinaiticus, and Leningrad Codex folios continuously with original word alignment.',
+    manuscriptName: 'Codex Vaticanus',
+    needsSecondWitness: false,
+    deepLink: '?codex=codex-vaticanus',
+    authorName: 'SOURCES Team',
+    authorIsPublic: true,
+    likeCount: 0,
+    likedByMe: false,
+    createdAt: '2026-12-18T12:00:00.000Z',
+  },
+  {
+    id: 'rel:native-offline-packs',
+    kind: 'app_release',
+    title: 'Offline Manuscript Imagery Packs',
+    summary: 'Download curated high-res scroll folios for instant offline study on mobile.',
+    needsSecondWitness: false,
+    deepLink: '?drawer=offline',
+    authorName: 'SOURCES Team',
+    authorIsPublic: true,
+    likeCount: 0,
+    likedByMe: false,
+    createdAt: '2026-12-16T12:00:00.000Z',
+  },
+  {
+    id: 'rel:pinch-zoom-8handle-resize',
+    kind: 'app_release',
+    title: '8-Handle Folio Alignment & Pinch Zoom',
+    summary: 'Precision 8-handle word box adjustment and touch zoom for 2nd-witness manuscript reviews.',
+    needsSecondWitness: false,
+    deepLink: '?campaign=advent-nativity',
+    authorName: 'SOURCES Team',
+    authorIsPublic: true,
+    likeCount: 0,
+    likedByMe: false,
+    createdAt: '2026-12-14T12:00:00.000Z',
+  },
+];
+
+function readLocalLikedMap(): Record<string, boolean> {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(IMPROVEMENTS_LIKES_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalLikedMap(map: Record<string, boolean>): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(IMPROVEMENTS_LIKES_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readCachedFeedResponse(): ImprovementFeedResponse | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(IMPROVEMENTS_FEED_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ImprovementFeedResponse;
+    if (!parsed || !Array.isArray(parsed.items)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedFeedResponse(payload: ImprovementFeedResponse): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(IMPROVEMENTS_FEED_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function normalizeFeedItem(raw: Partial<ImprovementFeedItem>): ImprovementFeedItem {
+  const authorIsPublic = Boolean(raw.authorIsPublic && typeof raw.authorName === 'string' && raw.authorName.trim());
+  const needsSecondWitness = Boolean(raw.needsSecondWitness || raw.kind === 'mapping_proposed');
+  return {
+    id: String(raw.id || ''),
+    kind: String(raw.kind || 'app_release'),
+    title: String(raw.title || 'Community Improvement'),
+    summary: String(raw.summary || ''),
+    book: raw.book ?? null,
+    bookSlug: raw.bookSlug ?? null,
+    chapter: typeof raw.chapter === 'number' ? raw.chapter : null,
+    verse: typeof raw.verse === 'number' ? raw.verse : null,
+    verseRef: raw.verseRef ?? null,
+    manuscriptId: raw.manuscriptId ?? null,
+    manuscriptName: raw.manuscriptName ?? null,
+    campaignId: raw.campaignId ?? null,
+    needsSecondWitness,
+    deepLink: raw.deepLink ?? null,
+    reviewDeepLink: raw.reviewDeepLink ?? (needsSecondWitness ? raw.deepLink ?? '?campaign=advent-nativity' : null),
+    authorName: authorIsPublic ? String(raw.authorName).trim() : null,
+    authorIsPublic,
+    authorTierLevel: authorIsPublic && typeof raw.authorTierLevel === 'number' ? raw.authorTierLevel : null,
+    authorTierName: authorIsPublic && typeof raw.authorTierName === 'string' ? raw.authorTierName : null,
+    likeCount: typeof raw.likeCount === 'number' && Number.isFinite(raw.likeCount) ? Math.max(0, raw.likeCount) : 0,
+    likedByMe: Boolean(raw.likedByMe),
+    createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : new Date().toISOString(),
+  };
+}
+
+function filterFeedItems(items: ImprovementFeedItem[], filter: ImprovementFeedFilter): ImprovementFeedItem[] {
+  if (filter === 'needs_review') {
+    return items.filter((item) => item.needsSecondWitness);
+  }
+  if (filter === 'mappings') {
+    return items.filter((item) => item.kind === 'mapping_proposed' || item.kind === 'mapping_shipped');
+  }
+  if (filter === 'product') {
+    return items.filter((item) => item.kind === 'feedback_shipped' || item.kind === 'app_release');
+  }
+  return items;
+}
+
+export async function fetchImprovementsFeed(
+  filter: ImprovementFeedFilter = 'all',
+  limit = 40,
+): Promise<ImprovementFeedResponse> {
+  const anonUid = getOrCreateVoterUid();
+  try {
+    const res = await fetchOpsJson<ImprovementFeedResponse>(
+      `/api/improvements/feed?anonUid=${encodeURIComponent(anonUid)}&filter=${encodeURIComponent(
+        filter,
+      )}&limit=${encodeURIComponent(String(limit))}`,
+    );
+    const items = Array.isArray(res.items) ? res.items.map((it) => normalizeFeedItem(it)) : [];
+    const stats: ImprovementFeedStats = {
+      mappingsVerified: Number(res.stats?.mappingsVerified ?? 0),
+      mappingsProposed: Number(res.stats?.mappingsProposed ?? 0),
+      feedbackShipped: Number(res.stats?.feedbackShipped ?? 0),
+      totalLikes: Number(res.stats?.totalLikes ?? 0),
+    };
+    const nextReviewDeepLink =
+      typeof res.nextReviewDeepLink === 'string' && res.nextReviewDeepLink
+        ? res.nextReviewDeepLink
+        : items.find((i) => i.needsSecondWitness)?.reviewDeepLink ?? '?campaign=advent-nativity';
+
+    const normalized: ImprovementFeedResponse = {
+      ok: Boolean(res.ok),
+      stats,
+      nextReviewDeepLink,
+      items,
+      offlineFallback: false,
+    };
+
+    if (filter === 'all') {
+      writeCachedFeedResponse(normalized);
+    }
+
+    const likedMap = readLocalLikedMap();
+    for (const item of items) {
+      likedMap[item.id] = item.likedByMe;
+    }
+    writeLocalLikedMap(likedMap);
+
+    return normalized;
+  } catch {
+    const cached = readCachedFeedResponse();
+    const likedMap = readLocalLikedMap();
+    const baseItems = (cached?.items ?? FALLBACK_APP_RELEASES).map((it) => {
+      const localLiked = likedMap[it.id];
+      if (typeof localLiked === 'boolean' && localLiked !== it.likedByMe) {
+        return {
+          ...it,
+          likedByMe: localLiked,
+          likeCount: Math.max(0, it.likeCount + (localLiked ? 1 : -1)),
+        };
+      }
+      return it;
+    });
+
+    const filtered = filterFeedItems(baseItems, filter).slice(0, limit);
+    const stats: ImprovementFeedStats = cached?.stats ?? {
+      mappingsVerified: 0,
+      mappingsProposed: 0,
+      feedbackShipped: FALLBACK_APP_RELEASES.length,
+      totalLikes: Object.values(likedMap).filter(Boolean).length,
+    };
+    return {
+      ok: false,
+      stats,
+      nextReviewDeepLink:
+        cached?.nextReviewDeepLink ??
+        baseItems.find((i) => i.needsSecondWitness)?.reviewDeepLink ??
+        '?campaign=advent-nativity',
+      items: filtered,
+      offlineFallback: true,
+    };
+  }
+}
+
+export async function toggleImprovementLike(itemId: string): Promise<ImprovementLikeResponse> {
+  const cleanId = String(itemId || '').trim();
+  const anonUid = getOrCreateVoterUid();
+
+  try {
+    const res = await fetchOpsJson<ImprovementLikeResponse>('/api/improvements/like', {
+      method: 'POST',
+      body: JSON.stringify({ itemId: cleanId, anonUid }),
+    });
+    const likedMap = readLocalLikedMap();
+    likedMap[cleanId] = Boolean(res.liked);
+    writeLocalLikedMap(likedMap);
+
+    const cached = readCachedFeedResponse();
+    if (cached) {
+      const updatedItems = cached.items.map((item) =>
+        item.id === cleanId
+          ? {
+              ...item,
+              likedByMe: Boolean(res.liked),
+              likeCount: typeof res.likeCount === 'number' ? res.likeCount : item.likeCount,
+            }
+          : item,
+      );
+      writeCachedFeedResponse({ ...cached, items: updatedItems });
+    }
+
+    return {
+      ok: Boolean(res.ok),
+      itemId: res.itemId || cleanId,
+      liked: Boolean(res.liked),
+      likeCount: typeof res.likeCount === 'number' ? Math.max(0, res.likeCount) : 0,
+      isItemNeedingReview: Boolean(res.isItemNeedingReview),
+      suggestedReviewDeepLink: res.suggestedReviewDeepLink ?? '?campaign=advent-nativity',
+    };
+  } catch {
+    const likedMap = readLocalLikedMap();
+    const cached = readCachedFeedResponse();
+    const matched = cached?.items.find((it) => it.id === cleanId);
+    const prevLiked = typeof likedMap[cleanId] === 'boolean' ? likedMap[cleanId] : Boolean(matched?.likedByMe);
+    const nextLiked = !prevLiked;
+    likedMap[cleanId] = nextLiked;
+    writeLocalLikedMap(likedMap);
+
+    const baseCount = matched?.likeCount ?? 0;
+    const nextCount = Math.max(0, baseCount + (nextLiked ? 1 : -1));
+
+    if (cached) {
+      const updatedItems = cached.items.map((item) =>
+        item.id === cleanId ? { ...item, likedByMe: nextLiked, likeCount: nextCount } : item,
+      );
+      writeCachedFeedResponse({ ...cached, items: updatedItems });
+    }
+
+    return {
+      ok: true,
+      itemId: cleanId,
+      liked: nextLiked,
+      likeCount: nextCount,
+      isItemNeedingReview: Boolean(matched?.needsSecondWitness),
+      suggestedReviewDeepLink:
+        matched?.reviewDeepLink ?? cached?.nextReviewDeepLink ?? '?campaign=advent-nativity',
+    };
+  }
+}
+
 export function initAuthDeepLinkListener(): () => void {
   if (!Capacitor.isNativePlatform()) {
     return () => {};

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Activity,
   Award,
   Check,
   Cloud,
@@ -48,10 +49,11 @@ import {
 } from '../utils/offlineImageryManager';
 import { getModalPortalRoot } from '../utils/portalRoot';
 import { hapticLight, hapticMedium, hapticSelection } from '../utils/haptics';
+import { ImprovementsFeedPanel } from './ImprovementsFeedPanel';
 import { OptionalLoginPrompt } from './OptionalLoginPrompt';
 import '../styles/engagementHub.css';
 
-export type EngagementProfileTab = 'journey' | 'leaderboard' | 'offline';
+export type EngagementProfileTab = 'journey' | 'feed' | 'leaderboard' | 'offline';
 
 export interface EngagementProfileDrawerProps {
   isOpen: boolean;
@@ -61,6 +63,7 @@ export interface EngagementProfileDrawerProps {
   onClose: () => void;
   onOpenLogin?: () => void;
   onNavigateAction?: (actionKey: string) => void;
+  onNavigateDeepLink?: (deepLink: string) => void;
 }
 
 function formatMb(bytes: number, estimatedMb: number, downloadedFiles: number, totalFiles: number): string {
@@ -91,6 +94,7 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
   onClose,
   onOpenLogin,
   onNavigateAction,
+  onNavigateDeepLink,
 }) => {
   const [activeTab, setActiveTab] = useState<EngagementProfileTab>(initialTab);
   const [authSnap, setAuthSnap] = useState<AuthEngagementSnapshot>(() =>
@@ -287,7 +291,7 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
               </button>
             </div>
 
-            {/* 3-Tab Switcher */}
+            {/* 4-Tab Switcher */}
             <div className="eh-tabs" role="tablist" aria-label="Profile sections">
               <button
                 type="button"
@@ -300,8 +304,22 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
                   setActiveTab('journey');
                 }}
               >
-                <Compass size={15} aria-hidden="true" />
+                <Compass size={14} aria-hidden="true" />
                 <span>Journey</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'feed'}
+                className={`eh-tab-btn${activeTab === 'feed' ? ' is-active' : ''}`}
+                data-testid="profile-tab-feed"
+                onClick={() => {
+                  void hapticSelection();
+                  setActiveTab('feed');
+                }}
+              >
+                <Activity size={14} aria-hidden="true" />
+                <span>Feed</span>
               </button>
               <button
                 type="button"
@@ -314,7 +332,7 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
                   setActiveTab('leaderboard');
                 }}
               >
-                <Trophy size={15} aria-hidden="true" />
+                <Trophy size={14} aria-hidden="true" />
                 <span>Leaderboard</span>
               </button>
               <button
@@ -328,12 +346,26 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
                   setActiveTab('offline');
                 }}
               >
-                <CloudDownload size={15} aria-hidden="true" />
+                <CloudDownload size={14} aria-hidden="true" />
                 <span>Offline</span>
               </button>
             </div>
 
             <div className="eh-body">
+              {activeTab === 'feed' && (
+                <ImprovementsFeedPanel
+                  isActive={isOpen && activeTab === 'feed'}
+                  onNavigateDeepLink={(deepLink) => {
+                    if (onNavigateDeepLink) {
+                      onNavigateDeepLink(deepLink);
+                    }
+                    if (!/[?&](drawer|tab)=(profile|journey|feed|leaderboard|offline)\b/i.test(deepLink)) {
+                      onClose();
+                    }
+                  }}
+                />
+              )}
+
               {activeTab === 'journey' && (
                 <>
                   {/* Tier Hero Card */}

@@ -364,9 +364,23 @@ export function App() {
   const [authEngagement, setAuthEngagement] = useState<AuthEngagementSnapshot>(() =>
     getAuthEngagementSnapshot(),
   );
-  const [profileDrawerOpen, setProfileDrawerOpen] = useState<boolean>(false);
-  const [profileInitialTab, setProfileInitialTab] =
-    useState<EngagementProfileTab>('journey');
+  const initialFeedRequested = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return (
+        params.get('feed') === '1' ||
+        params.get('drawer') === 'feed' ||
+        params.get('tab') === 'feed'
+      );
+    } catch {
+      return false;
+    }
+  }, []);
+  const [profileDrawerOpen, setProfileDrawerOpen] = useState<boolean>(initialFeedRequested);
+  const [profileInitialTab, setProfileInitialTab] = useState<EngagementProfileTab>(
+    initialFeedRequested ? 'feed' : 'journey',
+  );
   const [notificationsDrawerOpen, setNotificationsDrawerOpen] = useState<boolean>(false);
   const [optionalLoginState, setOptionalLoginState] = useState<{
     isOpen: boolean;
@@ -1705,9 +1719,14 @@ export function App() {
           typeof window !== 'undefined' ? window.location.origin : 'https://sources-bible-mobile.pages.dev';
         const parsed = new URL(deepLink, origin);
         const params = parsed.searchParams;
-        const drawer = params.get('drawer');
+        const drawer = params.get('drawer') || params.get('tab');
         if (drawer === 'profile' || drawer === 'journey') {
           setProfileInitialTab('journey');
+          setProfileDrawerOpen(true);
+          return;
+        }
+        if (drawer === 'feed' || params.get('feed') === '1') {
+          setProfileInitialTab('feed');
           setProfileDrawerOpen(true);
           return;
         }
@@ -1722,6 +1741,8 @@ export function App() {
           return;
         }
 
+        setProfileDrawerOpen(false);
+
         const codex = params.get('codex');
         if (
           codex === 'codex-vaticanus' ||
@@ -1729,6 +1750,16 @@ export function App() {
           codex === 'leningrad-codex'
         ) {
           handleOpenCodexFromSource(codex, params.get('folio'));
+          return;
+        }
+
+        const campaignParam = params.get('campaign');
+        const gameParam = params.get('game');
+        if (campaignParam || gameParam === 'campaign' || params.get('review') === '1') {
+          handleOpenDailyGame('campaign');
+          if (campaignParam) {
+            setCampaignSlugOverride(campaignParam);
+          }
           return;
         }
 
@@ -1741,16 +1772,6 @@ export function App() {
           handleJumpToVerse(bookParam, safeCh, safeV);
           if (params.has('verse') || params.has('v') || params.has('manuscript')) {
             setProvenanceOpen(true);
-          }
-          return;
-        }
-
-        const campaignParam = params.get('campaign');
-        const gameParam = params.get('game');
-        if (campaignParam || gameParam === 'campaign') {
-          handleOpenDailyGame('campaign');
-          if (campaignParam) {
-            setCampaignSlugOverride(campaignParam);
           }
           return;
         }
@@ -2100,7 +2121,7 @@ export function App() {
         onDismiss={readingTimer.dismissOfflineOffer}
       />
 
-      {/* 5-Tier Engagement Ladder, Opt-In Leaderboard & Offline Packs Drawer */}
+      {/* 5-Tier Engagement Ladder, Shipped Feed, Opt-In Leaderboard & Offline Packs Drawer */}
       <EngagementProfileDrawer
         isOpen={profileDrawerOpen}
         initialTab={profileInitialTab}
@@ -2113,6 +2134,7 @@ export function App() {
           setOptionalLoginState({ isOpen: true, reason: 'manual' });
         }}
         onNavigateAction={handleNavigateProfileAction}
+        onNavigateDeepLink={handleNavigateNotificationDeepLink}
       />
 
       {/* Notifications Drawer */}
