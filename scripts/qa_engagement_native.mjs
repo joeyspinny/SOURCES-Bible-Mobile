@@ -217,7 +217,7 @@ function createMockOpsState() {
     isCoCreator: false,
     showOnLeaderboard: false,
     displayName: 'Scribe Micah',
-    rank: 4,
+    rank: 5,
     counts: {
       validations: 4,
       proposedFixes: 2,
@@ -270,6 +270,8 @@ function createMockOpsState() {
         rank: 1,
         id: 'u-co-1',
         displayName: 'Miriam K.',
+        isAnonymous: false,
+        showOnLeaderboard: true,
         tierLevel: 5,
         tierName: 'Co-Creator',
         xp: 1120,
@@ -281,6 +283,8 @@ function createMockOpsState() {
         rank: 2,
         id: 'u-st-2',
         displayName: 'Elena Vance',
+        isAnonymous: false,
+        showOnLeaderboard: true,
         tierLevel: 4,
         tierName: 'Steward',
         xp: 640,
@@ -290,14 +294,40 @@ function createMockOpsState() {
       },
       {
         rank: 3,
-        id: 'u-sc-3',
+        id: 'u-anon-853',
+        displayName: 'Anonymous Scribe #853',
+        isAnonymous: true,
+        showOnLeaderboard: false,
+        tier: { level: 3, name: 'Scribe' },
+        xp: 410,
+        acceptedMappings: 2,
+        feedbackActedOn: 0,
+        validations: 11,
+      },
+      {
+        rank: 4,
+        id: 'u-sc-4',
         displayName: 'David R.',
+        isAnonymous: false,
+        showOnLeaderboard: true,
         tierLevel: 3,
         tierName: 'Scribe',
         xp: 340,
         acceptedFixes: 1,
         feedbackActedOn: 0,
         validationsCount: 9,
+      },
+      {
+        rank: 6,
+        id: 'u-anon-482',
+        displayName: 'Anonymous Witness #482',
+        isAnonymous: true,
+        showOnLeaderboard: false,
+        tier: { level: 2, name: 'Witness' },
+        xp: 145,
+        acceptedMappings: 0,
+        feedbackActedOn: 0,
+        validations: 6,
       },
     ],
     feedStats: {
@@ -505,27 +535,28 @@ async function setupRoutes(page, distDir, mockState, capturedRemoteImageUrls) {
     }
 
     if (pathname === '/api/engagement/leaderboard') {
-      const entries = [...mockState.leaderboardBase];
       const selfEntry = {
-        rank: 4,
+        rank: 5,
         id: 'self-user',
-        displayName: mockState.displayName || 'Scribe Micah',
-        tierLevel: mockState.tierLevel,
-        tierName: mockState.tierName,
+        displayName: mockState.showOnLeaderboard
+          ? mockState.displayName || 'Scribe Micah'
+          : 'Anonymous Scribe #482',
+        isAnonymous: !mockState.showOnLeaderboard,
+        showOnLeaderboard: mockState.showOnLeaderboard,
+        tier: { level: mockState.tierLevel, name: mockState.tierName },
         xp: mockState.xp,
-        acceptedFixes: mockState.counts.acceptedFixes,
+        acceptedMappings: mockState.counts.acceptedFixes,
         feedbackActedOn: mockState.counts.feedbackActedOn,
-        validationsCount: mockState.counts.validations,
+        validations: mockState.counts.validations,
         isSelf: true,
       };
-      if (mockState.showOnLeaderboard) {
-        entries.push(selfEntry);
-      }
+      const entries = [...mockState.leaderboardBase, selfEntry].sort((a, b) => a.rank - b.rank);
       return json({
         ok: true,
         entries,
         self: selfEntry,
-        totalOptedIn: entries.length,
+        totalParticipants: entries.length,
+        totalOptedIn: entries.filter((e) => !e.isAnonymous).length,
       });
     }
 
@@ -1401,6 +1432,7 @@ async function runViewportAudit({ browser, baseUrl, distDir, vp, screenshotsDir 
     // Switch to Leaderboard tab
     await clickVisible(page, '[data-testid="profile-tab-leaderboard"]', 8000);
     await waitVisible(page, '[data-testid="leaderboard-optin-toggle"]', 8000);
+    await waitVisible(page, '[data-testid="leaderboard-entry-row"]', 8000);
 
     const beforeChecked = await page
       .locator('[data-testid="leaderboard-optin-toggle"]')
@@ -1409,23 +1441,119 @@ async function runViewportAudit({ browser, baseUrl, distDir, vp, screenshotsDir 
       failures.push(`Expected leaderboard-optin-toggle default OFF ("false"), got "${beforeChecked}"`);
     }
 
+    const lbInitialCheck = await page.evaluate(() => {
+      const drawer = document.querySelector('[data-testid="engagement-profile-drawer"]');
+      const standing = document.querySelector('[data-testid="leaderboard-your-standing"]');
+      const section = document.querySelector('[data-testid="community-leaderboard-section"]');
+      const rows = Array.from(document.querySelectorAll('[data-testid="leaderboard-entry-row"]'));
+      const drawerText = drawer?.textContent || '';
+      const standingText = standing?.textContent || '';
+      const sectionText = section?.textContent || '';
+      const rowDetails = rows.map((row) => ({
+        id: row.getAttribute('data-entry-id') || '',
+        isAnonymous: row.getAttribute('data-is-anonymous') === 'true',
+        isSelf: row.getAttribute('data-is-self') === 'true',
+        text: row.textContent || '',
+        hasAnonTag: Boolean(row.querySelector('.eh-lb-tag--anon')),
+        hasSelfTag: Boolean(row.querySelector('.eh-lb-tag--self')),
+      }));
+      return {
+        overflowX: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+        hasUndefined: /\bundefined\b/i.test(drawerText),
+        hasNaN: /\bNaN\b/.test(drawerText),
+        hasAnonSubtitle: drawerText.includes('anonymous placeholder'),
+        standingText,
+        sectionText,
+        rowDetails,
+      };
+    });
+
+    if (lbInitialCheck.overflowX > 0) {
+      failures.push(`Leaderboard initial horizontal overflow: ${lbInitialCheck.overflowX}px`);
+    }
+    if (lbInitialCheck.hasUndefined || lbInitialCheck.hasNaN) {
+      failures.push('Leaderboard initial DOM contains "undefined" or "NaN"');
+    }
+    if (!lbInitialCheck.hasAnonSubtitle) {
+      failures.push('Leaderboard visibility toggle missing anonymous placeholder subtitle');
+    }
+    if (!lbInitialCheck.standingText.includes('(Anonymous on board)') || lbInitialCheck.standingText.includes('(Hidden)')) {
+      failures.push(`Expected Your Standing to show "(Anonymous on board)", got "${lbInitialCheck.standingText}"`);
+    }
+    if (!lbInitialCheck.sectionText.includes('Community Leaderboard (6)')) {
+      failures.push(`Expected header "Community Leaderboard (6)", got "${lbInitialCheck.sectionText}"`);
+    }
+    if (!lbInitialCheck.sectionText.includes('Mobile & Desktop combined · Non-opted-in members shown anonymously')) {
+      failures.push('Missing unified leaderboard subtitle "Mobile & Desktop combined · Non-opted-in members shown anonymously"');
+    }
+    if (lbInitialCheck.rowDetails.length !== 6) {
+      failures.push(`Expected 6 unified leaderboard rows, got ${lbInitialCheck.rowDetails.length}`);
+    }
+    const namedRow = lbInitialCheck.rowDetails.find((r) => r.text.includes('Miriam K.'));
+    const anonNestedRow = lbInitialCheck.rowDetails.find((r) => r.text.includes('Anonymous Scribe #853'));
+    const anonWitnessRow = lbInitialCheck.rowDetails.find((r) => r.text.includes('Anonymous Witness #482'));
+    const selfInitialRow = lbInitialCheck.rowDetails.find((r) => r.isSelf);
+    if (!namedRow || namedRow.hasAnonTag) {
+      failures.push('Expected opted-in user "Miriam K." without Anonymous tag');
+    }
+    if (!anonNestedRow || !anonNestedRow.hasAnonTag || !anonNestedRow.text.includes('Tier 3 Scribe · 2 fixes · 11 reviews')) {
+      failures.push(`Nested anonymous entry "Anonymous Scribe #853" failed normalization/badge: ${JSON.stringify(anonNestedRow)}`);
+    }
+    if (!anonWitnessRow || !anonWitnessRow.hasAnonTag || !anonWitnessRow.text.includes('Tier 2 Witness · 0 fixes · 6 reviews')) {
+      failures.push(`Nested anonymous entry "Anonymous Witness #482" failed normalization/badge: ${JSON.stringify(anonWitnessRow)}`);
+    }
+    if (!selfInitialRow || !selfInitialRow.hasSelfTag || !selfInitialRow.hasAnonTag) {
+      failures.push(`Expected opted-out self row to show both Anonymous and You tags: ${JSON.stringify(selfInitialRow)}`);
+    }
+
     await clickVisible(page, '[data-testid="leaderboard-optin-toggle"]', 8000);
     await waitUntil(
       page,
-      () => document.querySelector('[data-testid="leaderboard-optin-toggle"]')?.getAttribute('aria-checked') === 'true',
+      () => {
+        const toggle = document.querySelector('[data-testid="leaderboard-optin-toggle"]');
+        const selfRow = document.querySelector('[data-testid="leaderboard-entry-row"][data-is-self="true"]');
+        return (
+          toggle?.getAttribute('aria-checked') === 'true' &&
+          selfRow?.getAttribute('data-is-anonymous') === 'false' &&
+          Boolean(selfRow?.textContent?.includes('Scribe Micah'))
+        );
+      },
       8000,
-      'leaderboard opt-in toggle true',
+      'leaderboard opt-in toggle true and self row updated to named entry',
     );
     summary.leaderboardOptInToggled = true;
 
-    const lbOverflow = await page.evaluate(() =>
-      Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
-    );
-    if (lbOverflow > 0) {
-      failures.push(`Profile Leaderboard tab horizontal overflow: ${lbOverflow}px`);
+    const lbAfterToggleCheck = await page.evaluate(() => {
+      const drawer = document.querySelector('[data-testid="engagement-profile-drawer"]');
+      const standing = document.querySelector('[data-testid="leaderboard-your-standing"]');
+      const selfRow = document.querySelector('[data-testid="leaderboard-entry-row"][data-is-self="true"]');
+      return {
+        overflowX: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+        hasUndefined: /\bundefined\b/i.test(drawer?.textContent || ''),
+        standingHasAnon: (standing?.textContent || '').includes('(Anonymous on board)'),
+        selfHasAnonTag: Boolean(selfRow?.querySelector('.eh-lb-tag--anon')),
+        selfHasYouTag: Boolean(selfRow?.querySelector('.eh-lb-tag--self')),
+      };
+    });
+    if (lbAfterToggleCheck.overflowX > 0) {
+      failures.push(`Profile Leaderboard tab horizontal overflow after toggle: ${lbAfterToggleCheck.overflowX}px`);
+    }
+    if (lbAfterToggleCheck.hasUndefined) {
+      failures.push('Leaderboard DOM contains "undefined" after toggle');
+    }
+    if (lbAfterToggleCheck.standingHasAnon) {
+      failures.push('Your Standing still shows "(Anonymous on board)" after opting in');
+    }
+    if (lbAfterToggleCheck.selfHasAnonTag || !lbAfterToggleCheck.selfHasYouTag) {
+      failures.push(`Expected opted-in self row to keep You tag and drop Anonymous tag: ${JSON.stringify(lbAfterToggleCheck)}`);
     }
 
     if (screenshotsDir && vp.vw === 375) {
+      await page.evaluate(() => {
+        const section = document.querySelector('[data-testid="community-leaderboard-section"]');
+        section?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      });
+      await page.waitForTimeout(200);
       await page.screenshot({ path: path.join(screenshotsDir, 'mobile-qa-leaderboard-375.png') });
     }
 

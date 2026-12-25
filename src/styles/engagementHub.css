@@ -612,6 +612,19 @@
 }
 
 /* Leaderboard Rows */
+.eh-lb-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.eh-lb-sub {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #bfb4a1;
+}
+
 .eh-lb-list {
   display: flex;
   flex-direction: column;
@@ -627,6 +640,7 @@
   border-radius: 12px;
   border: 1px solid rgba(244, 236, 224, 0.1);
   background: rgba(9, 13, 21, 0.65);
+  min-width: 0;
 }
 
 .eh-lb-row.is-self {
@@ -634,10 +648,19 @@
   background: rgba(229, 185, 92, 0.09);
 }
 
+.eh-lb-row.is-anon {
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
 .eh-lb-left {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.eh-lb-info {
   min-width: 0;
   flex: 1;
 }
@@ -649,21 +672,69 @@
   font-weight: 700;
   color: #e5b95c;
   text-align: center;
+  flex-shrink: 0;
 }
 
 .eh-lb-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   font-size: 13.5px;
   font-weight: 600;
   color: #f4ece0;
+  min-width: 0;
+}
+
+.eh-lb-name-text {
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.eh-lb-row.is-anon .eh-lb-name-text {
+  color: #ded6c8;
+}
+
+.eh-lb-standing-status {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #c5baa8;
+}
+
+.eh-lb-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.45;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.eh-lb-tag--anon {
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.eh-lb-tag--self {
+  border: 1px solid rgba(229, 185, 92, 0.58);
+  background: rgba(229, 185, 92, 0.2);
+  color: #f7db98;
+}
+
 .eh-lb-meta {
   font-size: 11.5px;
+  line-height: 1.35;
   color: #bfb4a1;
-  margin-top: 2px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
 }
 
 .eh-lb-xp {
@@ -672,6 +743,7 @@
   font-weight: 600;
   color: #f7db98;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Offline Packs */
@@ -1339,5 +1411,23 @@
   .eh-feed-filter-pill {
     font-size: 11px;
     padding: 6px 8px;
+  }
+
+  .eh-card {
+    padding: 11px 11px;
+  }
+
+  .eh-lb-row {
+    padding: 9px 10px;
+    gap: 8px;
+  }
+
+  .eh-lb-left {
+    gap: 8px;
+  }
+
+  .eh-lb-rank {
+    min-width: 22px;
+    font-size: 12px;
   }
 }

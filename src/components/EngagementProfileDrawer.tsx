@@ -195,7 +195,7 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
     setProfileNotice(
       nextVal
         ? 'Your display name is now visible on the public leaderboard.'
-        : 'Your name is hidden from the public leaderboard.',
+        : 'Your name is hidden — you now appear under an anonymous placeholder.',
     );
   }, [authSnap.engagement.showOnLeaderboard, nameInput]);
 
@@ -537,7 +537,25 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
                 </>
               )}
 
-              {activeTab === 'leaderboard' && (
+              {activeTab === 'leaderboard' && (() => {
+                const selfStanding = leaderboard?.self ?? null;
+                const standingRank =
+                  selfStanding && selfStanding.rank > 0
+                    ? selfStanding.rank
+                    : engagement.rank;
+                const standingTierLevel = selfStanding?.tierLevel ?? engagement.tierLevel;
+                const standingTierName = selfStanding?.tierName ?? engagement.tierName;
+                const standingXp = selfStanding?.xp ?? engagement.xp;
+                const standingAcceptedFixes =
+                  selfStanding?.acceptedFixes ?? engagement.counts.acceptedFixes;
+                const standingFeedbackActedOn =
+                  selfStanding?.feedbackActedOn ?? engagement.counts.feedbackActedOn;
+                const standingValidationsCount =
+                  selfStanding?.validationsCount ?? engagement.counts.validations;
+                const participantCount =
+                  leaderboard?.totalParticipants ?? leaderboard?.entries.length ?? 0;
+
+                return (
                 <>
                   {/* Explicit Privacy Opt-In Toggle + Name Editor */}
                   <section className="eh-card" aria-label="Leaderboard privacy settings">
@@ -550,7 +568,7 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
                       <div className="eh-toggle-text">
                         <div className="eh-toggle-title">Show my name on leaderboard</div>
                         <div className="eh-toggle-sub">
-                          Off by default. Turn on only if you want your display name shown publicly.
+                          Off by default. You still appear on the leaderboard under an anonymous placeholder unless you turn this on.
                         </div>
                       </div>
                       <button
@@ -600,47 +618,60 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
                   </section>
 
                   {/* Private Standing Summary (always visible even when opted out) */}
-                  <section className="eh-card eh-card--gold" aria-label="Your private standing">
+                  <section
+                    className="eh-card eh-card--gold"
+                    aria-label="Your private standing"
+                    data-testid="leaderboard-your-standing"
+                  >
                     <p className="eh-section-label">Your Standing (Private to You)</p>
                     <div className="eh-lb-row is-self" style={{ border: 0, padding: 0, background: 'transparent' }}>
                       <div className="eh-lb-left">
                         <span className="eh-lb-rank">
-                          {leaderboard?.self?.rank
-                            ? `#${leaderboard.self.rank}`
-                            : engagement.rank
-                              ? `#${engagement.rank}`
-                              : '—'}
+                          {standingRank ? `#${standingRank}` : '—'}
                         </span>
-                        <div style={{ minWidth: 0 }}>
+                        <div className="eh-lb-info">
                           <div className="eh-lb-name">
-                            {engagement.displayName || getEffectiveContributorName()}
-                            {!engagement.showOnLeaderboard ? ' (Hidden)' : ''}
+                            <span className="eh-lb-name-text">
+                              {engagement.displayName || getEffectiveContributorName()}
+                            </span>
+                            {!engagement.showOnLeaderboard && (
+                              <span className="eh-lb-standing-status">(Anonymous on board)</span>
+                            )}
                           </div>
                           <div className="eh-lb-meta">
-                            Tier {engagement.tierLevel} {engagement.tierName} ·{' '}
-                            {engagement.counts.acceptedFixes} accepted fixes ·{' '}
-                            {engagement.counts.feedbackActedOn} feedback acted on
+                            Tier {standingTierLevel} {standingTierName} ·{' '}
+                            {standingAcceptedFixes} accepted fixes ·{' '}
+                            {standingValidationsCount} reviews ·{' '}
+                            {standingFeedbackActedOn} feedback acted on
                           </div>
                         </div>
                       </div>
-                      <span className="eh-lb-xp">{engagement.xp} XP</span>
+                      <span className="eh-lb-xp">{standingXp} XP</span>
                     </div>
                   </section>
 
-                  {/* Public Opted-In Contributors */}
-                  <section className="eh-card" aria-label="Opted-in contributor leaderboard">
-                    <p className="eh-section-label">
-                      Opted-In Contributors ({leaderboard?.entries.length ?? 0})
-                    </p>
+                  {/* Unified Community Leaderboard (Opted-In + Anonymous Placeholders) */}
+                  <section
+                    className="eh-card"
+                    aria-label="Community leaderboard"
+                    data-testid="community-leaderboard-section"
+                  >
+                    <div className="eh-lb-head">
+                      <p className="eh-section-label">
+                        Community Leaderboard ({participantCount})
+                      </p>
+                      <p className="eh-lb-sub">
+                        Mobile &amp; Desktop combined · Non-opted-in members shown anonymously
+                      </p>
+                    </div>
                     {loadingLb ? (
                       <p className="eh-tier-sub">Loading contributor standings…</p>
                     ) : !leaderboard || leaderboard.entries.length === 0 ? (
                       <div className="eh-empty-state">
                         <Shield size={22} color="#e5b95c" aria-hidden="true" />
                         <p>
-                          No contributors have opted into the public leaderboard yet. Toggle
-                          &ldquo;Show my name on leaderboard&rdquo; above if you&apos;d like to lead
-                          the way.
+                          No community standings yet. Validate a word box or explore
+                          manuscripts to appear on the leaderboard.
                         </p>
                       </div>
                     ) : (
@@ -648,15 +679,29 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
                         {leaderboard.entries.map((entry) => (
                           <div
                             key={`${entry.rank}-${entry.id}`}
-                            className={`eh-lb-row${entry.isSelf ? ' is-self' : ''}`}
+                            className={`eh-lb-row${entry.isSelf ? ' is-self' : ''}${
+                              entry.isAnonymous ? ' is-anon' : ''
+                            }`}
+                            data-testid="leaderboard-entry-row"
+                            data-entry-id={entry.id}
+                            data-is-anonymous={entry.isAnonymous ? 'true' : 'false'}
+                            data-is-self={entry.isSelf ? 'true' : 'false'}
                           >
                             <div className="eh-lb-left">
                               <span className="eh-lb-rank">#{entry.rank}</span>
-                              <div style={{ minWidth: 0 }}>
-                                <div className="eh-lb-name">{entry.displayName}</div>
+                              <div className="eh-lb-info">
+                                <div className="eh-lb-name">
+                                  <span className="eh-lb-name-text">{entry.displayName}</span>
+                                  {entry.isAnonymous === true && (
+                                    <span className="eh-lb-tag eh-lb-tag--anon">Anonymous</span>
+                                  )}
+                                  {entry.isSelf === true && (
+                                    <span className="eh-lb-tag eh-lb-tag--self">You</span>
+                                  )}
+                                </div>
                                 <div className="eh-lb-meta">
                                   Tier {entry.tierLevel} {entry.tierName} · {entry.acceptedFixes} fixes ·{' '}
-                                  {entry.feedbackActedOn} feedback
+                                  {entry.validationsCount} reviews
                                 </div>
                               </div>
                             </div>
@@ -667,7 +712,8 @@ export const EngagementProfileDrawer: React.FC<EngagementProfileDrawerProps> = (
                     )}
                   </section>
                 </>
-              )}
+                );
+              })()}
 
               {activeTab === 'offline' && (
                 <>

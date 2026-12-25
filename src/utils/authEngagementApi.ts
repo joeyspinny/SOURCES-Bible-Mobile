@@ -151,12 +151,15 @@ export interface LeaderboardEntry {
   feedbackActedOn: number;
   validationsCount: number;
   isSelf?: boolean;
+  isAnonymous?: boolean;
+  showOnLeaderboard?: boolean;
 }
 
 export interface LeaderboardResponse {
   ok: boolean;
   entries: LeaderboardEntry[];
   self: LeaderboardEntry | null;
+  totalParticipants?: number;
   totalOptedIn: number;
 }
 
@@ -1181,22 +1184,162 @@ export async function trackEngagementEvent(
 
 export async function fetchLeaderboard(limit = 30): Promise<LeaderboardResponse> {
   const anonUid = getOrCreateVoterUid();
+  const selfIds = new Set<string>();
+  if (anonUid) selfIds.add(anonUid);
+  if (snapshot.user?.id) selfIds.add(snapshot.user.id);
+
+  const toSafeInt = (val: unknown, fallback = 0): number => {
+    const n =
+      typeof val === 'number'
+        ? val
+        : typeof val === 'string' && val.trim() !== ''
+          ? Number(val)
+          : NaN;
+    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : fallback;
+  };
+
+  const normalizeLeaderboardEntry = (
+    raw: unknown,
+    idx: number,
+    ids: Set<string>,
+  ): LeaderboardEntry => {
+    const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const tierObj = (
+      obj.tier && typeof obj.tier === 'object' ? obj.tier : null
+    ) as Record<string, unknown> | null;
+
+    const xp = toSafeInt(obj.xp, 0);
+    const acceptedFixes = toSafeInt(
+      obj.acceptedFixes !== undefined ? obj.acceptedFixes : obj.acceptedMappings,
+      0,
+    );
+    const feedbackActedOn = toSafeInt(obj.feedbackActedOn, 0);
+    const validationsCount = toSafeInt(
+      obj.validationsCount !== undefined ? obj.validationsCount : obj.validations,
+      0,
+    );
+
+    const rawTierLevel =
+      obj.tierLevel !== undefined
+        ? obj.tierLevel
+        : tierObj && tierObj.level !== undefined
+          ? tierObj.level
+          : undefined;
+    const parsedTierLevel = toSafeInt(rawTierLevel, 0);
+    const computedTierLevel = computeTierFromStats(xp, {
+      validations: validationsCount,
+      proposedFixes: 0,
+      acceptedFixes,
+      feedbackSubmitted: 0,
+      feedbackActedOn,
+      offlinePacks: 0,
+      explorationActions: 0,
+    });
+    const tierLevel = (
+      parsedTierLevel >= 1 && parsedTierLevel <= 5 ? parsedTierLevel : computedTierLevel
+    ) as TierLevel;
+    const tierDef = getTierForLevel(tierLevel);
+
+    const rawTierName =
+      typeof obj.tierName === 'string' && obj.tierName.trim()
+        ? obj.tierName.trim()
+        : tierObj && typeof tierObj.name === 'string' && tierObj.name.trim()
+          ? tierObj.name.trim()
+          : '';
+    const tierName = rawTierName || tierDef.name;
+
+    const id =
+      typeof obj.id === 'string' && obj.id.trim()
+        ? obj.id.trim()
+        : typeof obj.userId === 'string' && obj.userId.trim()
+          ? obj.userId.trim()
+          : typeof obj.voterUid === 'string' && obj.voterUid.trim()
+            ? obj.voterUid.trim()
+            : idx >= 0
+              ? `lb-${idx + 1}`
+              : snapshot.user?.id ?? anonUid;
+
+    const fallbackRank = idx >= 0 ? idx + 1 : 0;
+    const parsedRank = toSafeInt(obj.rank, 0);
+    const rank = parsedRank > 0 ? parsedRank : fallbackRank;
+
+    const rawDisplayName =
+      typeof obj.displayName === 'string' && obj.displayName.trim()
+        ? obj.displayName.trim()
+        : typeof obj.name === 'string' && obj.name.trim()
+          ? obj.name.trim()
+          : '';
+
+    const hasExplicitAnon = typeof obj.isAnonymous === 'boolean';
+    const hasExplicitShow = typeof obj.showOnLeaderboard === 'boolean';
+    const showOnLeaderboard = hasExplicitShow
+      ? (obj.showOnLeaderboard as boolean)
+      : hasExplicitAnon
+        ? !(obj.isAnonymous as boolean)
+        : !/^Anonymous\b/i.test(rawDisplayName);
+    const isAnonymous = hasExplicitAnon
+      ? (obj.isAnonymous as boolean)
+      : !showOnLeaderboard;
+
+    const displayName =
+      rawDisplayName ||
+      (isAnonymous ? `Anonymous ${tierName}` : 'Community Contributor');
+
+    const matchesSelfId =
+      ids.has(id) ||
+      (typeof obj.userId === 'string' && ids.has(obj.userId.trim())) ||
+      (typeof obj.voterUid === 'string' && ids.has(obj.voterUid.trim()));
+    const isSelf =
+      typeof obj.isSelf === 'boolean' ? obj.isSelf || matchesSelfId : matchesSelfId;
+
+    return {
+      rank,
+      id,
+      displayName,
+      tierLevel,
+      tierName,
+      xp,
+      acceptedFixes,
+      feedbackActedOn,
+      validationsCount,
+      isSelf,
+      isAnonymous,
+      showOnLeaderboard,
+    };
+  };
+
   try {
-    const res = await fetchOpsJson<LeaderboardResponse>(
+    const res = await fetchOpsJson<{
+      ok?: boolean;
+      entries?: unknown[];
+      self?: unknown;
+      totalParticipants?: number;
+      totalOptedIn?: number;
+    }>(
       `/api/engagement/leaderboard?anonUid=${encodeURIComponent(anonUid)}&limit=${encodeURIComponent(
         String(limit),
       )}`,
     );
+    const entries = Array.isArray(res.entries)
+      ? res.entries.map((entry, idx) => normalizeLeaderboardEntry(entry, idx, selfIds))
+      : [];
+    const self = res.self
+      ? normalizeLeaderboardEntry(res.self, -1, selfIds)
+      : entries.find((entry) => entry.isSelf) ?? null;
+    const totalParticipants =
+      typeof res.totalParticipants === 'number' && Number.isFinite(res.totalParticipants)
+        ? Math.max(0, Math.round(res.totalParticipants))
+        : entries.length;
+    const totalOptedIn =
+      typeof res.totalOptedIn === 'number' && Number.isFinite(res.totalOptedIn)
+        ? Math.max(0, Math.round(res.totalOptedIn))
+        : entries.filter((entry) => !entry.isAnonymous).length;
     return {
       ok: Boolean(res.ok),
-      entries: Array.isArray(res.entries) ? res.entries : [],
-      self: res.self ?? null,
-      totalOptedIn:
-        typeof res.totalOptedIn === 'number'
-          ? res.totalOptedIn
-          : Array.isArray(res.entries)
-            ? res.entries.length
-            : 0,
+      entries,
+      self,
+      totalParticipants,
+      totalOptedIn,
     };
   } catch {
     const eng = snapshot.engagement;
@@ -1206,7 +1349,9 @@ export async function fetchLeaderboard(limit = 30): Promise<LeaderboardResponse>
       self: {
         rank: eng.rank ?? 0,
         id: snapshot.user?.id ?? anonUid,
-        displayName: eng.displayName || 'Anonymous Explorer',
+        displayName: eng.showOnLeaderboard
+          ? eng.displayName || 'Community Explorer'
+          : `Anonymous ${eng.tierName}`,
         tierLevel: eng.tierLevel,
         tierName: eng.tierName,
         xp: eng.xp,
@@ -1214,7 +1359,10 @@ export async function fetchLeaderboard(limit = 30): Promise<LeaderboardResponse>
         feedbackActedOn: eng.counts.feedbackActedOn,
         validationsCount: eng.counts.validations,
         isSelf: true,
+        isAnonymous: !eng.showOnLeaderboard,
+        showOnLeaderboard: eng.showOnLeaderboard,
       },
+      totalParticipants: 0,
       totalOptedIn: 0,
     };
   }
