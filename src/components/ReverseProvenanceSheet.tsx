@@ -1574,7 +1574,7 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
   const boxDragRef = useRef<{
     pointerId: number;
     slideKey: string;
-    mode: 'move' | 'nw' | 'ne' | 'sw' | 'se';
+    mode: 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
     startX: number;
     startY: number;
     startBox: PixelBox;
@@ -2022,6 +2022,16 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
         next = { x: nx, y: b.y, w: b.x + b.w - nx, h: Math.max(0.8, b.h + dyPct) };
       } else if (drag.mode === 'se') {
         next = { x: b.x, y: b.y, w: Math.max(0.8, b.w + dxPct), h: Math.max(0.8, b.h + dyPct) };
+      } else if (drag.mode === 'n') {
+        const ny = Math.min(b.y + b.h - 0.8, b.y + dyPct);
+        next = { x: b.x, y: ny, w: b.w, h: b.y + b.h - ny };
+      } else if (drag.mode === 's') {
+        next = { x: b.x, y: b.y, w: b.w, h: Math.max(0.8, b.h + dyPct) };
+      } else if (drag.mode === 'e') {
+        next = { x: b.x, y: b.y, w: Math.max(0.8, b.w + dxPct), h: b.h };
+      } else if (drag.mode === 'w') {
+        const nx = Math.min(b.x + b.w - 0.8, b.x + dxPct);
+        next = { x: nx, y: b.y, w: b.x + b.w - nx, h: b.h };
       }
 
       const clamped = clampViewerBoxPct(next);
@@ -4411,15 +4421,23 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
 
                         const startEditDrag = (
                           e: React.PointerEvent<HTMLElement>,
-                          mode: 'move' | 'nw' | 'ne' | 'sw' | 'se',
+                          mode: 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w',
                         ) => {
                           if (!editingBoxState) return;
+                          if (e.pointerType === 'mouse' && e.button !== 0) return;
+                          if (boxDragRef.current) return;
                           const slidePtrs = activePointersRef.current.get(slide.key);
-                          if (slidePtrs && slidePtrs.size >= 1) {
-                            // A finger is already down on the viewport -> let viewport handle 2-finger pinch!
+                          if (slidePtrs && slidePtrs.size >= 2) {
+                            // Two fingers are on the viewport -> let viewport handle pinch!
                             return;
                           }
+                          e.stopPropagation();
                           e.preventDefault();
+                          try {
+                            e.currentTarget.setPointerCapture?.(e.pointerId);
+                          } catch {
+                            // Ignore synthetic pointer capture errors
+                          }
                           const vpEl = pixelViewportRefs.current[slide.key];
                           const vpRect = vpEl?.getBoundingClientRect();
                           const stageRect = pixelStageRefs.current[slide.key]?.getBoundingClientRect();
@@ -4682,22 +4700,55 @@ export const ReverseProvenanceSheet: React.FC<ReverseProvenanceSheetProps> = ({
                                           height: `${editingBoxState.boxPct.h}%`,
                                         }}
                                         onClick={(e) => e.stopPropagation()}
-                                        onPointerDown={(e) => startEditDrag(e, 'move')}
+                                        onPointerDown={(e) => {
+                                          if (
+                                            (e.target as HTMLElement | null)?.closest(
+                                              '.rps-verify-corner, .rps-verify-edge',
+                                            )
+                                          ) {
+                                            return;
+                                          }
+                                          startEditDrag(e, 'move');
+                                        }}
                                       >
                                         <div
+                                          className="rps-verify-edge is-n"
+                                          data-testid="rps-verify-edge-n"
+                                          onPointerDown={(e) => startEditDrag(e, 'n')}
+                                        />
+                                        <div
+                                          className="rps-verify-edge is-s"
+                                          data-testid="rps-verify-edge-s"
+                                          onPointerDown={(e) => startEditDrag(e, 's')}
+                                        />
+                                        <div
+                                          className="rps-verify-edge is-e"
+                                          data-testid="rps-verify-edge-e"
+                                          onPointerDown={(e) => startEditDrag(e, 'e')}
+                                        />
+                                        <div
+                                          className="rps-verify-edge is-w"
+                                          data-testid="rps-verify-edge-w"
+                                          onPointerDown={(e) => startEditDrag(e, 'w')}
+                                        />
+                                        <div
                                           className="rps-verify-corner is-nw"
+                                          data-testid="rps-verify-corner-nw"
                                           onPointerDown={(e) => startEditDrag(e, 'nw')}
                                         />
                                         <div
                                           className="rps-verify-corner is-ne"
+                                          data-testid="rps-verify-corner-ne"
                                           onPointerDown={(e) => startEditDrag(e, 'ne')}
                                         />
                                         <div
                                           className="rps-verify-corner is-sw"
+                                          data-testid="rps-verify-corner-sw"
                                           onPointerDown={(e) => startEditDrag(e, 'sw')}
                                         />
                                         <div
                                           className="rps-verify-corner is-se"
+                                          data-testid="rps-verify-corner-se"
                                           onPointerDown={(e) => startEditDrag(e, 'se')}
                                         />
                                       </div>

@@ -553,6 +553,7 @@ export function FloatingScrollReader({
     chapter: number;
     verse: number;
     pulse: boolean;
+    smooth?: boolean;
   } | null>(
     activeVerse > 1
       ? {
@@ -560,9 +561,16 @@ export function FloatingScrollReader({
           chapter,
           verse: activeVerse,
           pulse: true,
+          smooth: false,
         }
       : null,
   );
+  const recentJumpRef = useRef<{
+    bookId: string;
+    chapter: number;
+    verse: number;
+    until: number;
+  } | null>(null);
 
   const lastDockTriggerRef = useRef<number>(0);
 
@@ -1083,9 +1091,11 @@ export function FloatingScrollReader({
           chapter,
           verse: activeVerse,
           pulse: true,
+          smooth: false,
         };
       } else {
         pendingAutoScrollRef.current = null;
+        recentJumpRef.current = null;
         if (activeColumnRef.current) {
           activeColumnRef.current.scrollTop = 0;
         }
@@ -1096,6 +1106,7 @@ export function FloatingScrollReader({
         chapter,
         verse: activeVerse,
         pulse: true,
+        smooth: true,
       };
     }
   }, [activeVerse, book.id, chapter]);
@@ -1103,39 +1114,146 @@ export function FloatingScrollReader({
   // Execute pending auto-scroll once verses for the target chapter are rendered in read mode
   useEffect(() => {
     if (resolvedMode !== 'read') return;
-    const pending = pendingAutoScrollRef.current;
-    if (!pending) return;
-    if (pending.bookId !== book.id || pending.chapter !== chapter) return;
     if (bookLoading || activeChapterVerses.length === 0) return;
 
+    const pending = pendingAutoScrollRef.current;
+    const recent = recentJumpRef.current;
+    const matchesPending =
+      Boolean(pending) && pending!.bookId === book.id && pending!.chapter === chapter;
+    const matchesRecent =
+      Boolean(recent) &&
+      recent!.bookId === book.id &&
+      recent!.chapter === chapter &&
+      recent!.verse === effectiveActiveVerse &&
+      performance.now() < recent!.until;
+
+    if (!matchesPending && !matchesRecent) return;
+
     const targetEl = verseElementsRef.current.get(`${chapter}:${effectiveActiveVerse}`);
-    if (!targetEl) return;
+    const colEl = activeColumnRef.current;
+    if (!targetEl || !colEl) return;
 
-    pendingAutoScrollRef.current = null;
-
-    const rafId = requestAnimationFrame(() => {
-      targetEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      notifyTendrilsMove();
-    });
-
-    if (pending.pulse) {
-      setPulsingVerse(effectiveActiveVerse);
-      const t = window.setTimeout(() => setPulsingVerse(null), 1350);
-      return () => {
-        cancelAnimationFrame(rafId);
-        window.clearTimeout(t);
+    if (matchesPending && pending) {
+      pendingAutoScrollRef.current = null;
+      recentJumpRef.current = {
+        bookId: book.id,
+        chapter,
+        verse: effectiveActiveVerse,
+        until: performance.now() + 1200,
       };
     }
 
-    return () => cancelAnimationFrame(rafId);
+    const TOP_SAFE_PX = 40;
+    const BOTTOM_SAFE_PX = 36;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const useSmooth = Boolean(matchesPending && pending?.smooth && !prefersReducedMotion && scrollAnim === 'open');
+
+    let cancelled = false;
+    let userScrolled = false;
+    let lastProgrammaticTop: number | null = null;
+    let lastProgrammaticAt = 0;
+
+    const handleUserScroll = () => {
+      if (performance.now() - lastProgrammaticAt < 80) return;
+      if (
+        lastProgrammaticTop !== null &&
+        Math.abs(colEl.scrollTop - lastProgrammaticTop) > 8
+      ) {
+        userScrolled = true;
+      }
+    };
+    colEl.addEventListener('scroll', handleUserScroll, { passive: true });
+
+    const computeSafeScrollTop = (): number | null => {
+      const colRect = colEl.getBoundingClientRect();
+      const targetRect = targetEl.getBoundingClientRect();
+      const colH = colEl.clientHeight || colRect.height;
+      if (colH <= 0 || colRect.height <= 0) return null;
+
+      const targetRelTop = colEl.scrollTop + (targetRect.top - colRect.top);
+      const usableH = Math.max(40, colH - TOP_SAFE_PX - BOTTOM_SAFE_PX);
+      const idealTopInCol =
+        targetRect.height <= usableH
+          ? TOP_SAFE_PX + Math.max(0, (usableH - targetRect.height) * 0.42)
+          : TOP_SAFE_PX;
+
+      let desiredTop = targetRelTop - idealTopInCol;
+      const maxTopToShowStart = Math.max(0, targetRelTop - TOP_SAFE_PX);
+      desiredTop = Math.min(desiredTop, maxTopToShowStart);
+      const maxScrollTop = Math.max(0, colEl.scrollHeight - colH);
+      return Math.max(0, Math.min(maxScrollTop, Math.round(desiredTop)));
+    };
+
+    const alignTargetVerse = (behavior: ScrollBehavior, forceIfClipped = false) => {
+      if (cancelled || userScrolled) return;
+      const colRect = colEl.getBoundingClientRect();
+      const targetRect = targetEl.getBoundingClientRect();
+      if (forceIfClipped) {
+        const isTopClipped = targetRect.top < colRect.top + TOP_SAFE_PX - 1;
+        const isBottomClipped =
+          targetRect.height <= colRect.height - TOP_SAFE_PX - BOTTOM_SAFE_PX &&
+          targetRect.bottom > colRect.bottom - BOTTOM_SAFE_PX + 1;
+        if (!isTopClipped && !isBottomClipped && lastProgrammaticTop !== null) {
+          return;
+        }
+      }
+
+      const desiredTop = computeSafeScrollTop();
+      if (desiredTop === null) return;
+      lastProgrammaticTop = desiredTop;
+      lastProgrammaticAt = performance.now();
+      if (behavior === 'smooth') {
+        colEl.scrollTo({ top: desiredTop, behavior: 'smooth' });
+      } else {
+        colEl.scrollTop = desiredTop;
+      }
+      notifyTendrilsMove();
+    };
+
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        alignTargetVerse(useSmooth ? 'smooth' : 'auto', !matchesPending);
+      });
+    });
+
+    const settleTimer1 = window.setTimeout(() => {
+      alignTargetVerse('auto', true);
+    }, 160);
+    const settleTimer2 = window.setTimeout(() => {
+      alignTargetVerse('auto', true);
+    }, 520);
+
+    let pulseTimer: number | null = null;
+    if (matchesPending && pending?.pulse) {
+      setPulsingVerse(effectiveActiveVerse);
+      pulseTimer = window.setTimeout(() => setPulsingVerse(null), 1350);
+    }
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.clearTimeout(settleTimer1);
+      window.clearTimeout(settleTimer2);
+      if (pulseTimer !== null) window.clearTimeout(pulseTimer);
+      colEl.removeEventListener('scroll', handleUserScroll);
+    };
   }, [
     activeChapterVerses.length,
     book.id,
+    bookFallbackNotice,
     bookLoading,
+    bookPartialNotice,
     chapter,
     effectiveActiveVerse,
     notifyTendrilsMove,
     resolvedMode,
+    scrollAnim,
+    translationId,
   ]);
 
   const cancelHorizontalSwipe = useCallback(() => {

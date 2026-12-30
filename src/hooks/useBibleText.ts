@@ -351,7 +351,8 @@ export function useBookText(
       ? getCachedEsvChapter(bookId, targetChapter)
       : null;
 
-  const [chapters, setChapters] = useState<Record<string, Record<string, string>> | null>(() => {
+  const requestedKey = bookId ? `${normalizedTranslation}:${bookId}:${normalizedTranslation === 'esv' ? targetChapter : '*'}` : '';
+  const initialCachedChapters = (() => {
     if (!bookId) return null;
     if (normalizedTranslation === 'esv') {
       return initialEsvHit
@@ -359,7 +360,15 @@ export function useBookText(
         : null;
     }
     return localCacheKey ? (bookTextCache.get(localCacheKey) ?? null) : null;
-  });
+  })();
+
+  const [chaptersState, setChaptersState] = useState<{
+    key: string;
+    chapters: Record<string, Record<string, string>> | null;
+  }>(() => ({
+    key: initialCachedChapters ? requestedKey : '',
+    chapters: initialCachedChapters,
+  }));
   const [activeTranslation, setActiveTranslation] = useState<string>(normalizedTranslation);
   const [copyright, setCopyright] = useState<string | null>(() =>
     initialEsvHit ? initialEsvHit.copyright || ESV_COPYRIGHT_NOTICE : null,
@@ -370,14 +379,13 @@ export function useBookText(
   );
   const [loading, setLoading] = useState<boolean>(() => {
     if (!bookId) return false;
-    if (normalizedTranslation === 'esv') return !initialEsvHit;
-    return Boolean(localCacheKey && !bookTextCache.has(localCacheKey));
+    return initialCachedChapters === null;
   });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!bookId) {
-      setChapters(null);
+      setChaptersState({ key: '', chapters: null });
       setActiveTranslation(normalizedTranslation);
       setCopyright(null);
       setFallbackNotice(null);
@@ -390,9 +398,10 @@ export function useBookText(
     if (normalizedTranslation === 'esv') {
       const esvHit = getCachedEsvChapter(bookId, targetChapter);
       if (esvHit) {
-        setChapters(
-          getCachedEsvBookChapters(bookId) ?? { [String(targetChapter)]: esvHit.verses },
-        );
+        setChaptersState({
+          key: requestedKey,
+          chapters: getCachedEsvBookChapters(bookId) ?? { [String(targetChapter)]: esvHit.verses },
+        });
         setActiveTranslation('esv');
         setCopyright(esvHit.copyright || ESV_COPYRIGHT_NOTICE);
         setPartialNotice(esvHit.partialNotice ?? null);
@@ -403,7 +412,7 @@ export function useBookText(
       }
 
       let cancelled = false;
-      setChapters(null);
+      setChaptersState({ key: '', chapters: null });
       setActiveTranslation('esv');
       setCopyright(null);
       setPartialNotice(null);
@@ -414,9 +423,10 @@ export function useBookText(
       fetchEsvChapter(bookId, targetChapter, bookName)
         .then((res) => {
           if (cancelled) return;
-          setChapters(
-            getCachedEsvBookChapters(bookId) ?? { [String(targetChapter)]: res.verses },
-          );
+          setChaptersState({
+            key: requestedKey,
+            chapters: getCachedEsvBookChapters(bookId) ?? { [String(targetChapter)]: res.verses },
+          });
           setActiveTranslation('esv');
           setCopyright(res.copyright || ESV_COPYRIGHT_NOTICE);
           setPartialNotice(res.partialNotice ?? null);
@@ -429,7 +439,7 @@ export function useBookText(
           fetchBookText(bookId, 'bsb')
             .then((bsbData) => {
               if (cancelled) return;
-              setChapters(bsbData);
+              setChaptersState({ key: requestedKey, chapters: bsbData });
               setActiveTranslation('bsb');
               setCopyright(null);
               setPartialNotice(null);
@@ -440,7 +450,7 @@ export function useBookText(
             .catch((err: unknown) => {
               if (cancelled) return;
               setError(err instanceof Error ? err.message : 'Unable to load book text');
-              setChapters(null);
+              setChaptersState({ key: requestedKey, chapters: null });
               setLoading(false);
             });
         });
@@ -451,7 +461,7 @@ export function useBookText(
     }
 
     if (!localCacheKey) {
-      setChapters(null);
+      setChaptersState({ key: '', chapters: null });
       setLoading(false);
       setError(null);
       return;
@@ -459,7 +469,7 @@ export function useBookText(
 
     const cached = bookTextCache.get(localCacheKey);
     if (cached) {
-      setChapters(cached);
+      setChaptersState({ key: requestedKey, chapters: cached });
       setActiveTranslation(normalizedTranslation);
       setCopyright(null);
       setPartialNotice(null);
@@ -470,7 +480,7 @@ export function useBookText(
     }
 
     let cancelled = false;
-    setChapters(null);
+    setChaptersState({ key: '', chapters: null });
     setActiveTranslation(normalizedTranslation);
     setCopyright(null);
     setPartialNotice(null);
@@ -481,7 +491,7 @@ export function useBookText(
     fetchBookText(bookId, normalizedTranslation)
       .then((data) => {
         if (!cancelled) {
-          setChapters(data);
+          setChaptersState({ key: requestedKey, chapters: data });
           setActiveTranslation(normalizedTranslation);
           setLoading(false);
         }
@@ -489,7 +499,7 @@ export function useBookText(
       .catch((err: unknown) => {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Unable to load book text');
-          setChapters(null);
+          setChaptersState({ key: requestedKey, chapters: null });
           setLoading(false);
         }
       });
@@ -497,16 +507,20 @@ export function useBookText(
     return () => {
       cancelled = true;
     };
-  }, [bookId, bookName, localCacheKey, normalizedTranslation, targetChapter]);
+  }, [bookId, bookName, localCacheKey, normalizedTranslation, requestedKey, targetChapter]);
+
+  const isCurrentRequestLoaded = Boolean(bookId && chaptersState.key === requestedKey);
+  const effectiveChapters = isCurrentRequestLoaded ? chaptersState.chapters : initialCachedChapters;
+  const effectiveLoading = Boolean(bookId && !isCurrentRequestLoaded && initialCachedChapters === null && !error ? true : loading);
 
   return {
-    chapters,
-    loading,
-    error,
-    activeTranslation,
-    copyright,
-    fallbackNotice,
-    partialNotice,
+    chapters: effectiveChapters,
+    loading: effectiveLoading,
+    error: isCurrentRequestLoaded ? error : null,
+    activeTranslation: isCurrentRequestLoaded ? activeTranslation : normalizedTranslation,
+    copyright: isCurrentRequestLoaded ? copyright : (initialEsvHit ? initialEsvHit.copyright || ESV_COPYRIGHT_NOTICE : null),
+    fallbackNotice: isCurrentRequestLoaded ? fallbackNotice : null,
+    partialNotice: isCurrentRequestLoaded ? partialNotice : (initialEsvHit?.partialNotice ?? null),
   };
 }
 

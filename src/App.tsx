@@ -2209,7 +2209,7 @@ export function App() {
             : feedbackPositionHint
         }
         context={{
-          stage,
+          stage: activeTelemetryScreen,
           screen: activeTelemetryScreen,
           bookId: selectedBookId,
           bookName: selectedBook?.name ?? null,

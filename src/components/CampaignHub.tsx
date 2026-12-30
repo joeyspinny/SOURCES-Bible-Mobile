@@ -1284,9 +1284,10 @@ export const CampaignHub: React.FC<CampaignHubProps> = ({
   ) => {
     if (!draftBox) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (activePointersRef.current.size >= 1 || boxDragRef.current) {
+    if (activePointersRef.current.size >= 2 || boxDragRef.current) {
       return;
     }
+    e.stopPropagation();
     e.preventDefault();
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);

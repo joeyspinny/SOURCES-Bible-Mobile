@@ -417,53 +417,97 @@ function paintBrowserTextNode(
 }
 
 const FOREGROUND_OVERLAY_SELECTORS = [
+  '.rps-qumran-lightbox',
   '.esv-modal-backdrop',
   '.ws-sheet',
+  '.ij-overlay',
+  '.codex-reader-overlay',
+  '.cbs-reader-overlay',
+  '.isv-overlay',
   '.iss-sheet',
   '.rps-sheet',
-  '.isv-overlay',
+  '.ch-shell',
   '.htu-overlay',
-  '.ij-overlay',
   '.vsf-qumran-lightbox-backdrop',
   '.vsf-source-modal-backdrop',
   '.modal-backdrop',
   '.tgd-backdrop',
   '.wo-backdrop',
-  '.cbs-reader-overlay',
 ];
+
+function getOverlayStackInfo(el: HTMLElement): { isFixedPortal: boolean; zIndex: number } {
+  let isFixedPortal = false;
+  let bestZ = 0;
+  let cur: HTMLElement | null = el;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const st = window.getComputedStyle(cur);
+    if (st.position === 'fixed') {
+      isFixedPortal = true;
+    }
+    if (st.position !== 'static') {
+      const z = Number.parseInt(st.zIndex || '', 10);
+      if (Number.isFinite(z) && z > bestZ) {
+        bestZ = z;
+      }
+    }
+    cur = cur.parentElement;
+  }
+  return { isFixedPortal, zIndex: bestZ };
+}
+
+function isElementAndAncestorsVisible(el: HTMLElement): boolean {
+  let cur: HTMLElement | null = el;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const style = window.getComputedStyle(cur);
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      Number.parseFloat(style.opacity || '1') <= 0.05
+    ) {
+      return false;
+    }
+    cur = cur.parentElement;
+  }
+  return true;
+}
 
 function findActiveForegroundRoot(baseRoot: HTMLElement): HTMLElement | null {
   const viewW = window.innerWidth || 1280;
   const viewH = window.innerHeight || 860;
-  for (const sel of FOREGROUND_OVERLAY_SELECTORS) {
+  let bestEl: HTMLElement | null = null;
+  let bestZ = -1;
+  let bestOrder = -1;
+
+  for (let selIdx = 0; selIdx < FOREGROUND_OVERLAY_SELECTORS.length; selIdx++) {
+    const sel = FOREGROUND_OVERLAY_SELECTORS[selIdx];
     const matches = document.querySelectorAll<HTMLElement>(sel);
     for (let i = matches.length - 1; i >= 0; i--) {
       const el = matches[i];
       if (el.closest('[data-feedback-ignore="true"]')) continue;
-      const style = window.getComputedStyle(el);
+      if (!isElementAndAncestorsVisible(el)) continue;
+      const rect = el.getBoundingClientRect();
       if (
-        style.display === 'none' ||
-        style.visibility === 'hidden' ||
-        Number.parseFloat(style.opacity || '1') <= 0.05
+        rect.width < 40 ||
+        rect.height < 40 ||
+        rect.bottom <= 0 ||
+        rect.right <= 0 ||
+        rect.top >= viewH ||
+        rect.left >= viewW
       ) {
         continue;
       }
-      const rect = el.getBoundingClientRect();
-      if (
-        rect.width >= 40 &&
-        rect.height >= 40 &&
-        rect.bottom > 0 &&
-        rect.right > 0 &&
-        rect.top < viewH &&
-        rect.left < viewW
-      ) {
-        if (baseRoot === document.body || baseRoot.contains(el) || style.position === 'fixed') {
-          return el;
+      const { isFixedPortal, zIndex } = getOverlayStackInfo(el);
+      if (baseRoot === document.body || baseRoot.contains(el) || isFixedPortal) {
+        const selectorPriority = FOREGROUND_OVERLAY_SELECTORS.length - selIdx;
+        if (zIndex > bestZ || (zIndex === bestZ && selectorPriority > bestOrder)) {
+          bestEl = el;
+          bestZ = zIndex;
+          bestOrder = selectorPriority;
         }
       }
     }
   }
-  return null;
+  return bestEl;
 }
 
 function canvasLooksNonBlank(canvas: HTMLCanvasElement): boolean {
@@ -513,8 +557,16 @@ const OVERLAY_SCREENS_WITHOUT_WEBGL = new Set([
   'provenance',
   'journey',
   'codex',
+  'codex_reader',
   'codices_list',
   'search',
+  'campaign',
+  'daily-run',
+  'scroll-seek',
+  'witness',
+  'vote',
+  'root-and-branch',
+  'expedition',
 ]);
 
 function createFallbackScreenshot(

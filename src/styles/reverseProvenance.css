@@ -1469,10 +1469,12 @@
   z-index: 6;
   cursor: crosshair;
   touch-action: none;
+  user-select: none;
 }
 
 .rps-verify-edit-box {
   position: absolute;
+  z-index: 2;
   border: 2px solid #a855f7;
   background: rgba(168, 85, 247, 0.18);
   border-radius: 4px;
@@ -1481,29 +1483,98 @@
     0 0 16px rgba(168, 85, 247, 0.48);
   cursor: move;
   touch-action: none;
+  user-select: none;
 }
 
 .rps-verify-corner {
   position: absolute;
-  width: 12px;
-  height: 12px;
+  z-index: 7;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #0d101b;
   border: 2px solid #e9d5ff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
   touch-action: none;
+  user-select: none;
 }
 
 .rps-verify-corner::after {
   content: '';
   position: absolute;
-  inset: -8px;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
 }
 
-.rps-verify-corner.is-nw { top: -6px; left: -6px; cursor: nwse-resize; }
-.rps-verify-corner.is-ne { top: -6px; right: -6px; cursor: nesw-resize; }
-.rps-verify-corner.is-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
-.rps-verify-corner.is-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+.rps-verify-corner.is-nw { top: -7px; left: -7px; cursor: nwse-resize; }
+.rps-verify-corner.is-ne { top: -7px; right: -7px; cursor: nesw-resize; }
+.rps-verify-corner.is-sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+.rps-verify-corner.is-se { bottom: -7px; right: -7px; cursor: nwse-resize; }
+
+.rps-verify-edge {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+  user-select: none;
+}
+
+.rps-verify-edge::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(233, 213, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(13, 16, 27, 0.85);
+}
+
+.rps-verify-edge.is-n {
+  top: -10px;
+  left: 8px;
+  right: 8px;
+  height: 20px;
+  cursor: ns-resize;
+}
+
+.rps-verify-edge.is-s {
+  bottom: -10px;
+  left: 8px;
+  right: 8px;
+  height: 20px;
+  cursor: ns-resize;
+}
+
+.rps-verify-edge.is-n::after,
+.rps-verify-edge.is-s::after {
+  width: 14px;
+  height: 3px;
+}
+
+.rps-verify-edge.is-e {
+  right: -10px;
+  top: 8px;
+  bottom: 8px;
+  width: 20px;
+  cursor: ew-resize;
+}
+
+.rps-verify-edge.is-w {
+  left: -10px;
+  top: 8px;
+  bottom: 8px;
+  width: 20px;
+  cursor: ew-resize;
+}
+
+.rps-verify-edge.is-e::after,
+.rps-verify-edge.is-w::after {
+  width: 3px;
+  height: 14px;
+}
 
 /* ==========================================================================
    Two-Touch Pinch-to-Zoom, Pan & Compact Floating Zoom Pill
