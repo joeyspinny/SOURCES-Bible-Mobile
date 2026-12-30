@@ -143,8 +143,10 @@ export const OptionalLoginPrompt: React.FC<OptionalLoginPromptProps> = ({
 
   if (!isOpen || typeof document === 'undefined') return null;
 
-  const googleEnabled = providers.providers.google;
-  const githubEnabled = providers.providers.github;
+  const googleEnabled = Boolean(providers.providers.google);
+  const githubEnabled = Boolean(providers.providers.github);
+  const magicLinkEnabled = Boolean(providers.providers.magicLink);
+  const hasOAuth = googleEnabled || githubEnabled;
 
   return createPortal(
     <div
@@ -180,53 +182,105 @@ export const OptionalLoginPrompt: React.FC<OptionalLoginPromptProps> = ({
         </div>
 
         <div className="eh-body">
-          {/* Primary guilt-free escape hatch right where it's unmistakable */}
-          <button
-            type="button"
-            className="eh-btn eh-btn--gold eh-btn--full"
-            data-testid="auth-continue-guest-btn"
-            onClick={handleContinueWithoutSignIn}
-          >
-            Continue without signing in
-          </button>
+          {/* OAuth providers (Google / GitHub when configured) */}
+          {hasOAuth && (
+            <div className="eh-oauth-stack">
+              {googleEnabled && (
+                <button
+                  type="button"
+                  className="eh-btn eh-btn--full"
+                  disabled={startingProvider !== null}
+                  onClick={() => handleOAuth('google')}
+                  data-testid="auth-oauth-google-btn"
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    style={{ flexShrink: 0 }}
+                  >
+                    <path
+                      fill="#4285F4"
+                      d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.5c-.2 1.2-.9 2.3-2 3v2.5h3.2c1.9-1.7 3.1-4.3 3.1-7.3z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 22c2.7 0 5-.9 6.7-2.4l-3.2-2.5c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.9v2.6C4.6 19.7 8 22 12 22z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M6.2 13.8c-.2-.6-.3-1.2-.3-1.8s.1-1.2.3-1.8V7.6H2.9C2.3 8.9 2 10.4 2 12s.3 3.1.9 4.4l3.3-2.6z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9C17 2.9 14.7 2 12 2 8 2 4.6 4.3 2.9 7.6l3.3 2.6C7 7.7 9.3 5.9 12 5.9z"
+                    />
+                  </svg>
+                  <span>
+                    {startingProvider === 'google' ? 'Opening Google…' : 'Continue with Google'}
+                  </span>
+                </button>
+              )}
 
-          {/* 1-Click Email Sign-In always front and center */}
-          <form className="eh-card" onSubmit={handleMagicLinkSubmit}>
-            <p className="eh-section-label">1-Click Email Sign-In</p>
-            <div className="eh-input-row">
-              <input
-                type="email"
-                className="eh-input"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                aria-label="Email address for sign-in link"
-                data-testid="auth-magic-email-input"
-              />
+              {githubEnabled && (
+                <button
+                  type="button"
+                  className="eh-btn eh-btn--full"
+                  disabled={startingProvider !== null}
+                  onClick={() => handleOAuth('github')}
+                  data-testid="auth-oauth-github-btn"
+                >
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  <span>
+                    {startingProvider === 'github' ? 'Opening GitHub…' : 'Continue with GitHub'}
+                  </span>
+                </button>
+              )}
             </div>
-            <div className="eh-input-row">
-              <input
-                type="text"
-                className="eh-input"
-                placeholder="Display name (optional)"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                maxLength={32}
-                aria-label="Optional display name"
-                data-testid="auth-magic-name-input"
-              />
-            </div>
-            <button
-              type="submit"
-              className="eh-btn eh-btn--full"
-              disabled={sendingEmail || !email.trim()}
-              data-testid="auth-magic-submit-btn"
-            >
-              <Mail size={16} aria-hidden="true" />
-              <span>{sendingEmail ? 'Sending sign-in link…' : 'Send 1-click sign-in link'}</span>
-            </button>
-          </form>
+          )}
+
+          {hasOAuth && magicLinkEnabled && <div className="eh-divider">or</div>}
+
+          {/* 1-Click Email Sign-In (only rendered when server advertises magicLink: true) */}
+          {magicLinkEnabled && (
+            <form className="eh-card" onSubmit={handleMagicLinkSubmit}>
+              <p className="eh-section-label">1-Click Email Sign-In</p>
+              <div className="eh-input-row">
+                <input
+                  type="email"
+                  className="eh-input"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  aria-label="Email address for sign-in link"
+                  data-testid="auth-magic-email-input"
+                />
+              </div>
+              <div className="eh-input-row">
+                <input
+                  type="text"
+                  className="eh-input"
+                  placeholder="Display name (optional)"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  maxLength={32}
+                  aria-label="Optional display name"
+                  data-testid="auth-magic-name-input"
+                />
+              </div>
+              <button
+                type="submit"
+                className="eh-btn eh-btn--full"
+                disabled={sendingEmail || !email.trim()}
+                data-testid="auth-magic-submit-btn"
+              >
+                <Mail size={16} aria-hidden="true" />
+                <span>{sendingEmail ? 'Sending sign-in link…' : 'Send 1-click sign-in link'}</span>
+              </button>
+            </form>
+          )}
 
           {statusMsg && (
             <div
@@ -239,38 +293,15 @@ export const OptionalLoginPrompt: React.FC<OptionalLoginPromptProps> = ({
             </div>
           )}
 
-          <div className="eh-divider">or</div>
-
-          {/* Google & GitHub OAuth */}
-          <div className="eh-oauth-stack">
-            <button
-              type="button"
-              className="eh-btn eh-btn--full"
-              disabled={!googleEnabled || startingProvider !== null}
-              onClick={() => handleOAuth('google')}
-              data-testid="auth-oauth-google-btn"
-            >
-              <ShieldCheck size={16} aria-hidden="true" />
-              <span>
-                {startingProvider === 'google' ? 'Opening Google…' : 'Continue with Google'}
-              </span>
-              {!googleEnabled && <span className="eh-coming-soon">Coming soon</span>}
-            </button>
-
-            <button
-              type="button"
-              className="eh-btn eh-btn--full"
-              disabled={!githubEnabled || startingProvider !== null}
-              onClick={() => handleOAuth('github')}
-              data-testid="auth-oauth-github-btn"
-            >
-              <ShieldCheck size={16} aria-hidden="true" />
-              <span>
-                {startingProvider === 'github' ? 'Opening GitHub…' : 'Continue with GitHub'}
-              </span>
-              {!githubEnabled && <span className="eh-coming-soon">Coming soon</span>}
-            </button>
-          </div>
+          {/* Primary guilt-free escape hatch right where it's unmistakable */}
+          <button
+            type="button"
+            className="eh-btn eh-btn--gold eh-btn--full"
+            data-testid="auth-continue-guest-btn"
+            onClick={handleContinueWithoutSignIn}
+          >
+            Continue without signing in
+          </button>
 
           <p className="eh-reassure-note">
             Putting your name on the public leaderboard is always optional.
