@@ -209,9 +209,9 @@ interface LocalEngagementCache {
 const DEFAULT_PROVIDERS: AuthProvidersStatus = {
   ok: false,
   providers: {
-    google: false,
+    google: true,
     github: false,
-    magicLink: true,
+    magicLink: false,
   },
   nativeCallbackScheme: NATIVE_OAUTH_CALLBACK_SCHEME,
   authOptional: true,
